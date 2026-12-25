@@ -178,7 +178,8 @@ async def declare(body: AbsenceIn, request: Request, user: dict = Depends(curren
     who = f"{user['display_name']} ({' / '.join(KIND_FR[k] for k in kinds)})"
     # Toujours informer les 2 salons responsables ; le bot pinge Admin + Resp. ATC + Resp. Pilotes
     targets = list(dict.fromkeys(_lead_target(kinds) + ["responsables_atc", "responsables_pilotes"]))
-    ping_payload = {"absence_id": a["id"], "kinds": kinds, "ping_roles": ["admin", "responsable_atc", "responsable_pilotes"]}
+    ping_payload = {"absence_id": a["id"], "kinds": kinds, "ping_roles": ["admin", "responsable_atc", "responsable_pilotes"],
+                    "discord_id": user.get("discord_id"), "start": body.start, "end": body.end, "reason": reason}
     for target in targets:
         kind_for_path = kinds[0]
         if auto:
@@ -313,7 +314,9 @@ async def decide(absence_id: str, body: DecisionIn, request: Request, user: dict
     for k in a["kinds"]:
         await log_event("absence", label, actor, None, f"{a['display_name']} — {period} — motif : {a['reason']}"
                         + (f" — réponse : {comment}" if comment else ""), scope=k)
-    await notify(f"absence_{body.decision}", "membre", dm, {"absence_id": absence_id}, a.get("discord_id"))
+    await notify(f"absence_{body.decision}", "membre", dm,
+                 {"absence_id": absence_id, "discord_id": a.get("discord_id"), "start": a.get("start"),
+                  "end": a.get("end"), "reason": a.get("reason")}, a.get("discord_id"))
     if done:
         for al in a.get("alerts", []):
             await handled(al["id"], al["target"], done)
