@@ -8,7 +8,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
-from lib import activity
+from lib import activity, atc_levels
 from lib.activity import KIND_FR, KINDS, LEAD_FR, can_manage, settings, status_from
 from lib.auth import current_user
 from lib.bot import handled, notify
@@ -16,6 +16,7 @@ from lib.db import db
 from lib.discord_roles import access_of
 from lib.engine import aware, utcnow
 from lib.events import log_event
+from lib.hours import finished, running_atc
 from lib.security import guard_write
 from models.schemas import FlightEvent, InactivityStatus
 from routers.common import avatar_url
@@ -49,6 +50,7 @@ class MemberRow(BaseModel):
     flights_total: int = 0
     flights_30d: int = 0
     atc_hours: float = 0
+    level: dict | None = None  # controllers: lib/atc_levels
     request_message: str | None = None
     exempt_reason: str | None = None
 
@@ -96,14 +98,16 @@ async def _rows(kind: str) -> list[MemberRow]:
     users = await db.users.find({f"access.{kind}": True}, {"_id": 0, "password_hash": 0}).to_list(2000)
     stats: dict[str, dict] = {}
     if kind == "pilote":
-        async for f in db.flights.find({"block_off_at": {"$ne": None}}, {"_id": 0, "pilot_id": 1, "updated_at": 1}):
+        async for f in db.flights.find({"block_off_at": {"$ne": None}}, {"_id": 0, "pilot_id": 1, "updated_at": 1, "phase": 1, "block_on_at": 1, "returned_to_stand": 1}):
             s = stats.setdefault(f["pilot_id"], {"last": None, "total": 0, "d30": 0})
             at = aware(f["updated_at"])
-            s["total"] += 1
-            s["d30"] += at >= since30
+            if finished(f):  # any flight shows activity, only the finished ones are counted
+                s["total"] += 1
+                s["d30"] += at >= since30
             s["last"] = max(s["last"], at) if s["last"] else at
     else:
         online = {d["user_id"] async for d in db.atc_positions.find({}, {"_id": 0, "user_id": 1})}
+    running = await running_atc() if kind == "atc" else {}
     out = []
     for u in users:
         if kind == "pilote":
@@ -120,7 +124,7 @@ async def _rows(kind: str) -> list[MemberRow]:
         out.append(MemberRow(id=u["id"], display_name=u["display_name"], avatar_url=avatar_url(u), badges=badges,
                              status=InactivityStatus(**st), flights_total=stats.get(u["id"], {}).get("total", 0),
                              flights_30d=stats.get(u["id"], {}).get("d30", 0),
-                             atc_hours=round(u.get("atc_seconds", 0) / 3600, 1),
+                             atc_hours=round(((u.get("atc_seconds") or 0) + running.get(u["id"], 0)) / 3600, 1),
                              request_message=req.get("message"), exempt_reason=ex.get("reason")))
     order = {"suspendu": 0, "bientot": 1, "dispense": 2, "actif": 3, "non_concerne": 4}
     out.sort(key=lambda r: (r.status.request_at is None, order[r.status.state],
@@ -132,7 +136,12 @@ async def _rows(kind: str) -> list[MemberRow]:
 @router.get("/members", response_model=list[MemberRow])
 async def members(kind: Kind = Query(...), user: dict = Depends(current_user)):
     _who(user, kind)
-    return await _rows(kind)
+    rows = await _rows(kind)
+    if kind == "atc":
+        found = await atc_levels.levels(await db.users.find({"id": {"$in": [r.id for r in rows]}}, {"_id": 0, "password_hash": 0}).to_list(2000))
+        for r in rows:
+            r.level = found.get(r.id)
+    return rows
 
 
 @router.get("/summary")

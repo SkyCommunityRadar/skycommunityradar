@@ -6,6 +6,7 @@ Nothing sent by the browser is ever trusted.
 
 Mapping:  Pilote -> pilote · ATC -> atc · Responsable ATC -> atc + atc_lead (planning, suivi des contrôleurs)
           Responsable Pilotes -> pilote + pilot_lead (suivi des pilotes)
+          CEO -> pilote + ceo (sa compagnie virtuelle, lib/companies)
           Administrateur -> admin · Instructeur -> instructor (profil de formation fictif) · KRD67 (fixed Discord user id) -> creator (+ every right).
 """
 
@@ -35,12 +36,15 @@ ROLE_ADMIN = os.environ.get("DISCORD_ROLE_ADMIN", "1476255705500487871")
 # Tant qu'il est vide, PERSONNE n'a accès au profil « Pilote ATC (formation) ».
 ROLE_INSTRUCTOR = os.environ.get("DISCORD_ROLE_INSTRUCTOR", "").strip()
 
+# CEO d'une compagnie virtuelle. Tant que l'ID est vide, personne n'est CEO.
+ROLE_CEO = os.environ.get("DISCORD_ROLE_CEO", "1558878443041722368").strip()
+
 SYNC_EVERY = timedelta(minutes=5)
 NO_ACCESS_MSG = ("Accès refusé : il faut le rôle Pilote ou ATC sur le serveur Discord SkyCommunity "
-                 "pour utiliser SkyCommunity Radar.")
+                 "pour utiliser SkyRadar.")
 
 EMPTY = {"pilote": False, "atc": False, "atc_lead": False, "pilot_lead": False, "admin": False, "creator": False,
-         "instructor": False}
+         "instructor": False, "ceo": False}
 
 
 def compute_access(discord_id: str | None, roles: list[str] | None) -> dict:
@@ -49,14 +53,27 @@ def compute_access(discord_id: str | None, roles: list[str] | None) -> dict:
     admin = creator or ROLE_ADMIN in roles
     lead = ROLE_ATC_LEAD in roles
     plead = ROLE_PILOT_LEAD in roles
+    ceo = bool(ROLE_CEO) and ROLE_CEO in roles
     instructor = bool(ROLE_INSTRUCTOR) and ROLE_INSTRUCTOR in roles
-    return {"pilote": ROLE_PILOTE in roles or plead, "atc": ROLE_ATC in roles or lead, "atc_lead": lead,
-            "pilot_lead": plead, "admin": admin, "creator": creator, "instructor": instructor}
+    return {"pilote": ROLE_PILOTE in roles or plead or ceo, "atc": ROLE_ATC in roles or lead, "atc_lead": lead,
+            "pilot_lead": plead, "admin": admin, "creator": creator, "instructor": instructor,
+            "ceo": ceo}
 
 
 def access_of(user: dict) -> dict:
     a = user.get("access")
     return {**EMPTY, **a} if isinstance(a, dict) else dict(EMPTY)
+
+
+def held_roles(user: dict) -> list[str]:
+    """Roles to display, the highest first — the ONE list used by the administration, the profiles and the ranking.
+    A responsable gets the matching access without the basic role: that role is only listed when really held."""
+    a, ids = access_of(user), set(user.get("discord_roles") or [])
+    held = [("creator", a["creator"]), ("admin", a["admin"] and not a["creator"]), ("atc_lead", a["atc_lead"]),
+            ("pilot_lead", a["pilot_lead"]), ("ceo", a["ceo"]), ("instructor", a["instructor"]),
+            ("atc", a["atc"] and (not a["atc_lead"] or ROLE_ATC in ids)),
+            ("pilote", a["pilote"] and (not (a["pilot_lead"] or a["ceo"]) or ROLE_PILOTE in ids))]
+    return [k for k, on in held if on]
 
 
 def has_any_access(access: dict) -> bool:

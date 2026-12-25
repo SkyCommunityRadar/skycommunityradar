@@ -2,36 +2,36 @@ import { useEffect, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Settings2 } from "lucide-react";
+import { Activity, CalendarX2, ChevronDown, History as HistoryIcon, Hourglass, Inbox, Palmtree, Plane, RadioTower, Settings2, UsersRound } from "lucide-react";
 import AppShell from "@/components/AppShell";
 import { PreopeningItem, usePreopenings } from "@/components/AtcPositionPanel";
-import { LeadAbsences } from "@/components/Absences";
+import { LeadAbsences, usePendingAbsences } from "@/components/Absences";
+import { LevelMark, LevelPick, LevelSettings } from "@/components/AtcLevel";
 import ConfirmButton from "@/components/ConfirmButton";
+import { Empty, LogList, Panel, SearchBox, plain } from "@/components/Manage";
+import { Avatar, PageHead, Segmented } from "@/components/Member";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { apiGet, apiPost, apiPut } from "@/lib/api";
 import { errMsg } from "@/lib/hooks";
 import type { ActivitySettings, FlightEvent, InactivityStatus, MemberActivity, User } from "@/lib/types";
-import { ROLE_LABELS, fmtDateTime } from "@/lib/phases";
 import { cn } from "@/lib/utils";
 
 import { labels, locale, tr, trServer } from "@/lib/i18n";
 type Kind = "pilote" | "atc";
 const KIND_FR: Record<Kind, string> = labels({ pilote: "Pilote", atc: "ATC" });
 const STATE: Record<InactivityStatus["state"], [string, string]> = {
-  actif: ["Actif", "bg-emerald-500/15 text-emerald-300 ring-emerald-500/30"],
-  bientot: ["Bientôt inactif", "bg-amber-500/15 text-amber-300 ring-amber-500/30"],
-  suspendu: ["Suspendu", "bg-red-500/15 text-red-300 ring-red-500/30"],
-  dispense: ["Dispensé", "bg-sky-500/15 text-sky-300 ring-sky-500/30"],
-  non_concerne: ["Non concerné", "bg-secondary text-muted-foreground ring-border"],
+  actif: ["Actif", "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"],
+  bientot: ["Bientôt inactif", "border-amber-500/40 bg-amber-500/10 text-amber-300"],
+  suspendu: ["Suspendu", "border-red-500/40 bg-red-500/10 text-red-300"],
+  dispense: ["Dispensé", "border-sky-500/40 bg-sky-500/10 text-sky-300"],
+  non_concerne: ["Non concerné", "border-border bg-secondary text-muted-foreground"],
 };
 const FILTERS = [
-  ["tous", "Tous"],
-  ["demandes", "Demandes"],
-  ["suspendu", "Suspendus"],
-  ["bientot", "Bientôt inactifs"],
-  ["dispense", "Dispensés"],
-  ["actif", "Actifs"],
+  ["tous", "Tous", "text-foreground"],
+  ["actif", "Actifs", "text-emerald-300"],
+  ["bientot", "Bientôt inactifs", "text-amber-300"],
+  ["suspendu", "Suspendus", "text-red-300"],
+  ["dispense", "Dispensés", "text-sky-300"],
 ] as const;
 type Filter = (typeof FILTERS)[number][0];
 
@@ -39,9 +39,9 @@ const day = (iso: string | null) =>
   iso ? new Date(iso).toLocaleDateString(locale(), { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" }) : "—";
 
 function ago(st: InactivityStatus) {
-  if (!st.last_activity) return "jamais";
+  if (!st.last_activity) return tr("Jamais");
   const d = st.days_inactive ?? 0;
-  return d === 0 ? "aujourd'hui" : d === 1 ? "hier" : `il y a ${d} j`;
+  return d === 0 ? tr("Aujourd'hui") : d === 1 ? tr("Hier") : tr("Il y a {0} j", [d]);
 }
 
 /** Inactivity rule of one side: on/off, delay, warning. Editable by the responsable of that side and the admins. */
@@ -62,12 +62,14 @@ function RuleCard({ kind, s }: { kind: Kind; s: ActivitySettings }) {
     onError: (e) => toast.error(errMsg(e)),
   });
   return (
-    <div className="rounded-xl border border-border bg-card p-4 text-sm" data-testid={`rule-${kind}`}>
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <p className="font-semibold">{tr("Règle d'inactivité {0}", [KIND_FR[kind]])}</p>
+    <Panel
+      icon={Hourglass}
+      testId={`rule-${kind}`}
+      title={tr("Règle d'inactivité")}
+      text={
+        <>
           {rule.enabled ? (
-            <p className="text-muted-foreground">
+            <p>
               {kind === "pilote"
                 ? tr("Accès Pilote suspendu après {0} jours sans vol.", [rule.days])
                 : tr("Accès ATC suspendu après {0} jours sans ouverture de position ATC.", [rule.days])}{" "}
@@ -76,16 +78,13 @@ function RuleCard({ kind, s }: { kind: Kind; s: ActivitySettings }) {
           ) : (
             <p className="text-amber-300">{tr("Règle désactivée : personne n'est suspendu automatiquement.")}</p>
           )}
-          <p className="mt-1 text-[11px] text-muted-foreground">{tr("Comptée à partir du {0}", [day(s.since)])}{rule.by ? tr(" · modifiée par {0}", [rule.by]) : ""}
-          </p>
-        </div>
-        {!edit && (
-          <Button size="sm" variant="outline" onClick={() => setEdit(true)} data-testid={`rule-${kind}-edit`}>
-            <Settings2 className="h-3.5 w-3.5" />{" "}{tr("Modifier")}</Button>
-        )}
-      </div>
+          <p className="mt-1 text-xs">{tr("Comptée à partir du {0}", [day(s.since)])}{rule.by ? tr(" · modifiée par {0}", [rule.by]) : ""}</p>
+        </>
+      }
+      right={!edit && <Button size="sm" variant="outline" onClick={() => setEdit(true)} data-testid={`rule-${kind}-edit`}><Settings2 className="h-3.5 w-3.5" />{" "}{tr("Modifier")}</Button>}
+    >
       {edit && (
-        <div className="mt-3 flex flex-wrap items-end gap-3 border-t border-border pt-3">
+        <div className="flex flex-wrap items-end gap-3 border-t border-border pt-4">
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={v.enabled} onChange={(e) => setV({ ...v, enabled: e.target.checked })} data-testid={`rule-${kind}-enabled`} />{tr("Règle active")}</label>
           <label className="space-y-1">
@@ -102,12 +101,14 @@ function RuleCard({ kind, s }: { kind: Kind; s: ActivitySettings }) {
           <Button size="sm" variant="ghost" onClick={() => setEdit(false)}>{tr("Annuler")}</Button>
         </div>
       )}
-    </div>
+    </Panel>
   );
 }
 
-function MemberCard({ kind, m }: { kind: Kind; m: MemberActivity }) {
+/** One line per member; the rest and the actions open with « Gérer ». */
+function MemberRow({ kind, m, start = false }: { kind: Kind; m: MemberActivity; start?: boolean }) {
   const qc = useQueryClient();
+  const [open, setOpen] = useState(start);
   const [exempt, setExempt] = useState(false);
   const [days, setDays] = useState(30);
   const [reason, setReason] = useState("");
@@ -131,59 +132,68 @@ function MemberCard({ kind, m }: { kind: Kind; m: MemberActivity }) {
   const [label0, cls] = STATE[st.state];
   const label = tr(label0);
   const managed = st.state !== "non_concerne";
+  const canManage = managed || (kind === "atc" && !!m.level && !m.level.free);
   return (
-    <li className={cn("rounded-lg border bg-card p-3 text-sm", st.request_at ? "border-amber-500/50" : "border-border")} data-testid={`member-${m.id}`}>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <Link to={`/pilotes/${m.id}`} className="flex min-w-0 items-center gap-2 font-semibold hover:text-[color:var(--sc-accent)]">
-          {m.avatar_url ? <img src={m.avatar_url} alt="" className="h-7 w-7 shrink-0 rounded-full" /> : (
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-secondary text-xs">{m.display_name.slice(0, 1).toUpperCase()}</span>
-          )}
-          <span className="truncate">{m.display_name}</span>
-        </Link>
-        {m.badges.map((b) => (
-          <span key={b} className="rounded bg-[color:var(--sc-primary)]/20 px-1.5 py-0.5 text-[10px] text-[color:var(--sc-accent-soft)]">{b}</span>
-        ))}
-        <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1", cls)} data-testid={`member-${m.id}-state`}>{label}</span>
-        <span className="ml-auto text-xs text-muted-foreground">{tr("Dernière activité :")}{" "}<b className="text-foreground">{ago(st)}</b>
-          {" · "}
-          {kind === "pilote" ? tr("{0} vol(s) sur 30 j · {1} au total", [m.flights_30d, m.flights_total]) : tr("{0} h de contrôle", [m.atc_hours])}
-        </span>
+    <li className={cn("text-sm", open && "bg-background/40")} data-testid={`member-${m.id}`}>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 py-3 md:grid-cols-[minmax(0,1.7fr)_8.5rem_minmax(0,1fr)_6.5rem]">
+        <div className="flex min-w-0 items-center gap-3">
+          <Avatar url={m.avatar_url} name={m.display_name} className="h-9 w-9 text-sm" />
+          <div className="min-w-0">
+            <Link to={`/pilotes/${m.id}`} className="block truncate font-semibold hover:text-[color:var(--sc-accent)]">{m.display_name}</Link>
+            {(m.badges.length > 0 || (kind === "atc" && m.level)) && (
+              <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                {kind === "atc" && m.level && <LevelMark level={m.level.level} className="px-1.5 text-[11px]" />}
+                {m.badges.map((b) => <span key={b} className="text-xs text-muted-foreground">{tr(b)}</span>)}
+              </div>
+            )}
+          </div>
+        </div>
+        <span className={cn("justify-self-end whitespace-nowrap rounded-md border px-2 py-1 text-xs font-semibold md:justify-self-start", cls)} data-testid={`member-${m.id}-state`}>{label}</span>
+        <div className="min-w-0 text-[13px]">
+          <p className="font-semibold">{ago(st)}</p>
+          <p className="text-xs text-muted-foreground">{kind === "pilote" ? tr("{0} vol(s) sur 30 j · {1} au total", [m.flights_30d, m.flights_total]) : tr("{0} h de contrôle", [m.atc_hours])}</p>
+        </div>
+        {canManage ? (
+          <Button size="sm" variant="outline" aria-expanded={open} onClick={() => setOpen(!open)} data-testid={`member-${m.id}-manage`}>{tr("Gérer")}<ChevronDown className={cn("h-3.5 w-3.5 transition-transform duration-150", open && "rotate-180")} /></Button>
+        ) : <span />}
       </div>
+      {open && canManage && <div className="space-y-3 border-t border-border/50 px-4 py-3">
       {managed && (
-        <p className="mt-1 text-xs text-muted-foreground">
+        <p className="text-[13px] text-muted-foreground">
           {st.state === "suspendu" && trServer(st.reason ?? "")}
           {st.state === "bientot" && st.deadline && tr("Sera suspendu le {0} sans activité.", [day(st.deadline)])}
           {st.state === "actif" && st.deadline && tr("Échéance : {0}.", [day(st.deadline)])}
           {st.state === "dispense" && tr("Dispensé jusqu'au {0}{1}.", [day(st.exempt_until), m.exempt_reason ? ` (${m.exempt_reason})` : ""])}
         </p>
       )}
+      {kind === "atc" && <LevelPick m={m} />}
       {st.request_at && (
-        <div className="mt-2 rounded border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-100" data-testid={`member-${m.id}-request`}>{tr("Demande de réactivation le {0}{1}", [day(st.request_at), m.request_message ? ` : « ${m.request_message} »` : ""])}
+        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[13px] text-amber-100" data-testid={`member-${m.id}-request`}>{tr("Demande de réactivation le {0}{1}", [day(st.request_at), m.request_message ? ` : « ${m.request_message} »` : ""])}
         </div>
       )}
       {managed && (
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
           {(st.state === "suspendu" || st.state === "bientot") && (
-            <Button size="xs" onClick={() => act.mutate({ action: "reactivate" })} disabled={act.isPending} data-testid={`member-${m.id}-reactivate`}>
+            <Button size="sm" onClick={() => act.mutate({ action: "reactivate" })} disabled={act.isPending} data-testid={`member-${m.id}-reactivate`}>
               {st.state === "suspendu" ? tr("Réactiver") : tr("Remettre le compteur à zéro")}
             </Button>
           )}
           {st.request_at && (
-            <Button size="xs" variant="outline" onClick={() => act.mutate({ action: "refuse_request" })} disabled={act.isPending} data-testid={`member-${m.id}-refuse`}>{tr("Refuser la demande")}</Button>
+            <Button size="sm" variant="outline" onClick={() => act.mutate({ action: "refuse_request" })} disabled={act.isPending} data-testid={`member-${m.id}-refuse`}>{tr("Refuser la demande")}</Button>
           )}
           {st.state === "dispense" ? (
-            <Button size="xs" variant="outline" onClick={() => act.mutate({ action: "end_exempt" })} disabled={act.isPending}>{tr("Lever la dispense")}</Button>
+            <Button size="sm" variant="outline" onClick={() => act.mutate({ action: "end_exempt" })} disabled={act.isPending}>{tr("Lever la dispense")}</Button>
           ) : (
-            <Button size="xs" variant="outline" onClick={() => setExempt((x) => !x)} data-testid={`member-${m.id}-exempt`}>{tr("Dispenser…")}</Button>
+            <Button size="sm" variant="outline" onClick={() => setExempt((x) => !x)} data-testid={`member-${m.id}-exempt`}>{tr("Dispenser…")}</Button>
           )}
           {st.state !== "suspendu" && (
-            <ConfirmButton size="xs" label={tr("Suspendre")} confirmLabel={tr("Oui, suspendre")} testId={`member-${m.id}-suspend`}
+            <ConfirmButton size="sm" label={tr("Suspendre")} confirmLabel={tr("Oui, suspendre")} testId={`member-${m.id}-suspend`}
               onConfirm={() => act.mutate({ action: "suspend", reason: reason.trim() || undefined })} />
           )}
         </div>
       )}
       {exempt && (
-        <div className="mt-2 flex flex-wrap items-end gap-2 rounded border border-border bg-background/40 p-2 text-xs">
+        <div className="flex flex-wrap items-end gap-2 rounded-lg border border-border bg-background/40 p-3 text-xs">
           <label className="space-y-1">
             <span className="block text-muted-foreground">{tr("Durée (jours)")}</span>
             <input type="number" min={1} max={365} value={days} onChange={(e) => setDays(+e.target.value)}
@@ -194,128 +204,128 @@ function MemberCard({ kind, m }: { kind: Kind; m: MemberActivity }) {
             <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} placeholder={tr("Vacances, examens…")}
               className="w-full rounded border border-border bg-background px-2 py-1" />
           </label>
-          <Button size="xs" onClick={() => act.mutate({ action: "exempt", days, reason: reason.trim() })} disabled={act.isPending || reason.trim().length < 3}
+          <Button size="sm" onClick={() => act.mutate({ action: "exempt", days, reason: reason.trim() })} disabled={act.isPending || reason.trim().length < 3}
             data-testid={`member-${m.id}-exempt-save`}>{tr("Dispenser")}</Button>
         </div>
       )}
+      </div>}
     </li>
   );
 }
 
 /** Who decided what and when on this side (also in the administrators' journal). */
-function History({ kind }: { kind: Kind }) {
-  const [open, setOpen] = useState(false);
+function Decisions({ kind }: { kind: Kind }) {
   const q = useQuery<FlightEvent[]>({
     queryKey: ["activity-journal", kind],
     queryFn: () => apiGet<FlightEvent[]>(`/activity/journal?kind=${kind}&limit=300`),
-    enabled: open,
-    refetchInterval: open ? 30_000 : false,
+    refetchInterval: 30_000,
   });
-  return (
-    <div className="rounded-xl border border-border bg-card p-4 text-sm" data-testid={`journal-${kind}`}>
-      <button onClick={() => setOpen((o) => !o)} className="flex w-full items-center justify-between font-semibold" data-testid={`journal-${kind}-toggle`}>{tr("Historique des décisions")}<span className="text-xs font-normal text-muted-foreground">{open ? tr("Masquer") : tr("Afficher")}</span>
-      </button>
-      {open && (
-        <ol className="mt-3 space-y-1 text-xs">
-          {q.data?.length === 0 && <li className="text-muted-foreground">{tr("Rien pour le moment.")}</li>}
-          {q.data?.map((e) => (
-            <li key={e.id} className="flex flex-wrap gap-x-3 gap-y-0.5 border-b border-border/40 py-1.5">
-              <span className="w-32 shrink-0 font-mono text-muted-foreground">{fmtDateTime(e.at)}</span>
-              <span className="min-w-0 flex-1">
-                <b>{e.label}</b>
-                {e.details && <span className="text-muted-foreground"> — {e.details}</span>}
-              </span>
-              <span className="text-muted-foreground">{tr("par {0} ({1})", [e.actor_name, ROLE_LABELS[e.actor_role] ?? e.actor_role])}</span>
-            </li>
-          ))}
-        </ol>
-      )}
-    </div>
-  );
+  if (q.isLoading) return <p className="text-sm text-muted-foreground">{tr("Chargement…")}</p>;
+  if (!q.data?.length) return <Empty icon={HistoryIcon} title={tr("Rien pour le moment.")} />;
+  return <LogList rows={q.data} testId={`journal-${kind}`} />;
 }
 
-/** Pending requests to cancel a pre-opening (Responsable ATC / administrators). */
-function CancelRequests({ user }: { user: User }) {
-  const q = usePreopenings();
-  const rows = (q.data ?? []).filter((p) => p.can_decide);
-  if (rows.length === 0) return null;
-  return (
-    <div className="rounded-xl border border-amber-500/40 bg-card p-4 text-sm" data-testid="preopening-requests">
-      <p className="mb-2 font-semibold">{tr("Demandes d'annulation de pré-ouverture ({0})", [rows.length])}</p>
-      <ul className="space-y-1.5">
-        {rows.map((p) => <PreopeningItem key={p.id} p={p} user={user} showReason />)}
-      </ul>
-    </div>
-  );
-}
+const LIST = "divide-y divide-border/60 overflow-hidden rounded-xl border border-border bg-card";
 
-function Side({ kind, s, user }: { kind: Kind; s: ActivitySettings; user: User }) {
+function Members({ kind, rows }: { kind: Kind; rows: MemberActivity[] }) {
   const [filter, setFilter] = useState<Filter>("tous");
+  const [search, setSearch] = useState("");
+  const of = (f: Filter) => (f === "tous" ? rows : rows.filter((r) => r.status.state === f));
+  const shown = of(filter).filter((r) => plain(r.display_name).includes(plain(search.trim())));
+  return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-5" role="group" aria-label={tr("Filtrer les membres")}>
+        {FILTERS.map(([f, label, color]) => (
+          <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)} data-testid={`filter-${kind}-${f}`}
+            className={cn("rounded-xl border px-3 py-2.5 text-left transition-colors duration-150 first:col-span-2 sm:first:col-span-1",
+              filter === f ? "border-[color:var(--sc-accent)] bg-[color:var(--sc-primary)]/20" : "border-border bg-card hover:border-[color:var(--sc-accent)]/50")}>
+            <span className={cn("block text-2xl font-bold leading-none tabular-nums", of(f).length ? color : "text-muted-foreground")}>{of(f).length}</span>
+            <span className="mt-1.5 block text-xs font-medium text-muted-foreground">{tr(label)}</span>
+          </button>
+        ))}
+      </div>
+      <SearchBox value={search} onChange={setSearch} placeholder={tr("Rechercher un membre")} testId={`members-${kind}-search`} />
+      {shown.length === 0
+        ? <Empty icon={UsersRound} title={search.trim() ? tr("Aucun membre à ce nom.") : tr("Personne dans cette catégorie.")} testId={`members-${kind}-empty`} />
+        : <ul className={LIST}>{shown.map((m) => <MemberRow key={m.id} kind={kind} m={m} />)}</ul>}
+    </div>
+  );
+}
+
+const VIEWS = ["todo", "members", "absences", "settings", "history"] as const;
+type ViewId = (typeof VIEWS)[number];
+
+function Side({ kind, s, user, view, setView }: { kind: Kind; s: ActivitySettings; user: User; view: ViewId | null; setView: (v: ViewId) => void }) {
   const q = useQuery<MemberActivity[]>({
     queryKey: ["activity-members", kind],
     queryFn: () => apiGet<MemberActivity[]>(`/activity/members?kind=${kind}`),
     refetchInterval: 60_000,
   });
+  const absences = usePendingAbsences(kind);
+  const pre = usePreopenings();
   const rows = q.data ?? [];
-  const count = (f: Filter) =>
-    f === "tous" ? rows.length : f === "demandes" ? rows.filter((r) => r.status.request_at).length : rows.filter((r) => r.status.state === f).length;
-  const shown = rows.filter((r) =>
-    filter === "tous" ? true : filter === "demandes" ? !!r.status.request_at : r.status.state === filter,
-  );
+  const requests = rows.filter((r) => r.status.request_at);
+  const cancels = kind === "atc" ? (pre.data ?? []).filter((p) => p.can_decide) : [];
+  const todo = requests.length + (absences.data?.length ?? 0) + cancels.length;
+  // opens on what is waiting, otherwise on the members; does not move afterwards
+  const ready = !q.isLoading && !absences.isLoading && !pre.isLoading;
+  const [first, setFirst] = useState<ViewId | null>(null);
+  useEffect(() => { if (ready && !first) setFirst(todo ? "todo" : "members"); }, [ready, first, todo]);
+  const shown = view ?? first;
   return (
     <div className="space-y-4">
-      {kind === "atc" && <CancelRequests user={user} />}
-      <LeadAbsences kind={kind} />
-      <RuleCard kind={kind} s={s} />
-      <div className="flex flex-wrap gap-1.5">
-        {FILTERS.map(([f, label]) => (
-          <button key={f} onClick={() => setFilter(f)} data-testid={`filter-${kind}-${f}`}
-            className={cn("rounded-full border px-3 py-1 text-xs font-semibold transition-colors",
-              filter === f ? "border-[color:var(--sc-accent)] bg-[color:var(--sc-primary)]/25 text-white" : "border-border text-muted-foreground hover:text-foreground")}>
-            {tr(label)} <span className="font-mono opacity-70">{count(f)}</span>
+      <nav className="grid grid-cols-2 gap-1 rounded-lg border border-border bg-card p-1 sm:grid-cols-5" aria-label={tr("Rubriques")}>
+        {([["todo", tr("À traiter"), Inbox], ["members", tr("Membres"), UsersRound], ["absences", tr("Absences"), Palmtree], ["settings", tr("Réglages"), Settings2], ["history", tr("Historique"), HistoryIcon]] as const).map(([id, label, Icon]) => (
+          <button key={id} type="button" aria-current={shown === id ? "page" : undefined} onClick={() => setView(id)} data-testid={`suivi-view-${id}`}
+            className={cn("flex h-10 items-center justify-center gap-2 rounded-md px-2 text-sm font-semibold transition-colors duration-150 first:col-span-2 sm:first:col-span-1", shown === id ? "bg-[color:var(--sc-primary)] text-white" : "text-muted-foreground hover:bg-secondary hover:text-foreground")}>
+            <Icon className="h-4 w-4 shrink-0" />{label}
+            {id === "todo" && todo > 0 && <span className="rounded bg-amber-400 px-1.5 text-xs font-bold text-black" data-testid="suivi-todo-count">{todo}</span>}
           </button>
         ))}
-      </div>
-      {q.isLoading && <p className="text-sm text-muted-foreground">{tr("Chargement…")}</p>}
-      {q.data && shown.length === 0 && <p className="text-sm text-muted-foreground" data-testid={`members-${kind}-empty`}>{tr("Personne dans cette catégorie.")}</p>}
-      <ul className="space-y-2">
-        {shown.map((m) => <MemberCard key={m.id} kind={kind} m={m} />)}
-      </ul>
-      <History kind={kind} />
+      </nav>
+      {q.isError && <p className="text-sm text-red-400">{errMsg(q.error)}</p>}
+      {!shown && <p className="text-sm text-muted-foreground">{tr("Chargement…")}</p>}
+      {shown === "todo" && (todo === 0 ? <Empty title={tr("Rien à traiter")} text={tr("Tout est réglé pour le moment.")} testId="suivi-todo-empty" /> : (
+        <>
+          {requests.length > 0 && (
+            <Panel tone="warn" icon={UsersRound} title={tr("Demandes de réactivation ({0})", [requests.length])}>
+              <ul className={LIST}>{requests.map((m) => <MemberRow key={m.id} kind={kind} m={m} start />)}</ul>
+            </Panel>
+          )}
+          <LeadAbsences kind={kind} todo />
+          {cancels.length > 0 && (
+            <Panel tone="warn" icon={CalendarX2} title={tr("Demandes d'annulation de pré-ouverture ({0})", [cancels.length])} testId="preopening-requests">
+              <ul className="space-y-2">{cancels.map((p) => <PreopeningItem key={p.id} p={p} user={user} showReason />)}</ul>
+            </Panel>
+          )}
+        </>
+      ))}
+      {shown === "members" && q.data && <Members kind={kind} rows={rows} />}
+      {shown === "absences" && <LeadAbsences kind={kind} />}
+      {shown === "settings" && <><RuleCard kind={kind} s={s} />{kind === "atc" && <LevelSettings />}</>}
+      {shown === "history" && <Decisions kind={kind} />}
     </div>
   );
 }
 
 function View({ user }: { user: User }) {
   const s = useQuery<ActivitySettings>({ queryKey: ["activity-settings"], queryFn: () => apiGet<ActivitySettings>("/activity/settings") });
+  const waiting = useQuery<Partial<Record<Kind, { requests: number }>>>({ queryKey: ["activity-summary"], queryFn: () => apiGet("/activity/summary"), refetchInterval: 60_000 });
   const kinds = (["pilote", "atc"] as const).filter((k) => (k === "pilote" ? user.access.pilot_lead : user.access.atc_lead) || user.access.admin);
   const [params, setParams] = useSearchParams(); // ?tab=atc: direct links sent by the Discord bot
   if (kinds.length === 0) return <Navigate to="/" replace />;
-  const wanted = params.get("tab");
-  const tab = kinds.find((k) => k === wanted) ?? kinds[0];
+  const tab = kinds.find((k) => k === params.get("tab")) ?? kinds[0];
+  const view = VIEWS.find((v) => v === params.get("vue")) ?? null;
   return (
-    <div className="mx-auto max-w-4xl space-y-4 p-4 sm:p-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">{tr("Suivi des membres")}</h1>
-        <p className="text-sm text-muted-foreground">{tr("Activité de chaque membre sur le réseau. Un pilote est actif quand il vole ; un contrôleur quand il ouvre une position. Sans activité pendant le délai choisi, l'accès est suspendu jusqu'à ce qu'un responsable le réactive.")}</p>
-      </div>
+    <div className="mx-auto max-w-5xl space-y-4 p-4 sm:p-6" data-testid="suivi-page">
+      <PageHead icon={Activity} title={tr("Activité")} text={tab === "pilote" ? tr("Qui vole, qui est absent, qui risque la suspension.") : tr("Qui contrôle, qui est absent, qui risque la suspension.")}>
+        {kinds.length > 1 && (
+          <Segmented<Kind> value={tab} onChange={(k) => setParams({ tab: k }, { replace: true })} testId="suivi-tab"
+            options={kinds.map((k) => ({ id: k, label: k === "pilote" ? tr("Pilotes") : "ATC", icon: k === "pilote" ? Plane : RadioTower, count: waiting.data?.[k]?.requests || undefined }))} />
+        )}
+      </PageHead>
       {s.isError && <p className="text-sm text-red-400">{errMsg(s.error)}</p>}
-      {s.data && (
-        <Tabs value={tab} onValueChange={(v) => setParams({ tab: v }, { replace: true })}>
-          {kinds.length > 1 && (
-            <TabsList>
-              {kinds.map((k) => (
-                <TabsTrigger key={k} value={k} data-testid={`suivi-tab-${k}`}>{k === "pilote" ? tr("Pilotes") : "ATC"}</TabsTrigger>
-              ))}
-            </TabsList>
-          )}
-          {kinds.map((k) => (
-            <TabsContent key={k} value={k} className="pt-3">
-              <Side kind={k} s={s.data} user={user} />
-            </TabsContent>
-          ))}
-        </Tabs>
-      )}
+      {s.data && <Side key={tab} kind={tab} s={s.data} user={user} view={view} setView={(v) => setParams({ tab, vue: v }, { replace: true })} />}
     </div>
   );
 }

@@ -1,15 +1,21 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import { History as HistoryIcon, Plane, X } from "lucide-react";
 import AppShell from "@/components/AppShell";
 import { PhaseBadge } from "@/components/Badges";
+import { Empty, SearchBox } from "@/components/Manage";
+import { PageHead, Segmented } from "@/components/Member";
+import { fmtDur } from "@/components/RouteBar";
+import { aircraftName } from "@/lib/aircraft";
 import { apiGet } from "@/lib/api";
 import { errMsg } from "@/lib/hooks";
 import { fmtDateTime } from "@/lib/phases";
 import type { FlightSummary, HistoryEntry, User } from "@/lib/types";
 import { ReplayLink, canReplay } from "@/lib/replay";
 
-import { tr } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
+import { locale, tr } from "@/lib/i18n";
 /** Kept for the profile page ("mes vols"). */
 export function FlightTable({ flights, testId }: { flights: FlightSummary[]; testId: string }) {
   return (
@@ -40,81 +46,88 @@ export function FlightTable({ flights, testId }: { flights: FlightSummary[]; tes
   );
 }
 
-const fmtDur = (m: number | null) => (m == null ? "—" : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`);
+const LIMIT = 500; // most recent flights sent by the server
+const hhmm = (d: string | null) => (d ? new Date(d).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) : null);
+const when = (f: HistoryEntry) => f.arrived_at ?? f.departed_at ?? f.created_at;
 
-/** Flight history: ATC + admin only (enforced by the API). Finished and cancelled flights. */
+/** Departure ── duration ── arrival: the same drawing as in « Vols actifs », with the real block times below the codes. */
+function Trip({ f }: { f: HistoryEntry }) {
+  const done = f.phase === "termine";
+  const end = (code: string, time: string | null, label: string) => (
+    <div className="w-12 shrink-0 text-center leading-tight">
+      <p className="text-[15px] font-bold">{code}</p>
+      <p className="text-[11px] text-muted-foreground" title={label}>{time ?? "—"}</p>
+    </div>
+  );
+  return (
+    <div className="flex min-w-0 items-center gap-2 font-mono">
+      {end(f.departure, hhmm(f.departed_at), tr("Départ (UTC)"))}
+      <span className="relative h-8 min-w-16 flex-1">
+        {f.duration_min != null && <span className="absolute left-1/2 top-0 -translate-x-1/2 whitespace-nowrap text-[11px] leading-none text-muted-foreground">{fmtDur(f.duration_min * 60)}</span>}
+        <span className="absolute inset-x-0 bottom-0 flex h-4 items-center">
+          <span className={cn("flex-1", done ? "h-[2px] rounded-full bg-emerald-400" : "border-t-2 border-dashed border-muted-foreground/40")} />
+          {done ? <Plane className="ml-1 h-4 w-4 shrink-0 rotate-45 text-emerald-400" /> : <><X className="mx-1 h-4 w-4 shrink-0 text-muted-foreground" /><span className="flex-1 border-t-2 border-dashed border-muted-foreground/40" /></>}
+        </span>
+      </span>
+      {end(f.arrival, hhmm(f.arrived_at), tr("Arrivée (UTC)"))}
+    </div>
+  );
+}
+
+function Row({ f, user }: { f: HistoryEntry; user: User }) {
+  return (
+    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 px-4 py-3 text-sm transition-colors duration-150 hover:bg-accent/40 lg:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_minmax(0,11rem)_6.5rem_6.5rem] lg:gap-x-6" data-testid={`history-row-${f.callsign}`}>
+      <div className="min-w-0">
+        <Link to={`/flights/${f.id}`} className="font-mono text-[15px] font-semibold text-[color:var(--sc-accent)] hover:underline">{f.callsign}</Link>
+        <p className="truncate text-xs text-muted-foreground">{aircraftName(f.aircraft_type)}</p>
+      </div>
+      <div className="col-span-2 row-start-2 min-w-0 lg:col-span-1 lg:col-start-2 lg:row-start-1"><Trip f={f} /></div>
+      <Link to={`/pilotes/${f.pilot_id}`} className="row-start-3 min-w-0 truncate font-semibold hover:text-[color:var(--sc-accent)] lg:col-start-3 lg:row-start-1">{f.pilot_name}</Link>
+      <span className="col-start-2 row-start-1 justify-self-end lg:col-start-4 lg:justify-self-start"><PhaseBadge phase={f.phase} /></span>
+      <span className="col-start-2 row-start-3 justify-self-end lg:col-start-5 lg:row-start-1">{canReplay(user, f.pilot_id) && <ReplayLink flightId={f.id} label />}</span>
+    </li>
+  );
+}
+
+/** Finished and cancelled flights, one block per day. Everybody can read it; a replay stays reserved to its pilot and the responsables. */
 function View({ user }: { user: User }) {
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<"all" | "termine" | "annule">("all");
+  const [who, setWho] = useState<"all" | "mine">("all");
   const [airport, setAirport] = useState("");
-  const params = new URLSearchParams({ q, status, airport: airport.length === 4 ? airport : "" }).toString();
+  const params = new URLSearchParams({ q, status, airport: airport.length === 4 ? airport : "", mine: String(who === "mine") }).toString();
   const h = useQuery<HistoryEntry[]>({ queryKey: ["history", params], queryFn: () => apiGet<HistoryEntry[]>(`/history?${params}`), placeholderData: (p) => p });
+  const flies = user.role !== "atc"; // a controller has no flight of their own to look for
+  const days = new Map<string, HistoryEntry[]>();
+  for (const f of [...(h.data ?? [])].sort((a, b) => when(b).localeCompare(when(a)))) {
+    const day = new Date(when(f)).toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+    days.set(day, [...(days.get(day) ?? []), f]);
+  }
   return (
-    <div className="mx-auto max-w-6xl space-y-5 p-6">
-      <h1 className="text-2xl font-bold">{tr("Historique des vols")}</h1>
-      <div className="flex flex-wrap gap-2">
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr("Rechercher indicatif, pilote, appareil…")} className="min-w-64 flex-1 rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus:border-[color:var(--sc-accent)]" data-testid="history-search" />
-        <input value={airport} onChange={(e) => setAirport(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} maxLength={4} placeholder="OACI" className="w-28 rounded-lg border border-border bg-card px-3 py-2 font-mono text-sm outline-none focus:border-[color:var(--sc-accent)]" data-testid="history-airport" />
-        <select value={status} onChange={(e) => setStatus(e.target.value as typeof status)} className="rounded-lg border border-border bg-card px-3 py-2 text-sm" data-testid="history-status">
-          <option value="all">{tr("Terminés et annulés")}</option>
-          <option value="termine">{tr("Terminés")}</option>
-          <option value="annule">{tr("Annulés")}</option>
-        </select>
+    <div className="mx-auto max-w-6xl space-y-5 p-4 sm:p-6" data-testid="history-page">
+      <PageHead icon={HistoryIcon} title={tr("Historique des vols")} text={tr("Les vols terminés et annulés, du plus récent au plus ancien.")}>
+        {flies && <Segmented value={who} onChange={setWho} testId="history-who" options={[{ id: "all", label: tr("Tous les vols") }, { id: "mine", label: tr("Mes vols") }]} />}
+      </PageHead>
+      <div className="flex flex-wrap items-center gap-2">
+        <SearchBox value={q} onChange={(v) => setQ(v.slice(0, 40))} placeholder={tr("Rechercher indicatif, pilote, appareil…")} className="flex-1 basis-44 sm:basis-64" testId="history-search" />
+        <input value={airport} onChange={(e) => setAirport(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} maxLength={4} placeholder={tr("Code OACI")} aria-label={tr("Code OACI")} className="h-10 w-28 rounded-lg border border-border bg-card px-3 font-mono text-sm outline-none placeholder:font-sans focus:border-[color:var(--sc-accent)]" data-testid="history-airport" />
+        <Segmented value={status} onChange={setStatus} testId="history-status" options={[{ id: "all", label: tr("Tous") }, { id: "termine", label: tr("Terminés") }, { id: "annule", label: tr("Annulés") }]} />
       </div>
       {h.isError && <p className="text-red-300" data-testid="history-error">{errMsg(h.error)}</p>}
-      {/* phones: one card per flight instead of an 8-column table */}
-      <ul className="space-y-2 md:hidden" data-testid="history-cards">
-        {h.data?.map((f) => (
-          <li key={f.id} className="rounded-xl border border-border bg-card p-3 text-sm">
-            <div className="flex items-center justify-between gap-2">
-              <span className="flex items-center gap-2">
-                <Link to={`/flights/${f.id}`} className="font-mono text-base font-semibold text-[color:var(--sc-accent)]">{f.callsign}</Link>
-                {canReplay(user, f.pilot_id) && <ReplayLink flightId={f.id} />}
-              </span>
-              <PhaseBadge phase={f.phase} />
-            </div>
-            <div className="mt-1 flex items-center justify-between gap-2 font-mono">
-              <span>{f.departure} → {f.arrival}</span>
-              <span className="text-muted-foreground">{fmtDur(f.duration_min)}</span>
-            </div>
-            <div className="mt-1 flex items-center justify-between gap-2 text-xs text-muted-foreground">
-              <Link to={`/pilotes/${f.pilot_id}`} className="truncate hover:text-[color:var(--sc-accent)]">{f.pilot_name}</Link>
-              <span className="shrink-0 font-mono">{f.departed_at ? fmtDateTime(f.departed_at) : "—"}</span>
-            </div>
-          </li>
+      {h.isLoading && <p className="text-sm text-muted-foreground">{tr("Chargement…")}</p>}
+      <div className="space-y-4" data-testid="history-list">
+        {[...days].map(([day, list]) => (
+          <section key={day} className="overflow-hidden rounded-xl border border-border bg-card">
+            <h2 className="flex items-center justify-between gap-3 border-b border-border bg-background/40 px-4 py-2 text-xs font-semibold">
+              <span className="first-letter:uppercase">{day}</span>
+              <span className="font-normal text-muted-foreground">{tr(list.length > 1 ? "{0} vols" : "{0} vol", [list.length])}</span>
+            </h2>
+            <ul className="divide-y divide-border/60">{list.map((f) => <Row key={f.id} f={f} user={user} />)}</ul>
+          </section>
         ))}
-      </ul>
-      <div className="hidden overflow-x-auto rounded-xl border border-border bg-card md:block">
-        <table className="w-full text-sm" data-testid="history-table">
-          <thead className="text-left text-xs uppercase tracking-wider text-muted-foreground">
-            <tr className="border-b border-border">
-              {["Pilote", "Indicatif", "Départ", "Arrivée", "Départ (UTC)", "Arrivée (UTC)", "Durée", "Statut final"].map((c) => (
-                <th key={tr(c)} className="px-3 py-3 font-medium">{tr(c)}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {h.data?.map((f) => (
-              <tr key={f.id} className="border-b border-border/50 transition-colors duration-150 hover:bg-accent/40" data-testid={`history-row-${f.callsign}`}>
-                <td className="px-3 py-2.5"><Link to={`/pilotes/${f.pilot_id}`} className="hover:text-[color:var(--sc-accent)]">{f.pilot_name}</Link></td>
-                <td className="px-3 font-mono font-semibold">
-                  <span className="flex items-center gap-2">
-                    <Link to={`/flights/${f.id}`} className="text-[color:var(--sc-accent)] hover:underline">{f.callsign}</Link>
-                    {canReplay(user, f.pilot_id) && <ReplayLink flightId={f.id} />}
-                  </span>
-                </td>
-                <td className="px-3 font-mono">{f.departure}</td>
-                <td className="px-3 font-mono">{f.arrival}</td>
-                <td className="px-3 font-mono text-muted-foreground">{f.departed_at ? fmtDateTime(f.departed_at) : "—"}</td>
-                <td className="px-3 font-mono text-muted-foreground">{f.arrived_at ? fmtDateTime(f.arrived_at) : "—"}</td>
-                <td className="px-3 font-mono">{fmtDur(f.duration_min)}</td>
-                <td className="px-3"><PhaseBadge phase={f.phase} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
       </div>
-      {h.data?.length === 0 && <p className="rounded-xl border border-border bg-card p-6 text-center text-sm text-muted-foreground" data-testid="history-empty">{tr("Aucun vol ne correspond.")}</p>}
+      {h.data?.length === 0 && <Empty icon={HistoryIcon} title={tr("Aucun vol ne correspond.")} testId="history-empty" />}
+      {h.data?.length === LIMIT && <p className="text-center text-xs text-muted-foreground">{tr("Seuls les {0} vols les plus récents sont affichés : utilisez la recherche pour retrouver un vol plus ancien.", [LIMIT])}</p>}
     </div>
   );
 }

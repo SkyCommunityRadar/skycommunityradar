@@ -39,8 +39,8 @@ function AirportsView({ user }: { user: User }) {
   const gates = (g.data?.gates ?? []).filter((x) => !gateFilter || x.ref.includes(gateFilter.toUpperCase()));
 
   return (
-    <div className="flex h-full">
-      <aside className="w-80 shrink-0 border-r border-border bg-card overflow-y-auto p-3 space-y-4">
+    <div className="flex h-full flex-col-reverse md:flex-row">
+      <aside className="min-h-0 flex-1 border-t border-border md:w-80 md:flex-none md:border-r md:border-t-0 bg-card overflow-y-auto p-3 space-y-4">
         <div className="space-y-2">
           <h1 className="text-sm font-semibold">{tr("Aéroports")}</h1>
           <form
@@ -121,7 +121,7 @@ function AirportsView({ user }: { user: User }) {
           </div>
         )}
       </aside>
-      <section className="relative flex-1">
+      <section className="relative h-[42%] shrink-0 md:h-auto md:flex-1 md:shrink">
         <RadarMap
           testId="airport-map"
           grounds={g.data ? [g.data] : []}

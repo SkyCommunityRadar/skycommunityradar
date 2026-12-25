@@ -12,11 +12,12 @@ from functools import lru_cache
 from pathlib import Path
 
 from lib import airspace
-from lib.control import AIRPORT_ORDER, ONLINE_S
+from lib.control import AIRPORT_ORDER, ONLINE_S, airport_coords, tracon_area, zone_contains
 from lib.db import db
 from lib.engine import aware, utcnow
 from lib.events import log_event
-from lib import discord_bot_client
+from lib.hours import add_atc_time
+from lib import discord_bot_client, early_close
 
 HANDOVER_S = 120
 FREQ_FILE = Path(__file__).resolve().parent.parent / "data" / "frequencies.json"
@@ -64,6 +65,10 @@ async def close_positions(docs: list[dict], reason: str, actor: dict | None) -> 
             continue  # already closed by a concurrent request
         # activity on the network (lib/activity): the controller was on position until now
         await db.users.update_one({"id": d["user_id"]}, {"$set": {"atc_last_active": min(now, aware(d["last_seen"]) or now)}})
+        # hours of control: from the opening to the closing (connection lost: until the last sign of life)
+        await add_atc_time(d["user_id"], d["opened_at"], min(now, aware(d["last_seen"]) or now) if reason == "connexion" else now)
+        if reason == "connexion":
+            await db.users.update_one({"id": d["user_id"]}, {"$set": {"atc_lost": early_close.lost(d, now)}})
         who = actor or {"id": d["user_id"], "display_name": d["controller"], "role": "atc"}
         label = ("Fermeture de position ATC" if reason == "fermeture"
                  else "Position ATC fermée (relève : le contrôleur passe sur la position reprise)" if reason == "releve"
@@ -111,10 +116,37 @@ def handover_rank(h: dict) -> int:
     return AIRPORT_ORDER.index(h["position"]) if h.get("position") in AIRPORT_ORDER else 9
 
 
+def _codes(f: dict) -> set[str]:
+    return {f["properties"]["id"].split("~")[0], *f["properties"]["prefixes"]}
+
+
+@lru_cache(maxsize=1)
+def _shared_tracons() -> list[dict]:
+    """Zones that serve a whole region and belong to no airport in particular (Chicago « C90 », Toronto, Rome…)."""
+    def owner(f: dict) -> bool:
+        for code in _codes(f):
+            code = code.split("_")[0].split("-")[0]
+            c = airport_coords("K" + code if len(code) == 3 else code)
+            if c and zone_contains("tracon", f["properties"]["id"], *c):
+                return True
+        return False
+    return [f for f in airspace.features("tracon") if not owner(f)]
+
+
+@lru_cache(maxsize=4000)
 def tracon_id_for(icao: str) -> str | None:
-    """Real approach boundary (SimAware TRACON) of an airport, as when the APP is opened normally."""
-    t = airspace.match("tracon", icao) or airspace.match("tracon", icao[1:])
-    return t["properties"]["id"] if t else None
+    """Real approach boundary (SimAware TRACON) of an airport: its own, else the regional one it is in. None (30 NM
+    circle) when there is none, or when the one found does not even contain the airport (a partial sector)."""
+    c = airport_coords(icao)
+    if not c:
+        return None
+    every = [f for f in airspace.features("tracon") if not f["properties"]["name"].endswith("Information")]
+    named = [f for f in every if any(code.startswith(icao + "-") for code in _codes(f))]  # « LFST-RW »
+    for group in ([f for f in every if icao in _codes(f)], [f for f in every if icao[1:] in _codes(f)],
+                  [f for f in named if "Approach" in f["properties"]["name"]], named, _shared_tracons()):
+        if ids := [f["properties"]["id"] for f in group if zone_contains("tracon", f["properties"]["id"], *c)]:
+            return max(ids, key=tracon_area)  # « Approach » rather than its final « Arrival » sector
+    return None
 
 
 async def accept_handover(h: dict, automatic: bool) -> dict | None:
@@ -133,7 +165,8 @@ async def accept_handover(h: dict, automatic: bool) -> dict | None:
            "id": str(uuid.uuid4()), "callsign": h["callsign"], "type": h["position"], "frequency": h["frequency"],
            "radius_nm": {"APP": 30.0, "TWR": 8.0, "GND": 3.0}.get(h["position"], 0.0), "fir_id": None,
            "tracon_id": tracon_id_for(h["airport"]) if h["position"] == "APP" else None,
-           "languages": holder.get("languages"), "opened_at": now, "last_seen": now}
+           "languages": holder.get("languages"), "opened_at": now, "last_seen": now,
+           "since": holder.get("since") or holder["opened_at"], "traffic": holder.get("traffic") or []}
     u = await db.users.find_one({"id": holder["user_id"]}, {"_id": 0, "id": 1, "display_name": 1, "discord_id": 1})
     actor = {"id": holder["user_id"], "display_name": holder["controller"], "role": "atc",
              "discord_id": (u or {}).get("discord_id")}

@@ -31,7 +31,10 @@ _locks: dict[str, asyncio.Lock] = {}
 _graphs: dict[str, "Graph"] = {}
 
 
-GROUND_VERSION = 3  # bump when build_ground changes: older cached airports are rebuilt on next use
+GROUND_VERSION = 4  # bump when build_ground changes: older cached airports are rebuilt on next use
+FEW_STANDS = 5  # below this many stands in OpenStreetMap, parking spots are created on the real aprons
+RETRY_S = 600  # Overpass busy while rebuilding an airport already cached: try again after this delay only
+_retry_at: dict[str, float] = {}
 MARGIN_DEG = 0.004  # ~400 m around the aerodrome boundary
 
 
@@ -66,10 +69,7 @@ async def _aerodrome_bbox(client: httpx.AsyncClient, icao: str, lat: float, lon:
     complete and neighbouring airfields' stands are not mixed in."""
     q = (f'[out:json][timeout:25];(way["aeroway"="aerodrome"]["icao"="{icao}"];'
          f'relation["aeroway"="aerodrome"]["icao"="{icao}"];);out bb;')
-    try:
-        data = await _post(client, q)
-    except HTTPException:
-        return None
+    data = await _post(client, q)  # busy: fails, rather than saving a wider area with the stands of the next airport
     for e in data.get("elements", []):
         b = e.get("bounds")
         if not b:
@@ -81,9 +81,9 @@ async def _aerodrome_bbox(client: httpx.AsyncClient, icao: str, lat: float, lon:
     return None
 
 
-async def _fetch_raw(icao: str, lat: float, lon: float) -> tuple[dict, tuple[float, float, float, float]]:
+async def _fetch_raw(icao: str, lat: float, lon: float, known: list[float] | None = None) -> tuple[dict, tuple[float, float, float, float]]:
     async with httpx.AsyncClient(timeout=70, headers={"User-Agent": UA}) as client:
-        bbox = await _aerodrome_bbox(client, icao, lat, lon) or _box(lat, lon)
+        bbox = tuple(known) if known else await _aerodrome_bbox(client, icao, lat, lon) or _box(lat, lon)
         return await _post(client, _query(bbox)), bbox
 
 
@@ -177,7 +177,7 @@ def build_ground(raw: dict, bbox: tuple[float, float, float, float] | None = Non
         elif kind == "parking_position":
             stand_ways.append((tags, ids))
         elif kind in ("apron", "terminal"):
-            areas.append({"kind": kind, "path": [list(coords[n]) for n in ids]})
+            areas.append({"kind": kind, "path": [list(coords[n]) for n in ids], "name": _name(tags), "surface": tags.get("surface", "")})
     neighbours: dict[int, list[int]] = {}
     for a, b, _, _ in edges:
         neighbours.setdefault(a, []).append(b)
@@ -219,6 +219,18 @@ def build_ground(raw: dict, bbox: tuple[float, float, float, float] | None = Non
                 hdg = _bearing(coords[nb[0]], coords[n["id"]])
             stands[ref] = {"ref": ref, "lat": lat, "lon": lon, "link": n["id"] if n["id"] in graph_nodes else None,
                            "kind": "stand" if kind == "parking_position" else "gate", "hdg": hdg}
+    if len(stands) < FEW_STANDS:
+        linked = _runway_network(edges, neighbours)
+
+        def usable(lat: float, lon: float) -> bool:  # same rule as Graph.nearest: the taxi route must reach a runway
+            k = math.cos(math.radians(lat))
+            return min(graph_nodes, key=lambda n: (coords[n][0] - lat) ** 2 + ((coords[n][1] - lon) * k) ** 2) in linked
+
+        for s in lead_in_stands(areas, edges, neighbours, coords):
+            if s["link"] in linked:
+                stands.setdefault(s["ref"], s)
+        for s in apron_stands(areas, lines, list(stands.values()), usable) if linked else []:
+            stands.setdefault(s["ref"], s)
     return {
         "nodes": [[n, *coords[n]] for n in graph_nodes],
         "edges": edges,
@@ -227,6 +239,134 @@ def build_ground(raw: dict, bbox: tuple[float, float, float, float] | None = Non
         "lines": lines,
         "areas": areas,
     }
+
+
+_NOT_FOR_US = re.compile(r"\bmil\b|milit|\bhel|a[eé]ro-?club|avgas|fuel|carburant|planeur|glider|ulm|lavage|wash|d[ée]givrage|de-?ic", re.I)
+_SOFT = {"grass", "ground", "dirt", "earth", "unpaved", "gravel", "sand"}
+_APRON_CODE = re.compile(r"^(?:parking|apron|aire|ramp)?\s*([A-Z]\d{0,2}|\d{1,2})\b(?:\s*\(.*)?(?:\s*(?:parking|apron|ramp))?$", re.I)
+
+
+def _runway_network(edges: list, neighbours: dict[int, list[int]]) -> set[int]:
+    """Main network of the airport: the largest group of connected nodes that includes a runway."""
+    best: set[int] = set()
+    done: set[int] = set()
+    for a, _, _, kind in edges:
+        if kind != "runway" or a in done:
+            continue
+        seen, todo = {a}, [a]
+        while todo:
+            for n in neighbours.get(todo.pop(), []):
+                if n not in seen:
+                    seen.add(n)
+                    todo.append(n)
+        done |= seen
+        best = max(best, seen, key=len)
+    return best
+
+
+def _apron_code(a: dict) -> str:
+    m = _APRON_CODE.match(a.get("name") or "")
+    return m.group(1).upper() if m else ""
+
+
+def _inside(p, ring) -> bool:
+    odd = False
+    for (x1, y1), (x2, y2) in zip(ring, ring[1:]):
+        if (y1 > p[1]) != (y2 > p[1]) and p[0] < (x2 - x1) * (p[1] - y1) / (y2 - y1) + x1:
+            odd = not odd
+    return odd
+
+
+def lead_in_stands(areas: list[dict], edges: list, neighbours: dict[int, list[int]], coords: dict) -> list[dict]:
+    """Real stands drawn as small taxiways: the line « C2 » that stops on apron C is the way into stand C2."""
+    aprons = [(_apron_code(a), [tuple(p) for p in a["path"]]) for a in areas if a["kind"] == "apron" and _apron_code(a)]
+    out = {}
+    for a, b, name, kind in edges:
+        m = re.fullmatch(r"([A-Z])\d{1,2}[A-Z]?", name or "")
+        if not m or kind == "runway":
+            continue
+        for end, start in ((a, b), (b, a)):
+            if len(neighbours.get(end, [])) == 1 and any(code == m.group(1) and _inside(coords[end], ring) for code, ring in aprons):
+                out[name] = {"ref": name, "lat": coords[end][0], "lon": coords[end][1], "link": end, "kind": "stand",
+                             "hdg": _bearing(coords[start], coords[end])}
+    return list(out.values())
+
+
+def apron_stands(areas: list[dict], lines: list[dict], real: list[dict], usable) -> list[dict]:
+    """Small airports (Biarritz…) have their aprons in OpenStreetMap but no stand: spots are placed on those real aprons,
+    away from the edges and the taxiways. « A-1 » = 1st spot of apron A, « P-1 » when the apron has no name (auto=True)."""
+    aprons = [a for a in areas if a["kind"] == "apron" and len(a["path"]) >= 4 and a["path"][0] == a["path"][-1]
+              and a.get("surface") not in _SOFT and not _NOT_FOR_US.search(a.get("name") or "")]
+    if not aprons or not lines:
+        return []
+    lat0 = aprons[0]["path"][0][0]
+    segs, rwys = [], []
+    for ln in lines:
+        pts = [_xy(lat0, tuple(p)) for p in ln["path"]]
+        if ln["kind"] == "runway":
+            rwys += list(zip(pts, pts[1:]))
+        segs += [(a, b, 60.0 if ln["kind"] == "runway" else 24.0) for a, b in zip(pts, pts[1:])]
+    terminals = [_xy(lat0, tuple(p)) for a in areas if a["kind"] == "terminal" for p in a["path"]]
+    taken = [_xy(lat0, (g["lat"], g["lon"])) for g in real]
+
+    def geo(p) -> tuple[float, float]:
+        return round(p[1] / 110_540, 7), round(p[0] / (111_320 * math.cos(math.radians(lat0))), 7)
+
+    found = []
+    for a in aprons:
+        ring = [_xy(lat0, tuple(p)) for p in a["path"]]
+        size = abs(sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in zip(ring, ring[1:]))) / 2
+        code = _apron_code(a)
+        if size < 1200 or (code and any(re.fullmatch(code + r"\d{1,2}[A-Z]?", g["ref"]) for g in real)):  # already has its stands
+            continue
+        # rows parallel to the longest side of the apron
+        (ax, ay), (bx, by) = max(zip(ring, ring[1:]), key=lambda s: math.dist(*s))
+        ang = math.atan2(by - ay, bx - ax)
+        c, s = math.cos(ang), math.sin(ang)
+        us, vs = [x * c + y * s for x, y in ring], [y * c - x * s for x, y in ring]
+        near = [sg for sg in segs if _seg_dist((sum(p[0] for p in ring) / len(ring), sum(p[1] for p in ring) / len(ring)), sg[0], sg[1]) < 1000]
+        if not near:
+            continue
+        grid = []
+        v = min(vs) + 7
+        while v < max(vs):
+            u = min(us) + 7
+            while u < max(us):
+                p = (u * c - v * s, u * s + v * c)
+                if _inside(p, ring):
+                    edge = min(_seg_dist(p, x, y) for x, y in zip(ring, ring[1:]))
+                    grid.append((p, edge, min(_seg_dist(p, x, y) / gap for x, y, gap in near)))
+                u += 8
+            v += 8
+        spots = []
+        for min_edge, min_gap in ((14, 1.0), (8, 0.6)):  # second try for narrow aprons, crossed by a taxiway
+            tried = []
+            for p, edge, gap in grid:  # row by row, one aircraft every 42 m
+                if len(tried) < 12 and edge >= min_edge and gap >= min_gap and all(math.dist(p, q) >= 42 for q in [*tried, *taken]):
+                    tried.append(p)
+            if len(tried) > len(spots):
+                spots = tried
+            if len(spots) >= size / 5000:
+                break
+        spots = [p for p in spots if usable(*geo(p)) and all(_seg_dist(p, x, y) >= 110 for x, y in rwys)]  # clear of the runways
+        if not spots:
+            continue
+        far = min((math.dist(spots[0], t) for t in terminals), default=0.0)
+        found.append((far, -size, code or "P", spots, near))
+    out, count = [], {}
+    for _, _, code, spots, near in sorted(found, key=lambda x: x[:2]):  # aprons nearest to the terminal first
+        for p in spots:
+            if len(out) >= 40:
+                return out
+            count[code] = count.get(code, 0) + 1
+            x, y, _ = min(near, key=lambda sg: _seg_dist(p, sg[0], sg[1]))
+            dx, dy = y[0] - x[0], y[1] - x[1]
+            t = 0.0 if dx == dy == 0 else max(0.0, min(1.0, ((p[0] - x[0]) * dx + (p[1] - x[1]) * dy) / (dx * dx + dy * dy)))
+            hdg = math.degrees(math.atan2(p[0] - x[0] - t * dx, p[1] - x[1] - t * dy)) % 360  # nose away from the taxiway
+            lat, lon = geo(p)
+            out.append({"ref": f"{code}-{count[code]}", "lat": lat, "lon": lon, "link": None, "kind": "stand",
+                        "hdg": round(hdg, 1), "auto": True})
+    return out
 
 
 class Graph:
@@ -479,16 +619,19 @@ async def _get_ground(icao: str, refresh: bool = False, user: dict | None = None
     lock = _locks.setdefault(icao, asyncio.Lock())
     async with lock:
         old = None if refresh else await db.ground.find_one({"icao": icao}, {"_id": 0})
-        if old and old.get("version", 1) >= GROUND_VERSION:
+        if old and (old.get("version", 1) >= GROUND_VERSION
+                    or (old.get("version", 1) == 3 and len(old["gates"]) >= FEW_STANDS)  # version 4 only adds missing stands
+                    or time.time() < _retry_at.get(icao, 0)):
             return old
         name, lat, lon = await _airport_ref(icao)
         if not old:
             _quota(user)
         try:
             async with _fetch_slots:
-                raw, bbox = await _fetch_raw(icao, lat, lon)
+                raw, bbox = await _fetch_raw(icao, lat, lon, (old or {}).get("bbox"))
         except HTTPException:
             if old:  # Overpass busy: keep serving the previous version rather than failing
+                _retry_at[icao] = time.time() + RETRY_S
                 return old
             raise
         built = build_ground(raw, bbox)
@@ -572,16 +715,17 @@ async def build_taxi_path(icao: str, points: list[list[float]], start_gate: str 
     elif end_point:
         add(net.stop(end_point[0], end_point[1]))
         tail = [(end_point[0], end_point[1])]
-    if len(stops) < 2:
+    rolls_out = bool(points) and not origin and not start_gate and exit_runway is not None
+    if len(stops) < 2 and not (stops and rolls_out):  # click and stand at the same place: the way from the runway is enough
         raise HTTPException(400, "Cliquez au moins un point de destination sur les voies de circulation.")
     seq = [stops[0]]
-    came_from_runway = None
-    if points and not origin and not start_gate and exit_runway is not None:
+    if rolls_out:
         way = net.from_runway(stops[0], exit_runway or None)
         if way and len(way) > 1:
-            came_from_runway = way[-2]  # the aircraft arrives on the exit from the runway: no going back that way
+            seq = way  # rolled from the runway, even when the first click is far from it: the aircraft never jumps there,
+            # and it does not go back that way
     for a, b in zip(stops, stops[1:]):
-        came_from = seq[-2] if len(seq) >= 2 else came_from_runway
+        came_from = seq[-2] if len(seq) >= 2 else None
         try:
             leg = g.route(a, b, net, came_from)  # pas de demi-tour au passage d'un point cliqué
         except HTTPException:

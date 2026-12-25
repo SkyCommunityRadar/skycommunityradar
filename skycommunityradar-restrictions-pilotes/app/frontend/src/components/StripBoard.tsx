@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Lock, Pencil } from "lucide-react";
+import { Lock, MessageSquareText, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PhaseBadge } from "@/components/Badges";
 import { apiGet, apiPut } from "@/lib/api";
@@ -172,6 +172,12 @@ function StripCard({ s, selected, onSelect }: { s: Strip; selected: boolean; onS
         </div>
       ) : (
         <>
+          {s.remarks && (
+            <div className="mt-2 flex items-start gap-2 rounded border border-amber-400/70 bg-amber-400/20 px-2 py-1.5 text-amber-50" data-testid={`strip-remarks-${id}`}>
+              <MessageSquareText className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" aria-label={tr("Remarque")} />
+              <p className="min-w-0 break-words text-sm font-semibold leading-snug">{s.remarks}</p>
+            </div>
+          )}
           <div className="mt-1.5 grid grid-cols-4 gap-1 font-mono">
             {[
               ["XPDR", s.squawk ?? "—", "squawk"],
@@ -199,7 +205,6 @@ function StripCard({ s, selected, onSelect }: { s: Strip; selected: boolean; onS
               </div>
             ))}
           </div>
-          {s.remarks && <p className="mt-1 text-[11px] text-sky-200" data-testid={`strip-remarks-${id}`}>{s.remarks}</p>}
           <p className="mt-1 text-[10px] text-muted-foreground" data-testid={`strip-controller-${id}`}>
             {s.controller_callsign ? tr("Sous contrôle {0}", [s.controller_callsign]) : tr("Non contrôlé")}
           </p>

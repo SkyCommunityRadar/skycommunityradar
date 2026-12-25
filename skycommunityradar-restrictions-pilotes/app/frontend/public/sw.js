@@ -1,4 +1,4 @@
-// SkyCommunity Radar — service worker of the installable app.
+// SkyRadar — service worker of the installable app.
 // Deliberately minimal: the radar is live data, so nothing is served from cache except a small offline page
 // shown when the phone has no connection. API calls (/api/…) are never cached.
 const CACHE = "skyradar-v1";

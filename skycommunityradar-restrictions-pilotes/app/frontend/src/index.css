@@ -5,6 +5,8 @@
 @import "@fontsource-variable/geist";
 
 @custom-variant dark (&:is(.dark *));
+/* two columns side by side: wide enough, and tall enough (not a phone held sideways) */
+@custom-variant desk (@media (min-width: 48rem) and (min-height: 32rem));
 
 @theme inline {
     --font-heading: var(--font-sans);
@@ -100,6 +102,24 @@
     }
 }
 
+/* ---- iPhone / iPad ----
+   Site opened from the Home Screen: nothing is ever drawn under the clock and the Dynamic Island. iOS 26 blurs that
+   strip and a little below it, hence the quarter more. 0 in a browser tab, on a computer and in landscape. */
+:root { --sc-safe-top: calc(env(safe-area-inset-top, 0px) * 1.25); --sc-safe-bottom: calc(env(safe-area-inset-bottom, 0px) * 0.6); }
+html { background: var(--sc-topbar); }
+html.dark { color-scheme: dark; }
+/* solid strip behind the clock: the pages that scroll (login, role choice) pass under it */
+body::before {
+  content: ""; position: fixed; inset: 0 0 auto; height: var(--sc-safe-top); z-index: 65;
+  background: var(--sc-topbar); pointer-events: none;
+}
+/* date and time boxes: iOS gives them its own size, wider than their column (they overlapped the next box) */
+input[type="date"], input[type="time"] { min-width: 0; max-width: 100%; }
+@supports (-webkit-touch-callout: none) {
+  input[type="date"], input[type="time"] { -webkit-appearance: none; appearance: none; font-size: inherit; line-height: 1.25rem; }
+  input::-webkit-date-and-time-value { margin: 0; min-height: 1.25rem; text-align: left; }
+}
+
 /* ---- Radar map ---- */
 /* touch-action: none = Leaflet gère pinch + pan ; la molette / trackpad zooment le radar (pas la page) */
 .leaflet-container {
@@ -118,13 +138,12 @@
 .leaflet-control-attribution { background: rgba(11, 17, 30, 0.85) !important; color: #64748B !important; font-size: 10px; }
 .leaflet-control-attribution a { color: #38BDF8 !important; }
 .leaflet-bar a { background: #111827 !important; color: #E2E8F0 !important; border-color: #1E293B !important; }
-.ac-marker { transition: transform 1.9s linear; }
-.map-zooming .ac-marker { transition: none; }
 .ac-icon { position: relative; width: 28px; height: 28px; cursor: pointer; }
-.ac-icon svg { transition: transform 300ms ease-out; filter: drop-shadow(0 0 3px rgba(0, 229, 255, 0.35)); }
+.ac-shape { display: block; transition: transform 300ms ease-out; filter: drop-shadow(0 0 3px rgba(0, 229, 255, 0.35)); }
 /* small label above each aircraft: callsign + route / status (none on the selected aircraft) */
 .ac-label {
-  position: absolute; left: 50%; bottom: calc(100% + 3px); transform: translateX(-50%); pointer-events: none;
+  position: absolute; left: 50%; top: 50%; pointer-events: none;
+  transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, -30px))); /* place chosen by RadarMap */
   display: flex; flex-direction: column; align-items: center; gap: 1px; white-space: nowrap;
   padding: 2px 5px 2px; border-radius: 4px; background: rgba(7, 13, 26, 0.82);
   border: 1px solid color-mix(in srgb, var(--pc) 55%, transparent); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
@@ -133,9 +152,27 @@
 .ac-label .l1 { font-size: 9px; color: #94A3B8; }
 .ac-label b { font-size: 10.5px; font-weight: 700; color: #F1F5F9; letter-spacing: 0.02em; }
 .ac-label em { font-size: 9px; font-style: normal; font-weight: 600; color: var(--pc); }
-.map-far .ac-label { display: none; }
-.ac-selected svg { filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 8px #4AA8F0); scale: 1.4; }
-.ac-selected svg path { stroke: #FFFFFF; stroke-width: 1.6; }
+.map-far .ac-label, .map-far .ac-tag, .map-far .ac-leader { display: none; }
+/* controllers: radar scope (triangle, line ahead, dots behind); the selected aircraft takes the site colour */
+.ac-target, .ac-trail { --scope: #E8EEF6; }
+.ac-tag {
+  position: absolute; left: 50%; top: 50%; transform: translate(calc(-50% + var(--dx, 40px)), calc(-50% + var(--dy, -22px)));
+  display: flex; flex-direction: column; gap: 1px; pointer-events: none; white-space: nowrap; font-family: var(--font-mono); line-height: 1.05;
+  color: #C5D0DE; font-size: 10px; text-shadow: 0 0 3px #04070F, 1px 1px 0 #04070F, -1px -1px 0 #04070F, 1px -1px 0 #04070F, -1px 1px 0 #04070F;
+}
+.ac-tag b { font-size: 11.5px; font-weight: 700; color: #FFFFFF; }
+.ac-tag em { font-size: 9.5px; font-style: normal; font-weight: 600; color: var(--pc); }
+.ac-tag-left { align-items: flex-end; } .ac-tag-mid { align-items: center; }
+.ac-leader { position: absolute; left: 50%; top: 50%; height: 1px; transform-origin: 0 0; background: rgba(226, 232, 240, 0.55); pointer-events: none; }
+.ac-target { position: absolute; inset: 0; overflow: visible; }
+.ac-target path { fill: none; stroke: var(--scope); stroke-width: 1.4; }
+.ac-target .ac-tri { stroke-linejoin: round; fill: rgba(4, 7, 15, 0.75); }
+.ac-trail { position: absolute; left: 50%; top: 50%; overflow: visible; pointer-events: none; }
+.ac-trail circle { fill: var(--scope); }
+.ac-selected .ac-target, .ac-selected .ac-trail { --scope: var(--sc-accent); }
+.ac-selected .ac-tag b { color: var(--sc-accent-soft); text-decoration: underline; text-underline-offset: 2px; }
+.ac-selected .ac-shape { filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 8px #4AA8F0); scale: 1.4; }
+.ac-selected .ac-shape path { stroke: #FFFFFF; stroke-width: 4; }
 .ac-selected { z-index: 1000 !important; }
 .ac-halo {
   position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%;
@@ -144,6 +181,24 @@
 }
 .ac-halo-2 { animation-delay: 0.9s; }
 @keyframes ac-pulse { 0% { transform: scale(0.55); opacity: 0.9; } 100% { transform: scale(1.5); opacity: 0; } }
+/* route: hollow diamonds and names set beside the line (positions: RadarMap placeRoute) */
+.rt { pointer-events: none; }
+.rt b {
+  position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 3px; white-space: nowrap; line-height: 13px;
+  font-family: var(--font-mono); font-size: 11px; font-weight: 600; color: #FFFFFF;
+  text-shadow: 0 0 3px #04070F, 1px 1px 0 #04070F, -1px -1px 0 #04070F, 1px -1px 0 #04070F, -1px 1px 0 #04070F;
+}
+.rt .rt-past { color: #94A3B8; }
+.rt .rt-calc { color: #A9B6C8; font-weight: 500; }
+.rt-fix > svg { position: absolute; left: -6px; top: -6px; }
+.rt-fix > svg path { fill: #060A14; stroke: var(--rc); stroke-width: 1.7; }
+/* departure and arrival: a dot at each end of the route, the code beside it */
+.rt-apt b { font-size: 13px; font-weight: 700; }
+.rt-apt > svg { position: absolute; left: -6px; top: -6px; }
+.rt-apt > svg circle { fill: #FFFFFF; stroke: #060A14; stroke-width: 1.6; }
+.rt-proc b { font-size: 12.5px; font-weight: 700; letter-spacing: 0.02em; }
+.rt-proc svg path { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.rt-off, .rt-bare b { display: none !important; } /* Leaflet sets display on its markers, outside the layers */
 .leaflet-tooltip.wp-label, .leaflet-tooltip.apt-label, .leaflet-tooltip.node-label {
   background: transparent; border: none; box-shadow: none; color: #7DD3FC; font-size: 10px; font-family: var(--font-mono); padding: 0;
 }
@@ -162,49 +217,58 @@
 }
 .twy-hold span { font-size: 13px; }
 .twy-hold-on span { color: #4ADE80; font-size: 14px; }
-.leaflet-tooltip.stand-label {
-  background: transparent; border: none; box-shadow: none; padding: 0; color: #E5E7EB; font-family: var(--font-sans);
-  font-size: 11px; font-weight: 600; text-shadow: 0 0 3px #11151F;
+.stand-label span {
+  position: absolute; transform: translate(-50%, -50%); white-space: nowrap; pointer-events: none; color: #E8EEF6;
+  font-family: var(--font-mono); font-size: 11px; font-weight: 600; line-height: 16px; padding: 0 4px; border-radius: 3px; background: #080D18;
 }
-.leaflet-tooltip.stand-label::before { display: none; }
-.leaflet-tooltip.stand-on { color: #4AA8F0; font-weight: 800; }
+/* the stand of the flight */
+.stand-label.stand-on span { background: #34E3A0; color: #04110B; font-weight: 700; margin-top: -27px; }
+.stand-mine { pointer-events: none; }
+.stand-mine svg { position: absolute; left: -22px; top: -22px; overflow: visible; }
+.stand-mine circle, .stand-mine path { fill: none; stroke: #34E3A0; stroke-width: 1.8; }
+.stand-mine .in { fill: #34E3A0; stroke: none; }
+.stand-mine b {
+  position: absolute; left: 28px; top: -43px; font-family: var(--font-mono); font-size: 14px; font-weight: 700; line-height: 16px; color: #34E3A0;
+  text-shadow: 0 0 3px #04070F, 1px 1px 0 #04070F, -1px -1px 0 #04070F;
+}
+.map-ground .stand-mine b, .map-ground .stand-mine path, .map-ground .stand-mine .in { display: none; }
 .rwy-label span {
   position: absolute; white-space: nowrap; font-family: var(--font-sans); font-weight: 800;
   font-size: var(--rwy-label-size, 14px); color: #F8FAFC; letter-spacing: 0.04em; pointer-events: none;
   text-shadow: -1px -1px 0 #0B1018, 1px -1px 0 #0B1018, -1px 1px 0 #0B1018, 1px 1px 0 #0B1018, 0 0 4px #0B1018;
 }
 /* radar vector instruction, written small just under the aircraft (its label is above it) */
+  /* vector preview: arrow head at the mouse, heading written next to it */
+  .aim-mark { pointer-events: none; }
+  .aim-mark i { position: absolute; left: -6px; top: -5px; border: 6px solid transparent; border-top: 0; border-bottom: 11px solid #FBBF24; }
+  .aim-mark span { position: absolute; left: 14px; top: 10px; white-space: nowrap; border: 1px solid rgb(251 191 36 / 0.6); border-radius: 6px; background: rgb(10 14 22 / 0.92); padding: 3px 7px; font-size: 11px; color: #E5E7EB; }
+  .aim-mark b { font-family: var(--font-mono); font-size: 13px; color: #FDE68A; }
 .vector-label span {
   position: absolute; left: 0; top: 0; transform: translate(-50%, 16px);
   white-space: nowrap; pointer-events: none; font-family: var(--font-mono); font-size: 10.5px; font-weight: 600;
   color: #FDE68A; letter-spacing: 0.03em; line-height: 1;
   text-shadow: 0 0 3px #04070F, 0 0 3px #04070F, 1px 1px 0 #04070F, -1px -1px 0 #04070F;
 }
-/* open ATC services of an airport: ICAO code, then one coloured cell per open service, all in one block */
-.atc-card {
-  position: absolute; left: 0; top: 0; transform: translate(-50%, calc(-100% - 9px)); white-space: nowrap; pointer-events: none;
-  display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 4px 5px 5px;
-  background: rgba(7, 13, 26, 0.92); border: 1px solid rgba(124, 192, 245, 0.35); border-radius: 8px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+/* open ATC services of an airport: one small box, its code then one coloured letter per open service.
+   RadarMap moves the box around the airport (--dx / --dy) so that it covers neither the airport nor an aircraft. */
+.atc-tag {
+  position: absolute; left: 0; top: 0; transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px))) scale(var(--s, 1));
+  display: flex; align-items: center; gap: 5px; height: 18px; padding: 0 1px 0 5px; white-space: nowrap; cursor: default;
+  background: rgba(7, 13, 26, 0.88); border: 1px solid rgba(148, 163, 184, 0.28); border-radius: 4px;
+  font-family: var(--font-mono); font-size: 11px; font-weight: 700; line-height: 1; color: #E8EEF6; letter-spacing: 0.04em;
 }
-.atc-card::after {
-  content: ""; position: absolute; left: 50%; bottom: -6px; width: 9px; height: 9px; transform: translateX(-50%) rotate(45deg);
-  background: rgba(7, 13, 26, 0.92); border-right: 1px solid rgba(124, 192, 245, 0.35); border-bottom: 1px solid rgba(124, 192, 245, 0.35);
+.atc-tag span { display: flex; gap: 1px; }
+.atc-tag i {
+  display: grid; place-items: center; min-width: 14px; height: 14px; padding: 0 2px; border-radius: 2.5px; background: var(--c);
+  font-style: normal; font-size: 10.5px; font-weight: 800; letter-spacing: 0; color: #FFFFFF;
 }
-.atc-card-icao { font-family: var(--font-mono); font-weight: 800; font-size: 12px; letter-spacing: 0.08em; color: #F1F5F9; line-height: 1.1; }
-.atc-card-svcs { display: flex; border-radius: 5px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.08); }
-.atc-card-svcs span {
-  font-family: var(--font-sans); font-size: 9.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; line-height: 1;
-  padding: 3px 6px; color: var(--c); background: color-mix(in srgb, var(--c) 20%, transparent);
-}
-.atc-card-svcs span + span { border-left: 1px solid rgba(255, 255, 255, 0.1); }
+.atc-tag.atc-tag-off { visibility: hidden; }
 .leaflet-gl-layer { z-index: 1; }
 
-/* aircraft glide between server positions (disabled during zoom so markers never drift) */
-.leaflet-marker-icon.ac-marker { transition: transform 1.8s linear; }
-.map-zooming .leaflet-marker-icon.ac-marker { transition: none; }
+/* aircraft glide between server positions; RadarMap removes the class when the map zooms so they never drift */
+.leaflet-marker-icon.ac-marker.ac-glide { transition: transform 1.8s linear; }
 /* replay: the aircraft is moved many times per second, no gliding (it would lag behind) */
-.replay-map .leaflet-marker-icon.ac-marker, .replay-map .ac-icon svg { transition: none; }
+.replay-map .leaflet-marker-icon.ac-marker.ac-glide, .replay-map .ac-shape { transition: none; }
 
 /* Login backdrop: slow radar sweep (disabled for users who prefer reduced motion) */
 .radar-sweep {
@@ -304,3 +368,53 @@ html[data-theme="paques"] [data-testid="sidebar"] a[aria-current="page"]::before
 .notif-splash:hover .notif-splash-timer { animation-play-state: paused; }
 @keyframes notif-timer { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 @media (prefers-reduced-motion: reduce) { .notif-splash { animation: none; } }
+
+/* a badge has just been won: card at the bottom, paper falling once */
+.sc-badge-card { animation: badge-in 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+@keyframes badge-in { from { opacity: 0; transform: translateY(24px) scale(0.92); } }
+.sc-badge-timer { position: absolute; inset: auto 0 0 0; height: 3px; background: var(--sc-accent); transform-origin: left; animation: notif-timer 12s linear forwards; }
+.sc-badge-card:hover .sc-badge-timer { animation-play-state: paused; }
+.sc-confetti { position: absolute; top: -16px; width: 7px; height: 12px; border-radius: 1px; animation: confetti-fall 3s cubic-bezier(0.3, 0.2, 0.6, 1) both; }
+@keyframes confetti-fall { to { transform: translate(var(--dx), 105vh) rotate(var(--turn)); opacity: 0.2; } }
+@media (prefers-reduced-motion: reduce) { .sc-badge-card { animation: none; } .sc-confetti { display: none; } }
+
+@layer components {
+/* ---- Barre du haut 2.0 : blocs rectangulaires, boutons qui réagissent au survol et au clic ---- */
+.sc-topbar {
+  background:
+    radial-gradient(60% 180% at 0% 0%, color-mix(in srgb, var(--sc-accent) 13%, transparent), transparent 70%),
+    var(--sc-topbar);
+}
+.sc-press { transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1), background-color 160ms, color 160ms, filter 160ms; }
+.sc-press:hover { filter: brightness(1.1); }
+.sc-press:active { transform: scale(0.94); transition-duration: 60ms; }
+.sc-chip {
+  height: 2.5rem; border-radius: 0.5rem; border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--card) 75%, transparent);
+}
+.sc-round {
+  display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem; border-radius: 0.5rem;
+  border: 1px solid var(--border); background: color-mix(in srgb, var(--card) 75%, transparent); color: var(--muted-foreground);
+  transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1), border-color 160ms, color 160ms;
+}
+.sc-round:hover { color: var(--foreground); border-color: color-mix(in srgb, var(--sc-accent) 60%, transparent); }
+.sc-round:active { transform: scale(0.92); transition-duration: 60ms; }
+.sc-chip:focus-visible, .sc-round:focus-visible, .sc-press:focus-visible { outline: 2px solid var(--sc-accent); outline-offset: 2px; }
+/* light passing once over the button when hovered */
+.sc-shine { position: relative; overflow: hidden; }
+.sc-shine::after {
+  content: ""; position: absolute; inset: 0; transform: translateX(-120%);
+  background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.35) 50%, transparent 65%);
+}
+.sc-shine:hover::after { transform: translateX(120%); transition: transform 650ms ease-out; }
+.sc-pop { transform-origin: top right; animation: sc-pop 160ms ease-out; }
+@keyframes sc-pop { from { opacity: 0; transform: translateY(-6px) scale(0.97); } }
+.sc-ring { transform-origin: top center; animation: sc-ring 900ms ease-in-out 2; }
+@keyframes sc-ring { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(16deg); } 45% { transform: rotate(-13deg); } 70% { transform: rotate(7deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .sc-press, .sc-round, .sc-shine::after { transition: none !important; }
+  .sc-press:active, .sc-round:active { transform: none; }
+  .sc-pop, .sc-ring { animation: none; }
+}
+}
+.place-ghost { pointer-events: none; }

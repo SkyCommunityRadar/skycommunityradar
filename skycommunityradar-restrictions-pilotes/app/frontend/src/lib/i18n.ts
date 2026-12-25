@@ -106,3 +106,9 @@ export function labels<T extends Record<string, string>>(m: T): T {
     },
   });
 }
+
+/** A direction with its article, for « nez vers … »: « l'ouest », « le nord-est » ("the west" in English). */
+export function toward(direction: string): string {
+  const d = direction.toLowerCase();
+  return lang === "en" ? `the ${d}` : /^[eo]/.test(d) ? `l'${d}` : `le ${d}`;
+}

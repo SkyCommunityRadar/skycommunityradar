@@ -63,7 +63,7 @@ export default function FlightStrip({ flight: f }: { flight: FlightDetail }) {
           </div>
         </div>
         <div className="mt-2 flex justify-between text-[10px] uppercase tracking-wider text-muted-foreground">
-          <span>{p.track && !["parking", "preparation", "repoussage"].includes(f.phase) ? TRACK_LABEL[p.track] : tr("Au poste de stationnement")}</span>
+          <span>{f.phase === "repoussage" ? tr("Repoussage") : f.phase === "atterrissage" ? tr("Sur la piste") : p.track && !["parking", "preparation"].includes(f.phase) ? TRACK_LABEL[p.track] : tr("Au poste de stationnement")}</span>
           <span className="font-mono" data-testid="detail-progress">
             {p.track === "air"
               ? `${fmtDuration(p.elapsed_s ?? 0)} / ${fmtDuration(p.total_s ?? 0)} · `
@@ -73,13 +73,13 @@ export default function FlightStrip({ flight: f }: { flight: FlightDetail }) {
             {Math.round(p.progress_pct)}%
           </span>
         </div>
-        {(p.kind === "manuelle" || f.hold || (p.paused && MOVING_PHASES.has(f.phase))) && (
+        {(p.kind === "manuelle" || (f.hold && f.phase !== "point_attente") || (p.paused && MOVING_PHASES.has(f.phase))) && (
           <div className="mt-1.5 flex flex-wrap gap-2 font-mono text-[10px]">
             {p.kind === "manuelle" && <span className="text-amber-300">{tr("POSITION MANUELLE (ATC)")}</span>}
             {p.paused && MOVING_PHASES.has(f.phase) && !f.hold && <span className="text-muted-foreground" data-testid="detail-motion">{tr("PROGRESSION FIGÉE")}</span>}
-            {f.hold && (
+            {f.hold && f.phase !== "point_attente" && (
               <span className="text-yellow-300">
-                {["roulage", "roulage_arrivee", "retour_parking"].includes(f.phase) ? tr("ARRÊTÉ SUR LE TAXIWAY") : tr("PAUSE ATC")}
+                {["roulage", "roulage_arrivee", "retour_parking"].includes(f.phase) ? tr("ARRÊTÉ SUR LE TAXIWAY") : tr("MIS EN PAUSE PAR L'ATC")}
               </span>
             )}
           </div>

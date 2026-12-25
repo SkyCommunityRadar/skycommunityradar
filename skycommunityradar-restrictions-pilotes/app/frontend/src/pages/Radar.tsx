@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import type { RadarTarget } from "@/components/TopSearch";
 import { AnimatePresence, motion } from "motion/react";
-import { PanelRightClose, PanelRightOpen } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
+import { type LucideIcon, List, PanelRightClose, PanelRightOpen, Plane, Radio, StickyNote } from "lucide-react";
+import { useQueries, useQuery } from "@tanstack/react-query";
+import { toast } from "sonner";
 import AppShell, { type UiMode, useIsFormation } from "@/components/AppShell";
-import RadarMap, { type MapView } from "@/components/RadarMap";
+import AtcMoves from "@/components/AtcMoves";
+import RadarMap, { flightGates, type MapView } from "@/components/RadarMap";
 import FlightList from "@/components/FlightList";
 import FlightPanel from "@/components/FlightPanel";
 import StripBoard from "@/components/StripBoard";
 import AtcPositionPanel, { useAtcPositions } from "@/components/AtcPositionPanel";
-import TrainingPanel from "@/components/TrainingPanel";
-import { Button } from "@/components/ui/button";
 import { errMsg, useFlight, useFlights, useGround, useNearbyGrounds } from "@/lib/hooks";
-import type { AirportRef, AirspaceResponse, User } from "@/lib/types";
+import type { AirspaceFeature, AirportRef, AirspaceResponse, User } from "@/lib/types";
 import { apiGet } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useFlightEditing } from "@/lib/useFlightEditing";
@@ -24,6 +25,7 @@ type Sheet = "min" | "half" | "tall";
 /** Phone / tablet: the panel is a sheet at the bottom of the radar, resized by dragging its handle. */
 const SHEET_H: Record<Sheet, string> = { min: "5.75rem", half: "50%", tall: "calc(100% - 17dvh)" };
 const SHEET_MIN_PX = 92;
+const PANEL_KEY = "sc.panel.collapsed";
 
 function useIsDesktop(): boolean {
   const q = "(min-width: 1024px)";
@@ -40,7 +42,12 @@ function useIsDesktop(): boolean {
 function RadarView({ user, mode }: { user: User; mode: UiMode }) {
   const isAtc = mode === "atc";
   const isFormation = useIsFormation(user);
-  const [panelOpen, setPanelOpen] = useState(true); // computer: the side panel can be hidden
+  // computer: the side panel folds into a narrow bar, like the menu on the left, and stays as it was left
+  const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem(PANEL_KEY) !== "1");
+  const foldPanel = (fold: boolean) => {
+    localStorage.setItem(PANEL_KEY, fold ? "1" : "0");
+    setPanelOpen(!fold);
+  };
   const desktop = useIsDesktop();
   const [sheet, setSheet] = useState<Sheet>("half"); // phone: height of the bottom panel
   const [dragH, setDragH] = useState<number | null>(null);
@@ -65,22 +72,63 @@ function RadarView({ user, mode }: { user: User; mode: UiMode }) {
   const firQ = useQuery<AirspaceResponse>({
     queryKey: ["airspaces", "fir", bboxKey],
     queryFn: () => apiGet<AirspaceResponse>(`/airspaces?kind=fir&bbox=${bboxKey}`),
-    enabled: !!bboxKey && show.fir && (view?.zoom ?? 0) >= 3 && (view?.zoom ?? 0) <= 10,
+    enabled: !!bboxKey && show.fir && (view?.zoom ?? 0) >= 3,
     staleTime: 10 * 60_000,
     placeholderData: (prev) => prev,
   });
   const traconQ = useQuery<AirspaceResponse>({
     queryKey: ["airspaces", "tracon", bboxKey],
     queryFn: () => apiGet<AirspaceResponse>(`/airspaces?kind=tracon&bbox=${bboxKey}`),
-    enabled: !!bboxKey && show.tracon && (view?.zoom ?? 0) >= 6 && (view?.zoom ?? 0) <= 12,
+    enabled: !!bboxKey && show.tracon && (view?.zoom ?? 0) >= 6,
     staleTime: 10 * 60_000,
     placeholderData: (prev) => prev,
   });
   const atcQ = useAtcPositions();
+  // a controller who holds no frequency yet arrives on « Fréquences »: the strips have nothing for them. Once only.
+  const landed = useRef(false);
+  useEffect(() => {
+    if (landed.current || !atcQ.data) return;
+    landed.current = true;
+    if (isAtc && !isFormation && !selectedId && !atcQ.data.some((p) => p.user_id === user.id)) setTab("atc");
+  }, [atcQ.data, isAtc, isFormation, selectedId, user.id]);
+  // the zones of the open frequencies are loaded on their own, whatever the zoom: they never leave the map
+  const openZones = useQueries({
+    queries: (atcQ.data ?? []).filter((x) => x.lat != null && x.lon != null && (x.fir_id || x.tracon_id)).map((x) => {
+      const kind = x.tracon_id ? "tracon" : "fir", d = 0.05;
+      const box = [x.lat! - d, x.lon! - d, x.lat! + d, x.lon! + d].map((v) => v.toFixed(3)).join(",");
+      return {
+        queryKey: ["airspaces", kind, "open", box],
+        queryFn: () => apiGet<AirspaceResponse>(`/airspaces?kind=${kind}&bbox=${box}`),
+        staleTime: Infinity,
+      };
+    }),
+  }).flatMap((q) => q.data?.features ?? []);
+  const withOpen = (list: AirspaceFeature[] | undefined, key: "fir_id" | "tracon_id") => {
+    const open = openZones.filter((f) => atcQ.data?.some((x) => x[key] === f.properties.id));
+    return [...new Map([...open, ...(list ?? [])].map((f) => [f.properties.id, f])).values()];
+  };
+  // zoomed in, only the sectors with a controller online stay drawn (outline and colour); closed ones would be noise
+  const openOr = (all: boolean, list: AirspaceFeature[] | undefined, key: "fir_id" | "tracon_id") =>
+    all ? list : list?.filter((f) => atcQ.data?.some((x) => x[key] === f.properties.id));
   const flights = useFlights("active");
+  // controller: told when a pilot under control corrects the position of the aircraft
+  const fixes = useRef<Map<string, string> | null>(null);
+  useEffect(() => {
+    if (!flights.data) return;
+    const old = fixes.current, cur = new Map<string, string>();
+    for (const x of flights.data.flights) {
+      if (!x.pilot_fixed) continue;
+      cur.set(x.id, x.pilot_fixed.at);
+      if (old && old.get(x.id) !== x.pilot_fixed.at && Date.now() - Date.parse(x.pilot_fixed.at) < 60_000) {
+        toast.info(x.pilot_fixed.nm >= 0
+          ? tr("{0} : le pilote a avancé son avion de {1} NM", [x.callsign, x.pilot_fixed.nm])
+          : tr("{0} : le pilote a reculé son avion de {1} NM", [x.callsign, -x.pilot_fixed.nm]), { duration: 10_000 });
+      }
+    }
+    fixes.current = cur;
+  }, [flights.data]);
   const sel = useFlight(selectedId);
   const [focus, setFocus] = useState<{ c: [number, number]; z: number; k: string } | null>(null);
-  const [apSearch, setApSearch] = useState("");
 
   // selecting never moves the map: centring is a manual action ("Centrer sur l'avion")
   const select = (id: string | null) => {
@@ -111,13 +159,8 @@ function RadarView({ user, mode }: { user: User; mode: UiMode }) {
 
   const [apFound, setApFound] = useState<AirportRef | null>(null);
   const [apError, setApError] = useState<string | null>(null);
-  const searchAirport = async () => {
-    const code = apSearch.trim().toUpperCase();
+  const searchAirport = async (code: string) => {
     setApError(null);
-    if (!/^[A-Z0-9]{4}$/.test(code)) {
-      setApError(tr("Code OACI sur 4 caractères (ex. LFPG)."));
-      return;
-    }
     try {
       const ap = await apiGet<AirportRef>(`/airports/lookup/${code}`);
       setApFound(ap);
@@ -133,11 +176,28 @@ function RadarView({ user, mode }: { user: User; mode: UiMode }) {
     }
   };
 
-  const tabs: { k: Tab; label: string }[] = [
-    ...(selected ? [{ k: "vol" as const, label: selected.callsign }] : []),
-    ...(isAtc ? [{ k: "strips" as const, label: tr("Strips") }] : []),
-    { k: "vols", label: tr("Vols actifs ({0})", [list.length]) },
-    { k: "atc", label: tr("Fréquences ({0})", [atcQ.data?.length ?? 0]) },
+  // the search of the top bar (from any page) asks the radar to show an airport or a flight
+  const loc = useLocation();
+  const nav = useNavigate();
+  useEffect(() => {
+    const target = loc.state as RadarTarget | null;
+    if (target?.flight) {
+      const { id, lat, lon } = target.flight;
+      select(id); // also clears the request
+      setFocus({ c: [lat, lon], z: 8, k: `fl-${id}-${Date.now()}` });
+    } else if (target?.ap) {
+      nav(loc.pathname + loc.search, { replace: true, state: null });
+      void searchAirport(target.ap);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loc.state]);
+
+  const flightsTab = { k: "vols" as const, icon: List, short: tr("Vols"), n: list.length, label: tr("Vols actifs ({0})", [list.length]) };
+  const freqTab = { k: "atc" as const, icon: Radio, short: tr("Fréq."), n: atcQ.data?.length ?? 0, label: tr("Fréquences ({0})", [atcQ.data?.length ?? 0]) };
+  const tabs: { k: Tab; label: string; icon: LucideIcon; short: string; n?: number }[] = [
+    ...(selected ? [{ k: "vol" as const, icon: Plane, short: selected.callsign, label: selected.callsign }] : []),
+    // controller: in the order of the work, open a frequency, handle one's flights, look at the others
+    ...(isAtc ? [freqTab, { k: "strips" as const, icon: StickyNote, short: tr("Strips"), label: tr("Strips") }, flightsTab] : [flightsTab, freqTab]),
   ];
   const activeTab = tab === "vol" && !selected ? (isAtc ? "strips" : "vols") : tab;
 
@@ -157,14 +217,15 @@ function RadarView({ user, mode }: { user: User; mode: UiMode }) {
           })}
           holdPath={selected?.holding?.path}
           lineupPath={selected?.lineup ?? undefined}
-          firs={show.fir && (view?.zoom ?? 0) <= 10 ? firQ.data?.features : undefined}
-          tracons={show.tracon && (view?.zoom ?? 0) >= 6 && (view?.zoom ?? 0) <= 12 ? traconQ.data?.features : undefined}
+          firs={withOpen(openOr((view?.zoom ?? 0) <= 10, firQ.data?.features, "fir_id"), "fir_id")}
+          tracons={withOpen((view?.zoom ?? 0) >= 6 ? openOr((view?.zoom ?? 0) <= 12, traconQ.data?.features, "tracon_id") : undefined, "tracon_id")}
+          radarLook={isAtc}
           atc={show.atc ? atcQ.data : undefined}
           showGround={show.ground}
           onViewChange={setView}
           taxis={selected ? ed.taxis : []}
           grounds={grounds}
-          highlightGates={ed.gateHighlight ?? (selected ? [selected.dep_gate?.ref, selected.arr_gate?.ref].filter((r): r is string => !!r) : undefined)}
+          highlightGates={ed.gateHighlight ?? (selected ? flightGates(selected) : undefined)}
           draftPoints={ed.draftPoints}
           onMapClick={ed.onMapClick}
           onHoldingClick={ed.onHoldingClick}
@@ -172,35 +233,15 @@ function RadarView({ user, mode }: { user: User; mode: UiMode }) {
           onGateClick={ed.onGateClick}
           selectedHolding={ed.editingKind === "taxi_out" || ed.mode === "reject_hold" ? ed.destination : selected?.holding_point}
           crosshair={ed.crosshair}
-          pushHint={ed.pushHint}
+          pushHint={ed.pushHint} aim={ed.aim} place={ed.place}
           center={focus?.c}
           zoom={focus?.z}
           focusKey={focus?.k}
         />
-        <button
-          className="absolute right-3 top-3 z-[600] hidden h-10 items-center gap-1.5 rounded-lg lg:flex border border-border bg-background/90 px-3 text-sm text-muted-foreground backdrop-blur transition-colors duration-150 hover:bg-secondary hover:text-[color:var(--sc-accent)]"
-          onClick={() => setPanelOpen((o) => !o)}
-          title={panelOpen ? tr("Masquer le panneau") : tr("Afficher le panneau")}
-          data-testid="toggle-right-panel"
-        >
-          {panelOpen ? <PanelRightClose className="h-4 w-4" /> : <PanelRightOpen className="h-4 w-4" />}
-          <span className="hidden lg:inline">{panelOpen ? tr("Masquer") : tr("Panneau")}</span>
-        </button>
         {(firQ.isError || traconQ.isError) && (
-          <p className="absolute right-3 top-16 z-[600] rounded-lg border border-red-500/40 bg-background/90 px-2.5 py-1.5 text-xs text-red-300" data-testid="airspace-error">{tr("Espaces aériens indisponibles.")}</p>
+          <p className="absolute right-3 top-3 z-[600] rounded-lg border border-red-500/40 bg-background/90 px-2.5 py-1.5 text-xs text-red-300" data-testid="airspace-error">{tr("Espaces aériens indisponibles.")}</p>
         )}
-        <div className="absolute left-14 top-3 z-[500] flex gap-1.5 rounded-lg border border-border bg-background/90 p-1.5 backdrop-blur">
-          <input
-            value={apSearch}
-            onChange={(e) => setApSearch(e.target.value.toUpperCase())}
-            onKeyDown={(e) => e.key === "Enter" && searchAirport()}
-            placeholder={tr("Aéroport OACI")}
-            maxLength={4}
-            className="w-32 bg-transparent px-2 font-mono text-sm uppercase outline-none"
-            data-testid="map-airport-search-input"
-          />
-          <Button size="sm" variant="secondary" onClick={searchAirport} data-testid="map-airport-search-button">{tr("Aller")}</Button>
-        </div>
+        <AtcMoves flights={flights.data?.flights} />
         {selected && ed.banner && (
           <div className="absolute left-1/2 top-16 z-[600] -translate-x-1/2 rounded-lg border border-[color:var(--sc-accent)]/50 bg-background/90 px-3 py-1.5 text-xs text-[color:var(--sc-accent-soft)] backdrop-blur" data-testid="map-mode-banner">
             {ed.banner}
@@ -211,7 +252,7 @@ function RadarView({ user, mode }: { user: User; mode: UiMode }) {
         )}
         {(apFound || apError) && (
           <div
-            className={`absolute left-14 top-16 z-[500] max-w-xs rounded-lg border bg-background/90 px-3 py-2 text-xs backdrop-blur ${apError ? "border-red-500/50 text-red-300" : "border-border text-foreground"}`}
+            className={`absolute left-14 top-3 z-[500] max-w-[calc(100%-4.5rem)] sm:max-w-xs rounded-lg border bg-background/90 px-3 py-2 text-xs backdrop-blur ${apError ? "border-red-500/50 text-red-300" : "border-border text-foreground"}`}
             data-testid="map-airport-search-result"
           >
             {apError ?? (
@@ -222,101 +263,139 @@ function RadarView({ user, mode }: { user: User; mode: UiMode }) {
           </div>
         )}
       </section>
-      <AnimatePresence initial={false}>
-        {(panelOpen || !desktop) && (
-          <motion.aside
-            key="panel"
-            ref={asideRef}
-            style={desktop ? undefined : { height: dragH ?? SHEET_H[sheet] }}
-            initial={{ width: 0, opacity: 0 }}
-            animate={{ width: "auto", opacity: 1 }}
-            exit={{ width: 0, opacity: 0 }}
-            transition={{ duration: 0.22, ease: [0.4, 0, 0.2, 1] }}
-            className={cn(
-              "flex shrink-0 flex-col overflow-hidden border-t border-border bg-card lg:border-l lg:border-t-0",
-              !desktop && dragH === null && "transition-[height] duration-300 ease-out",
-            )}
-            data-testid="radar-right-panel"
+      <motion.aside
+        ref={asideRef}
+        style={desktop ? undefined : { height: dragH ?? SHEET_H[sheet] }}
+        initial={false}
+        animate={{ width: !desktop ? "auto" : panelOpen ? "26.0625rem" : "4rem" }}
+        transition={{ duration: 0.22, ease: [0.4, 0, 0.2, 1] }}
+        className={cn(
+          "flex shrink-0 flex-col overflow-hidden border-t border-border bg-card lg:border-l lg:border-t-0",
+          !desktop && dragH === null && "transition-[height] duration-300 ease-out",
+        )}
+        data-testid="radar-right-panel"
+        data-collapsed={desktop && !panelOpen}
           >
-            <div className="theme-stripe" aria-hidden />
-            {/* drag the handle up or down (or tap it) to resize the panel over the map */}
-            <div
-              role="button"
-              tabIndex={0}
-              className="flex h-8 w-full shrink-0 cursor-grab touch-none select-none items-center justify-center active:cursor-grabbing lg:hidden"
-              aria-label={tr("Faire glisser pour agrandir ou réduire le panneau")}
-              onPointerDown={(e) => {
-                const el = asideRef.current;
-                if (!el) return;
-                e.currentTarget.setPointerCapture(e.pointerId);
-                drag.current = { y: e.clientY, h: el.getBoundingClientRect().height, moved: false };
-              }}
-              onPointerMove={(e) => {
-                const d = drag.current;
-                if (!d) return;
-                if (Math.abs(d.y - e.clientY) > 6) d.moved = true;
-                if (d.moved) setDragH(Math.max(SHEET_MIN_PX, Math.min(sheetSnaps()[2][1], d.h + d.y - e.clientY)));
-              }}
-              onPointerUp={(e) => {
-                const d = drag.current;
-                drag.current = null;
-                if (!d) return;
-                if (!d.moved) setSheet((s) => (s === "half" ? "tall" : "half"));
-                else {
-                  const h = d.h + d.y - e.clientY;
-                  setSheet(sheetSnaps().reduce((a, b) => (Math.abs(b[1] - h) < Math.abs(a[1] - h) ? b : a))[0]);
-                }
-                setDragH(null);
-              }}
-              onPointerCancel={() => { drag.current = null; setDragH(null); }}
-              onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && setSheet((s) => (s === "half" ? "tall" : "half"))}
-              data-testid="radar-panel-resize"
-            >
-              <span className="h-1.5 w-12 rounded-full bg-muted-foreground/45" />
-            </div>
-            <div className="no-scrollbar flex w-full shrink-0 overflow-x-auto border-b border-border lg:w-[26rem]" role="tablist">
-              {tabs.map(({ k, label }) => (
+        {desktop && !panelOpen ? (
+          <div className="flex min-h-0 w-16 flex-1 flex-col">
+            <div className="min-h-0 flex-1 space-y-1 overflow-y-auto p-1.5">
+              {tabs.map(({ k, label, icon: Icon, short, n }) => (
                 <button
                   key={k}
-                  role="tab"
-                  aria-selected={activeTab === k}
-                  onClick={() => { setTab(k); setSheet((s) => (s === "min" ? "half" : s)); }}
+                  type="button"
+                  onClick={() => { landed.current = true; setTab(k); foldPanel(false); }}
+                  title={label}
+                  aria-label={label}
                   className={cn(
-                    "flex-1 whitespace-nowrap border-b-2 px-2.5 py-2.5 text-[13px] font-medium transition-[color,border-color] duration-150 sm:px-3 sm:py-3 sm:text-sm",
-                    activeTab === k ? "border-[color:var(--sc-accent)] text-[color:var(--sc-accent)]" : "border-transparent text-muted-foreground hover:text-foreground",
+                    "relative flex h-14 w-full flex-col items-center justify-center gap-1 rounded-lg text-[11px] font-medium transition-[background-color,color] duration-150",
+                    activeTab === k ? "bg-[color:var(--sc-primary)]/20 text-[color:var(--sc-accent)]" : "text-muted-foreground hover:bg-secondary hover:text-foreground",
                   )}
-                  data-testid={`radar-tab-${k}`}
+                  data-testid={`radar-rail-${k}`}
                 >
-                  {label}
+                  <Icon className="h-5 w-5 shrink-0" />
+                  <span className="max-w-full truncate px-0.5">{short}</span>
+                  {!!n && <span className="absolute right-0.5 top-0.5 rounded bg-secondary px-1 font-mono text-[10px] font-bold text-foreground">{n}</span>}
                 </button>
               ))}
             </div>
-            <div className="min-h-0 w-full flex-1 overflow-y-auto lg:w-[26rem]">
-              <AnimatePresence mode="wait">
-                <motion.div key={activeTab + (activeTab === "vol" ? selected?.id ?? "" : "")} initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} className="h-full">
-                  {activeTab === "vol" && selected ? (
-                    <FlightPanel
-                      flight={selected}
-                      ed={ed}
-                      onClose={() => select(null)}
-                      onCenter={() => setFocus({ c: [selected.position.lat, selected.position.lon], z: selected.position.on_ground ? 15 : 8, k: `fl-${Date.now()}` })}
-                    />
-                  ) : activeTab === "strips" && isAtc ? (
-                    <StripBoard selectedId={selectedId} onSelect={(id) => select(id)} myAirport={atcQ.data?.find((p) => p.controller === user.display_name)?.airport ?? null} />
-                  ) : activeTab === "atc" ? (
-                    <div className="space-y-5 p-4">
-                      {isFormation && <TrainingPanel />}
-                      <AtcPositionPanel user={user} canOpen={isAtc && !isFormation} />
-                    </div>
-                  ) : (
-                    <FlightList flights={list} selectedId={selectedId} onSelect={(id) => select(id)} loading={flights.isLoading} error={flights.isError} />
-                  )}
-                </motion.div>
-              </AnimatePresence>
-            </div>
-          </motion.aside>
-        )}
-      </AnimatePresence>
+            <button
+              type="button"
+              onClick={() => foldPanel(false)}
+              className="m-2.5 flex h-10 shrink-0 items-center justify-center rounded-lg border border-border text-muted-foreground transition-colors duration-150 hover:bg-secondary hover:text-foreground"
+              title={tr("Afficher le panneau")}
+              aria-label={tr("Afficher le panneau")}
+              data-testid="toggle-right-panel"
+            >
+              <PanelRightOpen className="h-5 w-5" />
+            </button>
+          </div>
+        ) : (<>
+        <div className="theme-stripe" aria-hidden />
+        {/* drag the handle up or down (or tap it) to resize the panel over the map */}
+        <div
+          role="button"
+          tabIndex={0}
+          className="flex h-8 w-full shrink-0 cursor-grab touch-none select-none items-center justify-center active:cursor-grabbing lg:hidden"
+          aria-label={tr("Faire glisser pour agrandir ou réduire le panneau")}
+          onPointerDown={(e) => {
+            const el = asideRef.current;
+            if (!el) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            drag.current = { y: e.clientY, h: el.getBoundingClientRect().height, moved: false };
+          }}
+          onPointerMove={(e) => {
+            const d = drag.current;
+            if (!d) return;
+            if (Math.abs(d.y - e.clientY) > 6) d.moved = true;
+            if (d.moved) setDragH(Math.max(SHEET_MIN_PX, Math.min(sheetSnaps()[2][1], d.h + d.y - e.clientY)));
+          }}
+          onPointerUp={(e) => {
+            const d = drag.current;
+            drag.current = null;
+            if (!d) return;
+            if (!d.moved) setSheet((s) => (s === "half" ? "tall" : "half"));
+            else {
+              const h = d.h + d.y - e.clientY;
+              setSheet(sheetSnaps().reduce((a, b) => (Math.abs(b[1] - h) < Math.abs(a[1] - h) ? b : a))[0]);
+            }
+            setDragH(null);
+          }}
+          onPointerCancel={() => { drag.current = null; setDragH(null); }}
+          onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && setSheet((s) => (s === "half" ? "tall" : "half"))}
+          data-testid="radar-panel-resize"
+        >
+          <span className="h-1.5 w-12 rounded-full bg-muted-foreground/45" />
+        </div>
+        <div className="no-scrollbar flex w-full shrink-0 overflow-x-auto border-b border-border lg:w-[26rem]" role="tablist">
+          {tabs.map(({ k, label }) => (
+            <button
+              key={k}
+              role="tab"
+              aria-selected={activeTab === k}
+              onClick={() => { landed.current = true; setTab(k); setSheet((s) => (s === "min" ? "half" : s)); }}
+              className={cn(
+                "flex-1 whitespace-nowrap border-b-2 px-2.5 py-2.5 text-[13px] font-medium transition-[color,border-color] duration-150 sm:px-3 sm:py-3 sm:text-sm",
+                activeTab === k ? "border-[color:var(--sc-accent)] text-[color:var(--sc-accent)]" : "border-transparent text-muted-foreground hover:text-foreground",
+              )}
+              data-testid={`radar-tab-${k}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="min-h-0 w-full flex-1 overflow-y-auto lg:w-[26rem]">
+          <AnimatePresence mode="wait">
+            <motion.div key={activeTab + (activeTab === "vol" ? selected?.id ?? "" : "")} initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} className="h-full">
+              {activeTab === "vol" && selected ? (
+                <FlightPanel
+                  flight={selected}
+                  ed={ed}
+                  onClose={() => select(null)}
+                  onCenter={() => setFocus({ c: [selected.position.lat, selected.position.lon], z: selected.position.on_ground ? 15 : 8, k: `fl-${Date.now()}` })}
+                />
+              ) : activeTab === "strips" && isAtc ? (
+                <StripBoard selectedId={selectedId} onSelect={(id) => select(id)} myAirport={atcQ.data?.find((p) => p.controller === user.display_name)?.airport ?? null} />
+              ) : activeTab === "atc" ? (
+                <div className="space-y-5 p-4">
+                  <AtcPositionPanel user={user} canOpen={isAtc && !isFormation} training={isFormation} />
+                </div>
+              ) : (
+                <FlightList flights={list} selectedId={selectedId} onSelect={(id) => select(id)} loading={flights.isLoading} error={flights.isError} />
+              )}
+            </motion.div>
+          </AnimatePresence>
+        </div>
+        <button
+          type="button"
+          onClick={() => foldPanel(true)}
+          className="m-2.5 hidden h-10 w-[24.75rem] shrink-0 items-center justify-center gap-2 rounded-lg border border-border text-sm text-muted-foreground transition-colors duration-150 hover:bg-secondary hover:text-foreground lg:flex"
+          title={tr("Masquer le panneau")}
+          data-testid="toggle-right-panel"
+        >
+          {tr("Réduire")} <PanelRightClose className="h-5 w-5" />
+        </button>
+        </>)}
+      </motion.aside>
     </div>
   );
 }

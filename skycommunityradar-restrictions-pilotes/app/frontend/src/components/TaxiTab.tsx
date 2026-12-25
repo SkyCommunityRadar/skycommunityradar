@@ -135,7 +135,7 @@ function RouteRow({ f, kind, ed }: { f: FlightDetail; kind: "taxi_out" | "taxi_i
         <span className="text-muted-foreground" data-testid={`taxi-${kind}-empty`}>
           {out
             ? f.can_pick_holding ? tr("Pas encore de roulage : choisissez votre point d'attente.") : tr("Pas encore de roulage.")
-            : tr("Pas encore de roulage jusqu'au poste.")}
+            : ["atterrissage", "roulage_arrivee"].includes(f.phase) ? tr("Pas encore de roulage jusqu'au poste.") : tr("Le roulage se trace à l'atterrissage.")}
         </span>
       )}
     </Row>

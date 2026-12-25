@@ -64,6 +64,12 @@ function VectorPanel({ flight: f, ed }: { flight: FlightDetail; ed?: FlightEditi
     window.addEventListener("sc-vector-pick", h);
     return () => window.removeEventListener("sc-vector-pick", h);
   }, [f.id]);
+  // the line drawn on the map follows the heading until the vector is given
+  const aimed = ed?.vectorHdg ?? null, setAimed = ed?.setVectorHdg;
+  useEffect(() => {
+    if (aimed != null && Number(hdg3(hdg)) !== aimed) setAimed?.(Number(hdg3(hdg)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hdg]);
   const lvl = parseLevel(level);
   const spd = speed.trim() ? Number(speed) : null;
   const badSpd = spd != null && (!Number.isFinite(spd) || spd < 140 || spd > 450);
@@ -75,7 +81,7 @@ function VectorPanel({ flight: f, ed }: { flight: FlightDetail; ed?: FlightEditi
         ...(turn !== "auto" ? { turn } : {}), ...(typeof lvl === "number" ? { altitude_ft: lvl } : {}), ...(spd != null ? { speed_kt: Math.round(spd) } : {}),
       }),
       success: tr("Vecteur donné : cap {0}", [hdg3(hdg)]),
-    }, { onSuccess: () => { setLevel(""); setSpeed(""); } });
+    }, { onSuccess: () => { setLevel(""); setSpeed(""); setAimed?.(null); } });
   const step = (d: number) => setHdg((x) => ((Math.round(x + d) % 360) + 360) % 360 || 360);
   const seg = "h-8 flex-1 px-2 text-xs font-semibold transition-colors";
   return (
@@ -85,7 +91,7 @@ function VectorPanel({ flight: f, ed }: { flight: FlightDetail; ed?: FlightEditi
         <div className="flex items-center justify-between gap-2">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{v ? tr("Nouveau vecteur") : tr("Donner un vecteur")}</span>
           {ed && (
-            <Button size="xs" variant={ed.mode === "vector" ? "default" : "outline"} onClick={() => ed.setMode(ed.mode === "vector" ? "view" : "vector")} data-testid="vector-pick">
+            <Button size="xs" variant={ed.mode === "vector" ? "default" : "outline"} onClick={() => { ed.setVectorHdg(null); ed.setMode(ed.mode === "vector" ? "view" : "vector"); }} data-testid="vector-pick">
               <MousePointerClick className="h-3.5 w-3.5" />{" "}{ed.mode === "vector" ? tr("Annuler") : tr("Viser sur la carte")}
             </Button>
           )}

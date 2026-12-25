@@ -120,9 +120,14 @@ export function ThemeGarland({ className }: { className?: string }) {
 
 // ---------- on the logo: Santa hat, witch hat, bunny ears ----------
 
+/** The logo of the community; at Christmas, its own version with the Santa hat. */
+export function useLogoSrc(): string {
+  return useThemeId() === "noel" ? "/logo-noel.png" : "/logo.png";
+}
+
 export function ThemeHat({ size = "sm" }: { size?: "sm" | "lg" }) {
   const t = useThemeId();
-  if (t === "standard") return null;
+  if (t === "standard" || t === "noel") return null; // Christmas: the hat is part of the logo itself (useLogoSrc)
   const k = size === "lg" ? 2.7 : 1;
   // the small logo sits 10 px under the top of the screen: the hats must stay inside it
   const top = (lg: number, sm: number) => (size === "lg" ? lg * k : sm);
@@ -136,21 +141,11 @@ export function ThemeHat({ size = "sm" }: { size?: "sm" | "lg" }) {
       </svg>
     );
   }
-  // Christmas and witch hats: centred on the logo with a level brim sitting on its top edge (like the Easter ears),
+  // Witch hat: centred on the logo with a level brim sitting on its top edge (like the Easter ears),
   // drawn wide and low so they fit in the 10 px above the small logo. `shift` = brim centre / hat width.
   const hat = (shift: number, width: number, topSm: number) => ({
     left: "50%", top: size === "lg" ? topSm * k : topSm, width: width * k, transform: `translateX(-${shift}%)`, zIndex: 2,
   });
-  if (t === "noel") {
-    return (
-      <svg aria-hidden viewBox="0 0 48 30" className="pointer-events-none absolute" style={hat(41.7, 32, -12.5)} data-testid="theme-hat">
-        <path d="M7 22 C8 12 15 5.5 23.5 5 C31 4.6 37.5 8.5 41.5 14.5 L43 17.5 C39.5 15 35 13.6 31.5 14.6 C29.6 16 30.4 19.4 32.4 22 Z" fill="#D32F2F" stroke="#8E1B1B" strokeWidth={0.8} />
-        <path d="M11.5 19.5 C12.5 13.5 16.5 9.5 21 8.3" fill="none" stroke="#EF5350" strokeWidth={1.6} strokeLinecap="round" opacity={0.75} />
-        <rect x={3} y={20} width={34} height={8} rx={4} fill="#F8FAFC" stroke="#CBD5E1" strokeWidth={0.6} />
-        <circle cx={43.5} cy={18.5} r={4.2} fill="#F8FAFC" stroke="#CBD5E1" strokeWidth={0.6} />
-      </svg>
-    );
-  }
   return (
     <svg aria-hidden viewBox="0 0 48 32" className="pointer-events-none absolute" style={hat(45.8, 33, -13.5)} data-testid="theme-hat">
       <ellipse cx={22} cy={26} rx={20} ry={4.2} fill="#1F1030" stroke="#7C3AED" strokeWidth={0.8} />

@@ -9,14 +9,17 @@ import logging
 import os
 from datetime import timedelta
 
-from lib import handover
+from lib import badges, handover, money, training
 from lib.control import record_controllers
 from lib.tracks import record_tracks
-from lib.db import db
-from lib.engine import threshold_nm, end_holding, hold_entered_at, leave_holding_at, LINEUP_HOLD_S, PHASES, TRACK_OF, approach_target, compute_position, enter_phase, lined_up_since, utcnow
+from lib.db import db, set_world, world
+from lib.engine import ABANDON_S, abandon_at, ACTIVE, mark_ready, threshold_nm, end_holding, hold_entered_at, leave_holding_at, LINEUP_HOLD_S, PHASES, TRACK_OF, approach_target, compute_position, enter_phase, lined_up_since, utcnow
 from lib.events import log_event
 
 logger = logging.getLogger(__name__)
+# after a restart of the site everybody has the whole time again: nobody could act while it was stopped
+RESTART_S = float(os.environ.get("ABANDON_RESTART_SECONDS", ABANDON_S))
+_started = utcnow()
 
 
 async def _auto(f: dict, to: str, label: str, now, extra: str = "", started_at=None) -> None:
@@ -64,9 +67,17 @@ def _arrived(pos: dict) -> bool:
 
 async def tick_once() -> None:
     now = utcnow()
+    async for f in db.flights.find({"phase": {"$in": ACTIVE}}, {"_id": 0}):  # since when can the pilot confirm each step
+        if mark_ready(f, now):
+            await db.flights.update_one({"id": f["id"], "version": f["version"]}, {"$set": {"ready_at": f["ready_at"]}})
     moving = [p for p in TRACK_OF]
     async for f in db.flights.find({"phase": {"$in": moving}}, {"_id": 0}):
-        if f.get("holding"):
+        gone = abandon_at(f) if world() is None else None
+        if gone and now >= max(gone, _started + timedelta(seconds=RESTART_S)):
+            f["abandoned_at"] = now
+            await _auto(f, "annule", "Vol annulé automatiquement", now, " : posé, mais plus aucun mouvement depuis 20 minutes")
+            continue
+        if f.get("holding") and not f.get("manual_position"):  # placed by hand and frozen: the hold waits too
             await _holding_tick(f, now)
         if f["phase"] == "alignement" and f.get("takeoff_cleared"):
             since = lined_up_since(f, now)
@@ -83,6 +94,8 @@ async def tick_once() -> None:
                 if res.modified_count:
                     f["last_wp_index"] = idx
                     for i in range(last + 1, idx + 1):
+                        if f["route"][i].get("hidden"):
+                            continue  # only draws a turn (lib/runways)
                         await log_event("passage", f"Passage estimé du point {f['route'][i]['ident']}", None, f)
             if f["phase"] == "decollage" and pos["distance_nm"] >= min(5.0, pos["total_nm"] * 0.05):
                 await _auto(f, "en_route", "Montée initiale terminée (automatique)", now)
@@ -101,7 +114,19 @@ async def tick_once() -> None:
             await _auto(f, "parking", "Retour au poste de stationnement (automatique)", now)
 
 
+async def tick_training() -> None:
+    """The aircraft of each training space (lib/training) move like the real ones, in their own collections."""
+    for uid in await training.spaces():
+        set_world(uid)
+        try:
+            await tick_once()
+            await record_tracks(utcnow())
+        finally:
+            set_world(None)
+
+
 SWEEP_S = float(os.environ.get("ACTIVITY_SWEEP_SECONDS", "600"))
+BADGES_S = 20.0  # flights just ended, reviews just published (lib/badges)
 
 
 async def slow_sweep() -> None:
@@ -115,6 +140,7 @@ async def slow_sweep() -> None:
 async def run_forever() -> None:
     interval = float(os.environ.get("ENGINE_TICK_SECONDS", "3"))
     last_sweep = 0.0
+    last_badges, badge_rounds, badges_since = 0.0, 0, utcnow() - timedelta(minutes=10)
     loop = asyncio.get_running_loop()
     while True:
         if loop.time() - last_sweep >= SWEEP_S:
@@ -128,6 +154,10 @@ async def run_forever() -> None:
         except Exception as exc:  # never let the loop die
             logger.exception("engine tick failed: %s", exc)
         try:
+            await tick_training()
+        except Exception as exc:
+            logger.exception("training tick failed: %s", exc)
+        try:
             await handover.process()  # lost connections freed + automatic handover after 2 min
             await record_controllers(utcnow())  # « vols contrôlés » of each controller
         except Exception as exc:
@@ -136,4 +166,15 @@ async def run_forever() -> None:
             await record_tracks(utcnow())  # positions for the replay of the flights
         except Exception as exc:
             logger.exception("track recording failed: %s", exc)
+        if loop.time() - last_badges >= BADGES_S:
+            last_badges, start = loop.time(), utcnow()
+            try:
+                await money.sweep(badges_since - timedelta(seconds=5))  # company flights whose payment failed
+            except Exception as exc:
+                logger.exception("company pay failed: %s", exc)
+            try:
+                await badges.sweep(badges_since - timedelta(seconds=5), badge_rounds % 15 == 0)
+                badges_since, badge_rounds = start, badge_rounds + 1
+            except Exception as exc:
+                logger.exception("badges failed: %s", exc)
         await asyncio.sleep(interval)

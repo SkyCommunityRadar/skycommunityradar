@@ -3,6 +3,7 @@
 - An ATC publishes its own availabilities (date, airport or centre, position, frequency, start, end).
 - Changing a published availability = a change REQUEST, sent to the administrators and the Responsable ATC; it is
   applied only once accepted, and the validator is recorded (status: pending / accepted / refused).
+- The Créateur needs nobody: his changes are applied at once, on any availability.
 - Deleting an availability is reserved to the administrators and the Responsable ATC.
 Every rule is checked here, server-side.
 """
@@ -12,8 +13,8 @@ from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from lib import airspace
-from lib.auth import is_atc_lead, require
+from lib import airspace, atc_levels
+from lib.auth import is_atc_lead, is_creator, require
 from lib.bot import notify
 from lib.db import db
 from lib.engine import aware, utcnow
@@ -36,7 +37,7 @@ def _slot_out(s: dict, user: dict, pending: dict | None) -> PlanningSlot:
     return PlanningSlot(**{k: s.get(k) for k in PlanningSlot.model_fields if k not in ("created_at", "updated_at", "pending_request", "can_request_change", "can_delete")},
                         created_at=aware(s["created_at"]), updated_at=aware(s["updated_at"]),
                         pending_request=_req_out(pending) if pending else None,
-                        can_request_change=s["user_id"] == user["id"] and not pending,
+                        can_request_change=(s["user_id"] == user["id"] or is_creator(user)) and not pending,
                         can_delete=lead)
 
 
@@ -88,6 +89,14 @@ async def _validate(body: PlanningIn, owner_id: str, ignore_id: str | None = Non
             "frequency": freq, "start": body.start, "end": body.end, "name": name}
 
 
+async def _check_level(fields: dict, user: dict) -> None:
+    """Same rule as the opening itself (lib/atc_levels); the approach may be announced by a more experienced controller."""
+    approach = await db.planning.distinct("user_id", {"callsign": f"{fields['icao']}_APP", "date": fields["date"],
+                                                      "start": {"$lt": fields["end"]}, "end": {"$gt": fields["start"]}})
+    if why := await atc_levels.refusal(user, fields["icao"], fields["position"], approach):
+        raise HTTPException(403, why)
+
+
 async def _pending_by_slot(ids: list[str]) -> dict[str, dict]:
     docs = await db.planning_requests.find({"slot_id": {"$in": ids}, "status": "pending"}, {"_id": 0}).to_list(500)
     return {d["slot_id"]: d for d in docs}
@@ -109,6 +118,7 @@ async def list_slots(start: str = Query(pattern=r"^\d{4}-\d{2}-\d{2}$"), days: i
 @router.post("", response_model=PlanningSlot)
 async def create_slot(body: PlanningIn, user: dict = Depends(require("planning:write"))):
     fields = await _validate(body, user["id"])
+    await _check_level(fields, user)
     now = utcnow()
     doc = {"id": str(uuid.uuid4()), "user_id": user["id"], "controller": user["display_name"], **fields,
            "created_at": now, "updated_at": now, "last_change_by": None}
@@ -124,17 +134,28 @@ async def request_change(slot_id: str, body: PlanningChangeIn, user: dict = Depe
     slot = await db.planning.find_one({"id": slot_id}, {"_id": 0})
     if not slot:
         raise HTTPException(404, "Disponibilité introuvable.")
-    if slot["user_id"] != user["id"]:
+    creator = is_creator(user)
+    if slot["user_id"] != user["id"] and not creator:
         raise HTTPException(403, "Vous ne pouvez demander la modification que de vos propres disponibilités.")
     if await db.planning_requests.find_one({"slot_id": slot_id, "status": "pending"}, {"_id": 1}):
         raise HTTPException(409, "Une demande de modification est déjà en attente pour cette disponibilité.")
-    changes = await _validate(body, user["id"], ignore_id=slot_id)
+    changes = await _validate(body, slot["user_id"], ignore_id=slot_id)
+    if changes["callsign"] != slot["callsign"]:
+        await _check_level(changes, user)
     if all(changes[k] == slot.get(k) for k in FIELDS):
         raise HTTPException(422, "Aucune modification par rapport à la disponibilité publiée.")
     req = {"id": str(uuid.uuid4()), "slot_id": slot_id, "callsign": slot["callsign"], "requested_by": user["display_name"],
            "requested_by_id": user["id"], "requested_at": utcnow(), "reason": (body.reason or "").strip() or None,
            "before": {k: slot.get(k) for k in (*FIELDS, "callsign")}, "changes": changes, "status": "pending",
            "decided_by": None, "decided_at": None, "comment": None}
+    if creator:  # applied at once: nothing to validate, so nothing is sent to the validation channel
+        req |= {"status": "accepted", "decided_by": user["display_name"], "decided_at": req["requested_at"]}
+        await db.planning.update_one({"id": slot_id}, {"$set": {**changes, "updated_at": req["requested_at"],
+                                                                "last_change_by": user["display_name"]}})
+        await db.planning_requests.insert_one(dict(req))
+        await log_event("planning", "Disponibilité modifiée par le Créateur", user, None,
+                        f"{slot['callsign']} {slot['date']} → {changes['callsign']} {changes['date']} {changes['start']}–{changes['end']}")
+        return _req_out(req)
     await db.planning_requests.insert_one(dict(req))
     await log_event("planning", "Demande de modification de disponibilité", user, None,
                     f"{slot['callsign']} {slot['date']} → {changes['callsign']} {changes['date']} {changes['start']}–{changes['end']}")

@@ -8,11 +8,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from pymongo.errors import DuplicateKeyError
 
-from lib.auth import require
-from lib.db import db
-from lib.discord_roles import access_of
+from lib import atc_levels, badges, companies, meetings, shop
+from lib.auth import is_creator, require
+from lib.db import db, set_world, world
+from lib.discord_roles import access_of, held_roles
 from lib.engine import aware, utcnow
-from lib.hours import PROJECTION as HOURS_PROJECTION, counted_hours
+from lib.hours import PROJECTION as HOURS_PROJECTION, counted_hours, finished, running_atc
 from lib.events import log_event
 from models.schemas import (HistoryEntry, Interaction, PublicProfile, PublicReview, Review, ReviewDecisionIn,
                             ReviewIn)
@@ -21,6 +22,7 @@ from lib.tracks import is_staff
 
 router = APIRouter(tags=["community"])
 REVIEW_WINDOW = timedelta(hours=24)  # after the end of the flight, while it is still fresh in mind
+COMMENT_MIN = 20  # an opinion is there to help the other one improve: « parfait » alone teaches nothing
 CLOSED = ["termine", "annule"]
 
 
@@ -51,6 +53,18 @@ async def _interactions(user: dict) -> list[Interaction]:
                 out.append(Interaction(flight_id=f["id"], callsign=f["callsign"], departure=f["departure"],
                                        arrival=f["arrival"], target_id=cid, target_name=cname, target_role="atc",
                                        at=aware(f["updated_at"])))
+    # as a pilot, flight still going on: the controllers who have closed their frequency since (no position left), at once
+    async for f in db.flights.find({"pilot_id": user["id"], "phase": {"$nin": CLOSED}}, {"_id": 0}):
+        names = await _controllers_of(f)
+        names.pop(user["id"], None)
+        if not names:
+            continue
+        online = set(await db.atc_positions.distinct("user_id", {"user_id": {"$in": list(names)}}))
+        async for u in db.users.find({"id": {"$in": [c for c in names if c not in online]}, "atc_last_active": {"$gte": since}},
+                                     {"_id": 0, "id": 1, "atc_last_active": 1}):
+            out.append(Interaction(flight_id=f["id"], callsign=f["callsign"], departure=f["departure"], arrival=f["arrival"],
+                                   target_id=u["id"], target_name=names[u["id"]], target_role="atc",
+                                   at=aware(u["atc_last_active"]), in_flight=True))
     # as a controller: pilots of the finished flights I acted on, or was responsible for (arrival included)
     ids = await db.events.distinct("flight_id", {"actor_id": user["id"], "actor_role": "atc",
                                                  "at": {"$gte": since - timedelta(days=2)}})  # long flights included
@@ -64,11 +78,12 @@ async def _interactions(user: dict) -> list[Interaction]:
             db.reviews.find({"author_id": user["id"]}, {"_id": 0, "flight_id": 1, "target_id": 1})}
     done |= {(d["flight_id"], d["target_id"]) async for d in
              db.review_dismissals.find({"user_id": user["id"]}, {"_id": 0, "flight_id": 1, "target_id": 1})}
-    # « Plus tard » (controllers only): the end-of-flight window closes, the bell keeps the reminder until the deadline
-    snoozed = {(s["flight_id"], s["target_id"]) async for s in
-               db.review_snoozes.find({"user_id": user["id"]}, {"_id": 0, "flight_id": 1, "target_id": 1})}
+    # « Plus tard » (controllers, and pilots still flying): the window closes, the bell keeps the reminder until the deadline
+    snoozed = {(s["flight_id"], s["target_id"]): aware(s["at"]) async for s in
+               db.review_snoozes.find({"user_id": user["id"]}, {"_id": 0, "flight_id": 1, "target_id": 1, "at": 1})}
     for i in out:
-        i.snoozed = (i.flight_id, i.target_id) in snoozed
+        # put off during the flight: asked once more when the flight ends
+        i.snoozed = (at := snoozed.get((i.flight_id, i.target_id))) is not None and at >= i.at
         i.deadline = i.at + REVIEW_WINDOW
     return sorted([i for i in out if (i.flight_id, i.target_id) not in done], key=lambda i: i.at, reverse=True)
 
@@ -87,6 +102,8 @@ async def my_interactions(user: dict = Depends(require("review:write"))):
 
 @router.post("/reviews", response_model=Review)
 async def create_review(body: ReviewIn, user: dict = Depends(require("review:write"))):
+    if len(" ".join(body.comment.split())) < COMMENT_MIN:
+        raise HTTPException(422, f"Le commentaire est obligatoire ({COMMENT_MIN} caractères au minimum) : donnez au moins un conseil utile.")
     match = next((i for i in await _interactions(user)
                   if i.flight_id == body.flight_id and i.target_id == body.target_id), None)
     if not match:
@@ -96,11 +113,13 @@ async def create_review(body: ReviewIn, user: dict = Depends(require("review:wri
            "target_name": match.target_name, "target_role": match.target_role, "rating": body.rating,
            "comment": body.comment.strip(), "status": "pending", "created_at": utcnow(),
            "decided_at": None, "decided_by": None}
+    if is_creator(user):  # the Créateur's own opinions need nobody's validation
+        doc |= {"status": "accepted", "decided_at": doc["created_at"], "decided_by": user["display_name"]}
     try:
         await db.reviews.insert_one(dict(doc))
     except DuplicateKeyError:
         raise HTTPException(409, "Vous avez déjà laissé un avis pour cette interaction.")
-    await log_event("avis", "Avis soumis (en attente de modération)", user, None,
+    await log_event("avis", "Avis publié" if doc["status"] == "accepted" else "Avis soumis (en attente de modération)", user, None,
                     f"{match.callsign} → {match.target_name} : {body.rating}/5")
     return Review(**doc)
 
@@ -115,10 +134,15 @@ async def list_reviews(status: str = Query("pending", pattern="^(pending|accepte
 @router.patch("/admin/reviews/{review_id}", response_model=Review)
 async def decide_review(review_id: str, body: ReviewDecisionIn, user: dict = Depends(require("admin:reviews"))):
     status = "accepted" if body.decision == "accept" else "rejected"
+    mine = await db.reviews.find_one({"id": review_id, "$or": [{"author_id": user["id"]}, {"target_id": user["id"]}]}, {"_id": 1})
+    if mine and not is_creator(user):
+        raise HTTPException(403, "Cet avis vous concerne, ou vient de vous : un autre administrateur doit le traiter.")
     d = await db.reviews.find_one_and_update(
-        {"id": review_id}, {"$set": {"status": status, "decided_at": utcnow(), "decided_by": user["display_name"]}},
+        {"id": review_id, "status": "pending"}, {"$set": {"status": status, "decided_at": utcnow(), "decided_by": user["display_name"]}},
         projection={"_id": 0}, return_document=True)
     if not d:
+        if await db.reviews.find_one({"id": review_id}, {"_id": 1}):
+            raise HTTPException(409, "Cet avis est déjà traité.")
         raise HTTPException(404, "Avis introuvable.")
     await log_event("admin", f"Avis {'accepté' if status == 'accepted' else 'rejeté'}", user, None,
                     f"{d['author_name']} → {d['target_name']} ({d['callsign']}, {d['rating']}/5)")
@@ -136,31 +160,40 @@ def block_hours(f: dict) -> float:
 
 @router.get("/users/{user_id}/profile", response_model=PublicProfile)
 async def public_profile(user_id: str, user: dict = Depends(require("flight:read"))):
+    set_world(None)  # a member's profile is the real one, also seen from a training profile
     u = await db.users.find_one({"id": user_id}, {"_id": 0, "password_hash": 0})
     if not u:
         raise HTTPException(404, "Profil introuvable.")
-    flights = await db.flights.find({"pilot_id": user_id}, {"_id": 0, "phase": 1, "block_off_at": 1, "block_on_at": 1, **HOURS_PROJECTION}).to_list(5000)
+    flights = await db.flights.find({"pilot_id": user_id}, {"_id": 0, **HOURS_PROJECTION}).to_list(5000)
     hours = sum(block_hours(f) for f in flights)
     rating, count = await rating_of(user_id)
-    from routers.leaderboard import level_for  # local import: avoids a cycle
+    from routers.leaderboard import LEVELS_ATC, level_for, next_level  # local import: avoids a cycle
+    atc_hours = ((u.get("atc_seconds") or 0) + (await running_atc(user_id)).get(user_id, 0)) / 3600
     reviews = await db.reviews.find({"target_id": user_id, "status": "accepted"}, {"_id": 0}).sort("created_at", -1).to_list(50)
-    # flights this member controlled: responsible position recorded by the engine, plus (older flights) flights on
-    # which they acted as a controller
-    controlled = set(await db.flights.distinct("id", {"controllers": user_id}))
-    controlled |= set(await db.events.distinct("flight_id", {"actor_id": user_id, "actor_role": "atc", "flight_id": {"$ne": None}}))
-    controlled &= set(await db.flights.distinct("id", {"id": {"$in": list(controlled)}}))  # deleted flights no longer count
+    controlled = await atc_levels.controlled_ids(user_id)  # finished flights of others
+    company, m = await companies.membership(user_id)
+    if company:
+        company = {**companies.card(company), "ceo": company["ceo_id"] == user_id, "joined_at": aware(m["joined_at"]).isoformat(),
+                   **{k: v for k, v in companies.totals(await companies.flights_of(company["id"], user_id)).items() if k in ("hours", "flights")}}
     # never exposes email, SimBrief Pilot ID, ban details, tokens or password data
+    wall = await badges.wall(u)
+    wallet = None  # only for the member; read after the badges, some of which bring credits
+    if u["id"] == user["id"]:
+        wallet = (await db.users.find_one({"id": u["id"]}, {"_id": 0, "wallet": 1}) or {}).get("wallet", 0)
     return PublicProfile(
         id=u["id"], display_name=u["display_name"], avatar_url=avatar_url(u), discord_username=u.get("discord_username"),
         atc_allowed=bool(u.get("atc_allowed")), atc_flights=len(controlled), level=level_for(hours),
-        stars=min(5, int(hours // 10)), pilot_hours=round(hours, 1), atc_hours=round(u.get("atc_seconds", 0) / 3600, 1),
-        flights=sum(1 for f in flights if f["phase"] == "termine" or f.get("block_on_at")),
+        stars=min(5, int(hours // 10)), pilot_hours=round(hours, 1), atc_hours=round(atc_hours, 1),
+        flights=sum(map(finished, flights)),
         flights_cancelled=sum(1 for f in flights if f["phase"] == "annule"), rating=rating, reviews_count=count,
         reviews=[PublicReview(id=r["id"], author_name=r["author_name"], callsign=r["callsign"], target_role=r["target_role"],
                               rating=r["rating"], comment=r["comment"], created_at=aware(r["created_at"])) for r in reviews],
         member_since=aware(u["created_at"]),
         is_creator=(acc := access_of(u))["creator"], is_admin=acc["admin"], is_atc_lead=acc["atc_lead"],
-        is_pilot=acc["pilote"] or not u.get("discord_id"),
+        is_pilot=acc["pilote"] or not u.get("discord_id"), roles=held_roles(u), level_atc=level_for(atc_hours, LEVELS_ATC),
+        atc_grade=await atc_levels.level_of(u) if acc["atc"] else None,
+        style=shop.style(u), wallet=wallet,
+        company=company, badges=wall, next_level=next_level(hours), next_level_atc=next_level(atc_hours, LEVELS_ATC),
         can_delete=user.get("role") == "admin" and u["id"] != user["id"] and not acc["creator"]
                    and (not acc["admin"] or access_of(user)["creator"]),
     )
@@ -168,6 +201,7 @@ async def public_profile(user_id: str, user: dict = Depends(require("flight:read
 
 @router.get("/users/{user_id}/flights", response_model=list[HistoryEntry])
 async def user_flights(user_id: str, user: dict = Depends(require("flight:read"))):
+    set_world(None)
     """Flights of one member, for the replay: the member himself, the responsables and the administrators."""
     if user_id != user["id"] and not is_staff(user):
         raise HTTPException(403, "Réservé au membre lui-même, aux responsables et aux administrateurs.")
@@ -186,8 +220,10 @@ async def user_flights(user_id: str, user: dict = Depends(require("flight:read")
 
 @router.get("/history", response_model=list[HistoryEntry])
 async def history(q: str = Query("", max_length=40), status: str = Query("all", pattern="^(all|termine|annule)$"),
-                  airport: str = Query("", max_length=4), user: dict = Depends(require("history:read"))):
+                  airport: str = Query("", max_length=4), mine: bool = False, user: dict = Depends(require("history:read"))):
     flt: dict = {"phase": {"$in": CLOSED} if status == "all" else status}
+    if mine:
+        flt["pilot_id"] = user["id"]
     if q.strip():
         rx = {"$regex": re.escape(q.strip()), "$options": "i"}
         flt["$or"] = [{"callsign": rx}, {"pilot_name": rx}, {"aircraft_type": rx}]
@@ -213,9 +249,9 @@ class ReviewChoiceIn(BaseModel):
 
 @router.post("/reviews/snooze")
 async def snooze_review(body: ReviewChoiceIn, user: dict = Depends(require("review:write"))):
-    """« Plus tard » — controllers only: the end-of-flight window closes, the reminder stays in the bell (24 h)."""
+    """« Plus tard » — controllers, and pilots still flying: the end-of-flight window closes, the reminder stays in the bell (24 h)."""
     i = await _pending(user, body.flight_id, body.target_id)
-    if i.target_role != "pilote":
+    if i.target_role != "pilote" and not i.in_flight:
         raise HTTPException(403, "Le pilote donne son avis tout de suite, ou choisit de ne pas en laisser.")
     await db.review_snoozes.update_one(
         {"user_id": user["id"], "flight_id": i.flight_id, "target_id": i.target_id},
@@ -256,6 +292,22 @@ async def my_notifications(user: dict = Depends(require("flight:read"))):
             })
     except Exception:
         pass
+    # avis reçus : dès leur publication (après validation), pendant 30 jours
+    async for r in db.reviews.find({"target_id": user["id"], "status": "accepted",
+                                    "decided_at": {"$gte": utcnow() - timedelta(days=30)}}, {"_id": 0}).sort("decided_at", -1).limit(10):
+        comment = " ".join((r.get("comment") or "").split())
+        items.append({"id": f"review-received-{r['id']}", "kind": "review_received", "title": "Nouvel avis reçu",
+                      "body": f"{r['author_name']} · vol {r['callsign']} · {r['rating']}/5" + (f" — « {comment} »" if comment else ""),
+                      "at": r["decided_at"], "href": f"/pilotes/{user['id']}"})
+    if world() is None:  # rien de réel dans l'espace de formation
+        items += badges.notifications(user)
+        async for f in db.flights.find({"pilot_id": user["id"], "phase": "annule", "abandoned_at": {"$gte": utcnow() - timedelta(days=7)}},
+                                       {"_id": 0, "id": 1, "callsign": 1, "arrival": 1, "abandoned_at": 1}).sort("abandoned_at", -1).limit(5):
+            items.append({"id": f"abandoned-{f['id']}", "kind": "cancelled", "title": f"Vol {f['callsign']} annulé",
+                          "body": f"Vous vous êtes posé à {f['arrival']} sans terminer votre vol. Sans mouvement pendant 20 minutes, il a été annulé.",
+                          "at": f["abandoned_at"], "href": f"/flights/{f['id']}"})
+        items += await companies.notifications(user)
+        items += await meetings.notifications(user)
     # signalements : reçus, clôturés (avec le mot de clôture), à traiter pour les responsables
     from routers.reports import report_notifications
     items += await report_notifications(user)
@@ -285,6 +337,13 @@ async def my_notifications(user: dict = Depends(require("flight:read"))):
     for it in items:  # « nouveau » : arrivé depuis la dernière ouverture de la cloche
         it["unread"] = bool(it["at"] and (not seen or it["at"] > seen))
     return {"items": items, "count": len(items), "unread": sum(it["unread"] for it in items)}
+
+
+@router.post("/badges/seen")
+async def badges_seen(user: dict = Depends(require("flight:read"))):
+    """The new badges were shown to the member (on any device): the animation is not played again."""
+    await db.users.update_one({"id": user["id"]}, {"$set": {"badges_seen_at": utcnow()}})
+    return {"ok": True}
 
 
 @router.post("/notifications/seen")

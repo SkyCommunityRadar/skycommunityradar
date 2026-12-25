@@ -4,6 +4,8 @@ import { AnimatePresence, motion } from "motion/react";
 import { toast } from "sonner";
 import { Building2, CalendarDays, Check, ChevronLeft, ChevronRight, Clock, Globe2, Pencil, Radio, Trash2, X } from "lucide-react";
 import AppShell from "@/components/AppShell";
+import { PageHead } from "@/components/Member";
+import { LevelBlock } from "@/components/AtcLevel";
 import { Button } from "@/components/ui/button";
 import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/api";
 import { errMsg } from "@/lib/hooks";
@@ -11,10 +13,12 @@ import { fmtDateTime } from "@/lib/phases";
 import type { FrequencyInfo, PlanningIn, PlanningRequest, PlanningSlot, User } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-import { labels, locale, tr } from "@/lib/i18n";
+import { getLang, labels, locale, tr } from "@/lib/i18n";
 const FREQ_RE = /^1(1[89]|2\d|3[0-6])\.\d{2,3}$/;
 const DAY_FR = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
-const POS_COLOR: Record<string, string> = { APP: "#4AA8F0", TWR: "#EF4444", GND: "#22C55E", CTR: "#F59E0B" };
+// same letters and colours as the frequency tags on the map
+const POS_COLOR: Record<string, string> = { APP: "#0A6FC2", TWR: "#DC2626", GND: "#15803D", CTR: "#7C3AED" };
+const posLetter = (p: string) => (p === "GND" ? (getLang() === "en" ? "G" : "S") : p.slice(0, 1));
 
 // all planning dates are UTC calendar days
 const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -122,6 +126,7 @@ function SlotForm({ initial, submitLabel, busy, onSubmit, onCancel, withReason }
       ) : (
         <p className="text-[11px] text-muted-foreground">{tr("Position")}{" "}<b className="font-mono text-foreground">{tr("CTR")}</b>{" "}{tr("sélectionnée automatiquement.")}</p>
       )}
+      {info.data?.level_block && <LevelBlock why={info.data.level_block} />}
       <div className="grid grid-cols-3 gap-2">
         <label className="space-y-1">
           <span className="text-[11px] text-muted-foreground">{tr("Début (UTC)")}</span>
@@ -202,7 +207,7 @@ function RequestsPanel({ lead }: { lead: boolean }) {
   });
   const list = pending.data ?? [];
   return (
-    <section className="space-y-3 rounded-2xl border border-border bg-card p-4" data-testid="planning-requests">
+    <section className="space-y-3 rounded-xl border border-border bg-card p-4" data-testid="planning-requests">
       <h2 className="flex items-center justify-between text-sm font-semibold">
         {lead ? tr("Demandes de modification à valider") : tr("Mes demandes de modification")}
         <span className={cn("rounded-full px-2 py-0.5 font-mono text-xs", list.length ? "bg-amber-500/20 text-amber-300" : "bg-secondary text-muted-foreground")}>{list.length}</span>
@@ -253,10 +258,29 @@ function RequestsPanel({ lead }: { lead: boolean }) {
   );
 }
 
-function SlotCard({ s, me, onChanged }: { s: PlanningSlot; me: User; onChanged: () => void }) {
+const toH = (t: string) => Number(t.slice(0, 2)) + Number(t.slice(3)) / 60;
+/** "2 h", "1 h 30", "45 min" */
+const lasts = (s: PlanningSlot) => {
+  const m = Math.round((toH(s.end) - toH(s.start)) * 60), h = Math.floor(m / 60);
+  return h ? `${h} h${m % 60 ? ` ${String(m % 60).padStart(2, "0")}` : ""}` : `${m} min`;
+};
+/** Same hours on the reader's own clock, with the day when it is no longer the same one. Null when they live in UTC. */
+function atHome(s: PlanningSlot): string | null {
+  const at = (h: number) => new Date(Date.parse(`${s.date}T00:00:00Z`) + h * 3_600_000);
+  const a = at(toH(s.start)), b = at(toH(s.end));
+  if (a.getTimezoneOffset() === 0 && b.getTimezoneOffset() === 0) return null;
+  const hm = (d: Date) => d.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
+  const other = a.getDate() !== Number(s.date.slice(8));
+  return tr("{0} chez vous", [`${other ? `${a.toLocaleDateString(locale(), { weekday: "short", day: "numeric" })} · ` : ""}${hm(a)} – ${hm(b)}`]);
+}
+
+/** One announced opening: when first, then who and where. A click shows the details and the actions. */
+function SlotRow({ s, me, now, onChanged }: { s: PlanningSlot; me: User; now: number | null; onChanged: () => void }) {
+  const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [confirmDel, setConfirmDel] = useState(false);
   const color = POS_COLOR[s.position] ?? "#94A3B8";
+  const creator = me.access.creator;
   const req = useMutation({
     mutationFn: (b: PlanningIn & { reason?: string }) => apiPost<PlanningRequest>(`/planning/${s.id}/requests`, b),
     onSuccess: (r) => {
@@ -273,49 +297,88 @@ function SlotCard({ s, me, onChanged }: { s: PlanningSlot; me: User; onChanged: 
     onSettled: onChanged,
   });
   const mine = s.user_id === me.id;
+  const live = now != null && now >= toH(s.start) && now < toH(s.end);
+  const over = now != null && now >= toH(s.end);
+  const home = atHome(s);
   return (
-    <motion.div layout initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className={cn("min-w-0 space-y-2 rounded-xl border bg-background/60 p-3", mine ? "border-[color:var(--sc-primary)]/50" : "border-border")} style={{ borderLeft: `3px solid ${color}` }} data-testid={`planning-slot-${s.callsign}`}>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-        <span className="font-mono text-base font-bold" style={{ color }}>{s.callsign}</span>
-        <span className="font-mono text-sm text-amber-200">{s.frequency}</span>
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-xs">
-        <span className="flex items-center gap-1 whitespace-nowrap font-mono">
-          <Clock className="h-3.5 w-3.5 text-muted-foreground" /> {s.start} – {s.end}{" "}{tr("UTC")}</span>
-        <span className="truncate text-muted-foreground">{s.controller}{mine && tr(" (vous)")}</span>
-      </div>
-      {s.pending_request && (
-        <div className="rounded-md bg-amber-500/15 px-1.5 py-1 text-[10px] font-semibold text-amber-300" data-testid={`planning-pending-${s.callsign}`}>{tr("Modification en attente de validation")}</div>
-      )}
-      {s.last_change_by && !s.pending_request && <div className="text-[10px] text-emerald-300/80">{tr("Modifiée · validée par {0}", [s.last_change_by])}</div>}
-      {editing ? (
-        <div className="rounded-lg border border-[color:var(--sc-primary)]/40 bg-card p-2">
-          <SlotForm initial={{ ...s, position: s.position as PlanningIn["position"] }} withReason submitLabel={tr("Envoyer la demande")} busy={req.isPending} onSubmit={(b) => req.mutate(b)} onCancel={() => setEditing(false)} />
+    <motion.div layout="position" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className={cn("rounded-lg border transition-colors duration-150", open ? "border-border bg-background/60" : "border-transparent hover:bg-background/50")} data-testid={`planning-slot-${s.callsign}`}>
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className={cn("flex w-full flex-wrap items-center gap-x-5 gap-y-2 px-2 py-2 text-left", over && "opacity-55")}>
+        <span className="w-full leading-tight sm:w-48 sm:shrink-0" data-testid={`planning-hours-${s.callsign}`}>
+          <span className="block whitespace-nowrap font-mono text-base font-bold">{s.start} – {s.end}{" "}<span className="text-xs font-semibold text-muted-foreground">UTC</span></span>
+          {home && <span className="mt-0.5 block text-xs text-muted-foreground">{home}</span>}
+        </span>
+        <span className="flex min-w-0 flex-1 items-center gap-2.5">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded text-sm font-bold text-white" style={{ background: color }}>{posLetter(s.position)}</span>
+          <span className="min-w-0 leading-tight">
+            <span className="flex items-center gap-1.5 font-mono text-sm font-bold">
+              {s.callsign}
+              {s.pending_request && <span className="h-2 w-2 shrink-0 rounded-full bg-amber-400" title={tr("Modification en attente de validation")} data-testid={`planning-pending-${s.callsign}`} />}
+            </span>
+            <span className="block truncate text-xs text-muted-foreground">{s.controller}{mine && tr(" (vous)")}</span>
+          </span>
+        </span>
+        <span className={cn("shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 text-xs font-semibold", live ? "border-emerald-400/40 bg-emerald-500/10 text-emerald-300" : "border-border text-muted-foreground")}>{live ? tr("En ce moment") : over ? tr("Terminé") : lasts(s)}</span>
+      </button>
+      {open && (
+        <div className="space-y-3 border-t border-border px-3 py-3 text-sm">
+          <dl className="flex flex-wrap gap-x-8 gap-y-2">
+            {[[tr("Lieu"), s.name ?? s.icao], [tr("Fréquence"), s.frequency], [tr("Horaire"), `${s.start} – ${s.end} UTC${home ? ` (${home})` : ""}`], [tr("Contrôleur"), s.controller]].map(([k, v]) => (
+              <div key={k}><dt className="text-xs text-muted-foreground">{k}</dt><dd className="font-semibold">{v}</dd></div>
+            ))}
+          </dl>
+          {s.pending_request && <p className="text-xs font-semibold text-amber-300">{tr("Modification en attente de validation")}</p>}
+          {s.last_change_by && !s.pending_request && <p className="text-xs text-emerald-300/80">{tr("Modifiée · validée par {0}", [s.last_change_by])}</p>}
+          {editing ? (
+            <div className="max-w-md rounded-lg border border-[color:var(--sc-primary)]/40 bg-card p-3">
+              <SlotForm initial={{ ...s, position: s.position as PlanningIn["position"] }} withReason={!creator} submitLabel={creator ? tr("Enregistrer") : tr("Envoyer la demande")} busy={req.isPending} onSubmit={(v) => req.mutate(v)} onCancel={() => setEditing(false)} />
+            </div>
+          ) : confirmDel ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-xs text-red-300">{tr("Supprimer définitivement cette disponibilité ?")}</p>
+              <Button size="sm" variant="outline" onClick={() => setConfirmDel(false)}>{tr("Non")}</Button>
+              <Button size="sm" variant="destructive" disabled={del.isPending} onClick={() => del.mutate()} data-testid={`planning-delete-confirm-${s.callsign}`}>{tr("Supprimer")}</Button>
+            </div>
+          ) : (
+            (s.can_request_change || s.can_delete) && (
+              <div className="flex gap-2">
+                {s.can_request_change && (
+                  <Button size="sm" variant="outline" onClick={() => setEditing(true)} data-testid={`planning-edit-${s.callsign}`}>
+                    <Pencil className="h-3.5 w-3.5" />{" "}{tr("Modifier")}</Button>
+                )}
+                {s.can_delete && (
+                  <Button size="sm" variant="destructive" onClick={() => setConfirmDel(true)} data-testid={`planning-delete-${s.callsign}`}>
+                    <Trash2 className="h-3.5 w-3.5" />{" "}{tr("Supprimer")}</Button>
+                )}
+              </div>
+            )
+          )}
         </div>
-      ) : confirmDel ? (
-        <div className="space-y-1.5">
-          <p className="text-[11px] text-red-300">{tr("Supprimer définitivement cette disponibilité ?")}</p>
-          <div className="grid grid-cols-2 gap-1">
-            <Button size="sm" variant="outline" onClick={() => setConfirmDel(false)}>{tr("Non")}</Button>
-            <Button size="sm" variant="destructive" disabled={del.isPending} onClick={() => del.mutate()} data-testid={`planning-delete-confirm-${s.callsign}`}>{tr("Supprimer")}</Button>
-          </div>
-        </div>
-      ) : (
-        (s.can_request_change || s.can_delete) && (
-          <div className="flex gap-1">
-            {s.can_request_change && (
-              <Button size="sm" variant="outline" className="flex-1" onClick={() => setEditing(true)} data-testid={`planning-edit-${s.callsign}`}>
-                <Pencil className="h-3 w-3" />{" "}{tr("Modifier")}</Button>
-            )}
-            {s.can_delete && (
-              <Button size="sm" variant="destructive" onClick={() => setConfirmDel(true)} title={tr("Supprimer")} data-testid={`planning-delete-${s.callsign}`}>
-                <Trash2 className="h-3 w-3" />
-              </Button>
-            )}
-          </div>
-        )
       )}
     </motion.div>
+  );
+}
+
+/** What a pilot wants to know first: who controls now, and what opens next. */
+function Outlook({ slots }: { slots: PlanningSlot[] }) {
+  const t = new Date().toISOString(), today = t.slice(0, 10), hm = t.slice(11, 16);
+  const now = slots.filter((s) => s.date === today && s.start <= hm && s.end > hm);
+  const next = slots.filter((s) => s.date > today || (s.date === today && s.start > hm)).sort((a, b) => `${a.date}${a.start}`.localeCompare(`${b.date}${b.start}`))[0];
+  const hours = slots.reduce((n, s) => n + toH(s.end) - toH(s.start), 0);
+  const tiles: [typeof Clock, string, string, string][] = [
+    [Radio, tr("Prévu en ce moment"), now.length ? now.map((s) => s.callsign).join(" · ") : tr("Personne"), now.length ? tr("jusqu'à {0} UTC", [now.map((s) => s.end).sort().at(-1)]) : tr("Aucune ouverture annoncée à cette heure")],
+    [Clock, tr("Prochaine ouverture"), next ? next.callsign : "—", next ? `${next.date === today ? tr("Aujourd'hui") : label(next.date)} · ${next.start} – ${next.end} UTC · ${next.controller}` : tr("Rien d'annoncé")],
+    [CalendarDays, tr("Cette semaine"), tr(slots.length > 1 ? "{0} ouvertures" : "{0} ouverture", [slots.length]), tr("{0} h de contrôle annoncées", [Math.round(hours * 10) / 10])],
+  ];
+  return (
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3" data-testid="planning-outlook">
+      {tiles.map(([Icon, title, main, sub], i) => (
+        <div key={title} className={cn("min-w-0 rounded-xl border border-border bg-card px-3 py-3 sm:px-4", i === 2 && "hidden sm:block")}>
+          <p className="flex items-center gap-2 text-xs text-muted-foreground"><Icon className="h-4 w-4 text-[color:var(--sc-accent)]" />{title}</p>
+          <p className="mt-1 truncate text-base font-bold sm:text-lg" title={main}>{main}</p>
+          <p className="text-xs text-muted-foreground sm:truncate">{sub}</p>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -324,6 +387,8 @@ function PlanningView({ user }: { user: User }) {
   const [week, setWeek] = useState(() => mondayOf(todayUtc()));
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(week, i)), [week]);
   const q = useQuery<PlanningSlot[]>({ queryKey: ["planning", week], queryFn: () => apiGet(`/planning?start=${week}&days=7`), refetchInterval: 30_000 });
+  const today = todayUtc(), thisWeek = mondayOf(today);
+  const current = useQuery<PlanningSlot[]>({ queryKey: ["planning", thisWeek], queryFn: () => apiGet(`/planning?start=${thisWeek}&days=7`), refetchInterval: 30_000 });
   const canPublish = user.role === "atc" || user.role === "admin" || user.role === "instructeur";
   const lead = user.access.atc_lead || user.access.admin;
   const refresh = () => {
@@ -339,62 +404,51 @@ function PlanningView({ user }: { user: User }) {
     onError: (e) => toast.error(errMsg(e)),
     onSettled: refresh,
   });
-  const today = todayUtc();
-  const byDay = (d: string) => (q.data ?? []).filter((s) => s.date === d);
+  const slots = q.data ?? [];
+  const nowH = toH(new Date().toISOString().slice(11, 16));
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5 p-4 md:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight"><CalendarDays className="h-5 w-5 text-[color:var(--sc-accent)]" />{" "}{tr("Planning ATC")}</h1>
-          <p className="text-xs text-muted-foreground">{tr("Les ouvertures annoncées par les contrôleurs. Toutes les heures sont en UTC.")}</p>
+    <div className="mx-auto max-w-7xl space-y-4 p-4 md:p-6">
+      <PageHead icon={CalendarDays} title={tr("Planning ATC")} text={tr("Les ouvertures annoncées par les contrôleurs. Toutes les heures sont en UTC.")}>
+        <div className="flex w-full items-center gap-1 rounded-lg border border-border bg-card p-1 sm:w-auto">
+          <Button variant="ghost" size="icon-lg" onClick={() => setWeek(addDays(week, -7))} title={tr("Semaine précédente")} data-testid="planning-prev-week"><ChevronLeft className="h-4 w-4" /></Button>
+          <div className="min-w-0 flex-1 text-center text-sm font-semibold sm:min-w-52 sm:flex-none" data-testid="planning-week-label">{tr("Semaine du {0} au {1}", [label(week), label(addDays(week, 6))])}</div>
+          <Button variant="ghost" size="icon-lg" onClick={() => setWeek(addDays(week, 7))} title={tr("Semaine suivante")} data-testid="planning-next-week"><ChevronRight className="h-4 w-4" /></Button>
+          {week !== thisWeek && <Button variant="secondary" size="lg" onClick={() => setWeek(thisWeek)}>{tr("Cette semaine")}</Button>}
         </div>
-        <div className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto">
-          <Button variant="outline" size="icon-lg" onClick={() => setWeek(addDays(week, -7))} title={tr("Semaine précédente")} data-testid="planning-prev-week"><ChevronLeft className="h-4 w-4" /></Button>
-          <div className="min-w-0 flex-1 text-center text-sm font-medium sm:min-w-44 sm:flex-none" data-testid="planning-week-label">{tr("Semaine du {0} au {1}", [label(week), label(addDays(week, 6))])}</div>
-          <Button variant="outline" size="icon-lg" onClick={() => setWeek(addDays(week, 7))} title={tr("Semaine suivante")} data-testid="planning-next-week"><ChevronRight className="h-4 w-4" /></Button>
-          <Button variant="secondary" size="lg" className="w-full sm:w-auto" onClick={() => setWeek(mondayOf(today))}>{tr("Cette semaine")}</Button>
-        </div>
-      </div>
+      </PageHead>
 
-      <div className="grid gap-5 lg:grid-cols-[20rem_1fr]">
-        <div className="space-y-5">
-          {canPublish && (
-            <section className="space-y-3 rounded-2xl border border-[color:var(--sc-primary)]/40 bg-gradient-to-b from-[color:var(--sc-glow)] to-card p-4" data-testid="planning-create">
+      <Outlook slots={current.data ?? []} />
+
+      {/* pilots have nothing to publish: the week takes the whole width */}
+      <div className={cn("grid items-start gap-4", canPublish && "grid-cols-1 xl:grid-cols-[20rem_1fr]")}>
+        {canPublish && (
+          <div className="space-y-4">
+            <section className="space-y-3 rounded-xl border border-[color:var(--sc-primary)]/40 bg-gradient-to-b from-[color:var(--sc-glow)] to-card p-4" data-testid="planning-create">
               <h2 className="flex items-center gap-2 text-sm font-semibold"><Radio className="h-4 w-4 text-[color:var(--sc-accent)]" />{" "}{tr("Annoncer une disponibilité")}</h2>
               <SlotForm submitLabel={tr("Publier")} busy={create.isPending} onSubmit={(b) => create.mutate(b)} />
-              <p className="text-[10px] text-muted-foreground">{tr("Une fois publiée, toute modification passe par une demande validée par un administrateur ou le Responsable ATC.")}</p>
+              <p className="text-xs text-muted-foreground">{user.access.creator ? tr("Vos modifications sont appliquées tout de suite, sans validation.") : tr("Une fois publiée, toute modification passe par une demande validée par un administrateur ou le Responsable ATC.")}</p>
             </section>
-          )}
-          {canPublish && <RequestsPanel lead={lead} />}
-        </div>
+            <RequestsPanel lead={lead} />
+          </div>
+        )}
 
-        {/* agenda: one row per day (a 7-column grid was far too narrow next to the form) */}
-        <div className="min-w-0 space-y-2" data-testid="planning-week">
+        <div className="min-w-0 overflow-hidden rounded-xl border border-border bg-card" data-testid="planning-week">
           {days.map((d, i) => {
-            const slots = byDay(d);
+            const list = slots.filter((s) => s.date === d);
             return (
-              <div
-                key={d}
-                className={cn(
-                  "flex flex-col gap-2 rounded-2xl border p-3 sm:flex-row sm:gap-4",
-                  d === today ? "border-[color:var(--sc-accent)]/60 bg-[color:var(--sc-primary)]/10" : "border-border bg-card/60",
-                  d < today && "opacity-60",
-                )}
-                data-testid={`planning-day-${d}`}
-              >
-                <div className="flex shrink-0 items-baseline gap-2 sm:w-28 sm:flex-col sm:gap-0.5 sm:pt-1">
+              <div key={d} className={cn("flex flex-col gap-2 border-b border-border px-4 py-3 last:border-b-0 sm:flex-row sm:gap-0", d === today && "bg-[color:var(--sc-primary)]/12 shadow-[inset_3px_0_0_var(--sc-accent)]", d < today && "opacity-55", d < today && week === thisWeek && "hidden sm:flex")} data-testid={`planning-day-${d}`}>
+                <div className="flex shrink-0 items-baseline gap-2 sm:w-28 sm:flex-col sm:gap-0 sm:pt-1.5">
                   <span className="text-sm font-semibold">{tr(DAY_FR[i])}</span>
-                  <span className="text-xs text-muted-foreground">{label(d)}</span>
-                  {d === today && <span className="rounded-full bg-[color:var(--sc-primary)] px-2 py-0.5 text-[10px] font-semibold text-white sm:mt-1">{tr("Aujourd'hui")}</span>}
+                  <span className={cn("text-xs", d === today ? "font-semibold text-[color:var(--sc-accent)]" : "text-muted-foreground")}>{d === today ? tr("Aujourd'hui") : label(d)}</span>
                 </div>
-                {slots.length === 0 ? (
-                  <p className="text-xs text-muted-foreground/70 sm:self-center">{tr("Aucune ouverture prévue")}</p>
-                ) : (
-                  <div className="grid min-w-0 flex-1 gap-2 md:grid-cols-2 2xl:grid-cols-3">
-                    {slots.map((s) => <SlotCard key={s.id} s={s} me={user} onChanged={refresh} />)}
-                  </div>
-                )}
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  {list.length === 0 ? (
+                    <p className="px-2 py-2 text-sm text-muted-foreground/70">{tr("Aucune ouverture prévue")}</p>
+                  ) : (
+                    list.map((s) => <SlotRow key={s.id} s={s} me={user} now={d === today ? nowH : null} onChanged={refresh} />)
+                  )}
+                </div>
               </div>
             );
           })}

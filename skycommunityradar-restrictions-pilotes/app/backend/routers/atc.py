@@ -2,25 +2,27 @@
 hold several on the same airport) or CTR on a centre. Pre-recorded frequencies, handover (relève) + airspace layers."""
 
 import uuid
-from datetime import timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from pydantic import BaseModel, Field
 
-from lib import airspace
-from lib.auth import is_atc_lead, require, require_any
+from lib import airspace, atc_levels, early_close
+from lib.auth import is_atc_lead, is_creator, require, require_any
 from lib.discord_roles import access_of
 from lib.bot import handled, notify
 from lib.conflicts import ensure_not_flying, ensure_not_phone
-from lib.control import AIRPORT_ORDER, ONLINE_S
-from lib.db import db
+from lib.control import AIRPORT_ORDER, ONLINE_S, online_positions
+from lib.db import db, world
 from lib.engine import aware, utcnow
 from lib.events import log_event
-from lib.handover import accept_handover, close_positions, handover_out, handover_rank, preset_frequency, remember_frequency
+from lib.handover import accept_handover, close_positions, handover_out, handover_rank, preset_frequency, remember_frequency, tracon_id_for
 from lib import discord_bot_client
-from models.schemas import AirspaceResponse, AtcPosition, AtcPositionIn, FrequencyInfo, Handover, Preopening, PreopeningIn
+from lib.frequency_lock import LockRefused, set_lock
+from lib.once import once
+from models.schemas import AirspaceResponse, AtcPosition, AtcPositionIn, FrequencyInfo, Handover, Preopening, PreopeningIn, PreopeningStaff
 from routers.airports import ref_lookup
 
 router = APIRouter(tags=["atc"])
@@ -29,8 +31,8 @@ POS_FR = {"APP": "Approche", "TWR": "Tour", "GND": "Sol", "CTR": "Centre"}
 
 
 def _out(d: dict) -> AtcPosition:
-    return AtcPosition(**{k: d.get(k) for k in AtcPosition.model_fields if k not in ("opened_at", "last_seen", "training")},
-                       opened_at=aware(d["opened_at"]), last_seen=aware(d["last_seen"]), training=False)  # position réelle : jamais fictive
+    return AtcPosition(**{k: d.get(k) for k in AtcPosition.model_fields if k not in ("opened_at", "last_seen", "training", "locked")}, locked=bool(d.get("locked")),
+                       opened_at=aware(d["opened_at"]), last_seen=aware(d["last_seen"]), training=bool(world()))
 
 
 async def heartbeat(user: dict, now) -> None:
@@ -82,13 +84,91 @@ async def frequency(icao: str = Query(pattern=r"^[A-Za-z0-9]{3,4}$"),
     online = await _online(utcnow())
     open_here = sorted({d["type"] for d in online if d.get("airport") == icao}, key=lambda t: AIRPORT_ORDER.index(t))
     missing = [] if position == "CTR" else [t for t in AIRPORT_ORDER[:AIRPORT_ORDER.index(position)] if t not in open_here]
-    return FrequencyInfo(icao=icao, position=position, frequency=freq, source=source, name=name,
+    if world() is None:  # training is free
+        holders = [d["user_id"] for d in online if d["callsign"] == f"{icao}_APP"]
+        big = position != "CTR" and icao in (await atc_levels.settings())["big"]
+        level = dict(big=big, level_block=await atc_levels.refusal(user, icao, position, holders))
+    else:
+        level = {}
+    return FrequencyInfo(**level, icao=icao, position=position, frequency=freq, source=source, name=name,
                          open_positions=open_here, missing_before=missing)
+
+
+# ---------- levels of the controllers (lib/atc_levels) ----------
+
+class LevelsIn(BaseModel):
+    confirme: int = Field(ge=0, le=1000)
+    expert: int = Field(ge=0, le=5000)
+    rating: float = Field(ge=1, le=5)
+    big: list[str] = Field(max_length=2000)
+
+
+class MemberLevelIn(BaseModel):
+    level: Literal[1, 2, 3] | None = None  # None: computed from the flights controlled
+
+
+def _lead(user: dict) -> dict:
+    if not is_atc_lead(user):
+        raise HTTPException(403, "Réservé aux administrateurs et au Responsable ATC.")
+    return user
+
+
+async def _levels_page() -> dict:
+    cfg = await atc_levels.settings()
+    return {**{k: cfg[k] for k in ("confirme", "expert", "rating", "by", "at")},
+            "big": [{"icao": i, "name": (ref_lookup(i) or [i])[0]} for i in sorted(cfg["big"])]}
+
+
+@router.get("/atc/levels/me")
+async def my_level(user: dict = Depends(require("flight:read"))):
+    cfg = await atc_levels.settings()
+    return {**await atc_levels.level_of(user, cfg), "confirme": cfg["confirme"], "expert": cfg["expert"], "min_rating": cfg["rating"]}
+
+
+@router.get("/atc/levels")
+async def levels_page(user: dict = Depends(require("flight:read"))):
+    _lead(user)
+    return await _levels_page()
+
+
+@router.put("/atc/levels")
+async def save_levels(body: LevelsIn, user: dict = Depends(require("flight:read"))):
+    _lead(user)
+    big = {i.strip().upper() for i in body.big}
+    if unknown := sorted(i for i in big if len(i) != 4 or not ref_lookup(i)):
+        raise HTTPException(422, f"Aéroport {unknown[0][:8]} inconnu : utilisez son code OACI sur 4 lettres.")
+    if body.expert <= body.confirme:
+        raise HTTPException(422, "Le niveau Expert doit demander plus de vols que le niveau Confirmé.")
+    before = (await atc_levels.settings())["big"]
+    await atc_levels.save({**body.model_dump(), "big": big}, user, utcnow())
+    moved = [f"+{i}" for i in sorted(big - before)] + [f"−{i}" for i in sorted(before - big)]
+    await log_event("activite", "Niveaux ATC modifiés", _lead_actor(user), None,
+                    f"Confirmé {body.confirme} vols · Expert {body.expert} vols et {body.rating}/5"
+                    + (f" · grands aéroports {' '.join(moved[:20])}" if moved else ""), scope="atc")
+    return await _levels_page()
+
+
+@router.put("/atc/levels/members/{user_id}")
+async def set_member_level(user_id: str, body: MemberLevelIn, user: dict = Depends(require("flight:read"))):
+    _lead(user)
+    u = await db.users.find_one({"id": user_id}, {"_id": 0, "password_hash": 0})
+    if not u or not access_of(u)["atc"]:
+        raise HTTPException(404, "Contrôleur introuvable.")
+    await db.users.update_one({"id": user_id}, {"$set": {"atc_level": body.level}} if body.level else {"$unset": {"atc_level": ""}})
+    await log_event("activite", "Niveau ATC d'un membre modifié", _lead_actor(user), None,
+                    f"{u['display_name']} → {atc_levels.NAMES[body.level] if body.level else 'calculé automatiquement'}", scope="atc")
+    return await atc_levels.level_of({**u, "atc_level": body.level})
 
 
 @router.post("/atc/positions", response_model=AtcPosition)
 async def open_position(body: AtcPositionIn, request: Request, user: dict = Depends(require("atc:position"))):
     ensure_not_phone(request)  # pas de contrôle depuis un téléphone (administrateurs compris)
+    with once("Cette fréquence est en train d'être ouverte : patientez quelques secondes.", f"atc:{user['id']}",
+              f"cs:{body.icao.strip().upper()}_{'CTR' if body.kind == 'center' else body.position}"):
+        return await _open_position(body, user)
+
+
+async def _open_position(body: AtcPositionIn, user: dict) -> AtcPosition:
     await ensure_not_flying(user)  # pilote en vol = pas de position ATC
     icao = body.icao.strip().upper()
     kind = "CTR" if body.kind == "center" else body.position
@@ -146,8 +226,9 @@ async def open_position(body: AtcPositionIn, request: Request, user: dict = Depe
                                      + " puis ".join(f"{icao}_{t}" for t in missing) + ".")
         doc["airport"], doc["lat"], doc["lon"] = icao, ref[1], ref[2]
         if kind == "APP":
-            t = airspace.match("tracon", icao) or airspace.match("tracon", icao[1:])
-            doc["tracon_id"] = t["properties"]["id"] if t else None
+            doc["tracon_id"] = tracon_id_for(icao)
+    if why := await atc_levels.refusal(user, icao, kind, [d["user_id"] for d in online if d["callsign"] == f"{icao}_APP"]):
+        raise HTTPException(403, why)
     preset, _ = await preset_frequency(icao, kind)
     freq = body.frequency or preset
     if not freq:
@@ -171,6 +252,7 @@ async def open_position(body: AtcPositionIn, request: Request, user: dict = Depe
         if bot_freq and bot_freq.get("id") is not None:
             doc["discord_freq_id"] = bot_freq["id"]
 
+    doc |= await early_close.resume(user["id"], cs, now)
     await db.atc_positions.insert_one(dict(doc))
     await db.users.update_one({"id": user["id"]}, {"$set": {"atc_last_active": now}})
     await db.atc_handovers.delete_many({"callsign": cs})  # reopened: nothing to take over any more
@@ -188,6 +270,7 @@ async def open_position(body: AtcPositionIn, request: Request, user: dict = Depe
 
 PREOPEN_MIN = timedelta(hours=1)
 PREOPEN_MAX = timedelta(days=14)
+STAFF_LATE = timedelta(minutes=30)  # a colleague who starts a little later still counts
 
 
 def _pre_out(d: dict, user: dict) -> Preopening:
@@ -196,7 +279,7 @@ def _pre_out(d: dict, user: dict) -> Preopening:
     lead = is_atc_lead(user)
     return Preopening(**{k: d.get(k) for k in Preopening.model_fields
                          if k not in ("start_at", "created_at", "can_cancel", "can_request_cancel", "can_decide",
-                                      "cancel_request_at", "cancel_reason")},
+                                      "cancel_request_at", "cancel_reason", "staff")},
                       start_at=aware(d["start_at"]), created_at=aware(d["created_at"]),
                       cancel_request_at=aware(req.get("at")), cancel_reason=req.get("reason"),
                       # Le créateur doit toujours passer par une demande (validation staff)
@@ -211,8 +294,6 @@ async def atis_for_controller(user: dict = Depends(require("flight:read"))):
     """ATIS des aéroports où l'utilisateur contrôle actuellement (bandeau SkyRadar)."""
     from lib.atis_letter import build_atis
     docs = await db.atc_positions.find({"user_id": user["id"]}, {"_id": 0}).to_list(20)
-    if user.get("role") in ("instructeur", "admin"):  # profil de formation (instructeur ou admin) : ses positions fictives comptent aussi
-        docs += await db.atc_training_positions.find({"user_id": user["id"]}, {"_id": 0}).to_list(20)
     icaos = []
     for d in docs:
         icao = (d.get("airport") or d.get("icao") or "").upper().strip()
@@ -237,11 +318,63 @@ async def atis_one(icao: str, user: dict = Depends(require("flight:read"))):
     return info
 
 
+async def _staff(docs: list[dict], but: str | None = None) -> dict[str, list[PreopeningStaff]]:
+    """For each pre-opening on an airport: its three positions, and who has them at that time. In order: already open
+    (when it is for soon), pre-opened, on the ATC planning. `but`: this member's own positions are left out."""
+    now = utcnow()
+    icaos = list({d["icao"] for d in docs if d["type"] != "CTR"})
+    online = [p for p in await online_positions(now) if p.get("airport") in icaos and p["user_id"] != but] if icaos else []
+    days = list({(aware(d["start_at"]) + m).strftime("%Y-%m-%d") for d in docs for m in (timedelta(0), STAFF_LATE)})
+    slots = await db.planning.find({"icao": {"$in": icaos}, "date": {"$in": days}, "user_id": {"$ne": but}}, {"_id": 0}).sort("start", 1).to_list(1000) if icaos else []
+    out: dict[str, list[PreopeningStaff]] = {}
+    for d in docs:
+        start = aware(d["start_at"])
+        until = start + STAFF_LATE
+        day, last = start.strftime("%Y-%m-%d %H:%M"), until.strftime("%Y-%m-%d %H:%M")
+        out[d["id"]] = rows = []
+        for t in AIRPORT_ORDER if d["type"] != "CTR" else ():
+            cs, late = f"{d['icao']}_{t}", None
+            if t == d["type"]:
+                rows.append(PreopeningStaff(position=t, state="self", controller=d["controller"], user_id=d["user_id"]))
+                continue
+            here = next((p for p in online if p["callsign"] == cs), None) if start <= now + timedelta(hours=2) else None
+            pre = next((p for p in docs if p["callsign"] == cs and start - timedelta(hours=2) <= aware(p["start_at"]) <= until), None)
+            slot = next((s for s in slots if s["callsign"] == cs and f"{s['date']} {s['start']}" <= last
+                         and f"{s['date']} {s['end']}" > day), None)
+            if pre and aware(pre["start_at"]) > start:
+                late = aware(pre["start_at"]).strftime("%H:%M")
+            elif slot and f"{slot['date']} {slot['start']}" > day:
+                late = slot["start"]
+            state, who = ("open", here) if here else ("announced", pre) if pre else ("planned", slot) if slot else ("none", None)
+            rows.append(PreopeningStaff(position=t, state=state, controller=who and who["controller"], user_id=who and who["user_id"], at=None if here else late))
+    return out
+
+
+async def _above(icao: str, kind: str, start: datetime, user: dict) -> list[PreopeningStaff]:
+    """The positions that must be open before this one (APP → TWR → GND), and who will hold them at that time. The
+    member's own ones do not count: one frequency per controller."""
+    if kind not in AIRPORT_ORDER[1:]:
+        return []
+    new = {"id": "", "icao": icao, "callsign": f"{icao}_{kind}", "type": kind, "start_at": start,
+           "user_id": user["id"], "controller": user["display_name"]}
+    others = await db.preopenings.find({"icao": icao, "status": "prevue", "user_id": {"$ne": user["id"]}}, {"_id": 0}).to_list(200)
+    rows = (await _staff([new, *others], but=user["id"]))[""]
+    return rows[:AIRPORT_ORDER.index(kind)]
+
+
+@router.get("/atc/preopenings/above", response_model=list[PreopeningStaff])
+async def preopening_above(start_at: datetime, icao: str = Query(pattern=r"^[A-Za-z0-9]{4}$"), position: str = Query(pattern="^(APP|TWR|GND)$"),
+                           user: dict = Depends(require("atc:position"))):
+    """Opening form: is somebody expected above the position to pre-open?"""
+    return await _above(icao.upper(), position, aware(start_at).astimezone(timezone.utc), user)
+
+
 @router.get("/atc/preopenings", response_model=list[Preopening])
 async def list_preopenings(user: dict = Depends(require("flight:read"))):
     since = utcnow() - timedelta(minutes=30)
     docs = await db.preopenings.find({"status": "prevue", "start_at": {"$gte": since}}, {"_id": 0}).sort("start_at", 1).to_list(200)
-    return [_pre_out(d, user) for d in docs]
+    staff = await _staff(docs)
+    return [_pre_out(d, user).model_copy(update={"staff": staff[d["id"]]}) for d in docs]
 
 
 @router.post("/atc/preopenings", response_model=Preopening)
@@ -277,6 +410,14 @@ async def create_preopening(body: PreopeningIn, user: dict = Depends(require("at
     if clash:
         raise HTTPException(409, f"{cs} est déjà pré-ouverte par {clash['controller']} à "
                                  f"{aware(clash['start_at']).strftime('%H:%M')} UTC le {aware(clash['start_at']).strftime('%d/%m')}.")
+    above = await _above(icao, kind, start, user)
+    if missing := [s.position for s in above if s.state == "none"]:
+        raise HTTPException(409, f"Personne n'est prévu en {' ni en '.join(missing)} à {icao} à {start.strftime('%H:%M')} UTC : "
+                                 f"pré-ouvrez plutôt {icao}_{missing[0]}, qui gère aussi les positions en dessous.")
+    around = [s.user_id for s in above if s.position == "APP"] + await db.preopenings.distinct("user_id", {"callsign": f"{icao}_APP", "status": "prevue",
+                                                       "start_at": {"$gt": start - timedelta(hours=2), "$lte": start}})
+    if why := await atc_levels.refusal(user, icao, kind, around):
+        raise HTTPException(403, why)
     freq = body.frequency or (await preset_frequency(icao, kind))[0]
     if not freq:
         raise HTTPException(422, f"Aucune fréquence enregistrée pour {cs} : saisissez-la.")
@@ -362,6 +503,16 @@ async def _cancel(d: dict, actor: dict, reason: str, label: str) -> None:
     )
 
 
+async def cancel_preopening_of(d: dict, actor: dict) -> None:
+    """The controller's account was suspended or deleted (routers/admin): announced as usual, without saying why."""
+    try:
+        await _cancel(d, _lead_actor(actor), "Contrôleur indisponible", "Pré-ouverture annulée par un responsable")
+    except HTTPException:
+        return  # opened or cancelled at this very moment
+    if alert := (d.get("cancel_request") or {}).get("alert_id"):
+        await handled(alert, "validation_atc", f"✅ Traitée par {actor['display_name']} : pré-ouverture {d['callsign']} annulée.")
+
+
 @router.post("/atc/preopenings/{pre_id}/cancel-request", response_model=Preopening)
 async def request_cancel(pre_id: str, body: CancelReasonIn, user: dict = Depends(require("flight:read"))):
     """The controller asks the Responsable ATC to cancel his own pre-opening (reason mandatory)."""
@@ -373,6 +524,9 @@ async def request_cancel(pre_id: str, body: CancelReasonIn, user: dict = Depends
     reason = body.reason.strip()
     if len(reason) < 3:
         raise HTTPException(422, "Indiquez le motif de l'annulation.")
+    if is_creator(user):  # the Créateur needs nobody's validation: cancelled at once, announced as usual
+        await _cancel(d, _lead_actor(user), reason, "Pré-ouverture annulée par le Créateur")
+        return _pre_out({**d, "status": "annulee"}, user)
     when = aware(d["start_at"]).strftime("%d/%m à %H:%M")
     mid = await notify(
         "preouverture_demande_annulation",
@@ -466,56 +620,93 @@ async def expire_preopenings() -> None:
                             scope="atc")
 
 
-@router.delete("/atc/positions/me")
-async def close_all_positions(user: dict = Depends(require("atc:position"))):
+@router.get("/atc/closing")
+async def closing(user: dict = Depends(require("flight:read"))) -> list[dict]:
+    """Asked before closing: the controller's own frequencies that have not reached their minimum time."""
     docs = await db.atc_positions.find({"user_id": user["id"]}, {"_id": 0}).to_list(10)
+    return [e for d in docs if (e := await early_close.early(d))]
+
+
+async def _close_mine(docs: list[dict], user: dict, warned: bool) -> None:
+    """Nobody is reported without having seen the warning: too early and not warned, the frequency stays open."""
+    short = [(d, e) for d in docs if (e := await early_close.early(d))]
+    if short and not warned:
+        raise HTTPException(409, "Cette fréquence n'a pas atteint son temps minimum d'ouverture.")
     await close_positions(docs, "fermeture", user)
+    for d, e in short:
+        await early_close.report(d, e, user)
+
+
+@router.delete("/atc/positions/me")
+async def close_all_positions(warned: bool = False, user: dict = Depends(require("atc:position"))):
+    docs = await db.atc_positions.find({"user_id": user["id"]}, {"_id": 0}).to_list(10)
+    await _close_mine(docs, user, warned)
     return {"ok": True}
 
 
 @router.delete("/atc/positions/{callsign}")
-async def close_one_position(callsign: str, user: dict = Depends(require("atc:position"))):
+async def close_one_position(callsign: str, warned: bool = False, user: dict = Depends(require("atc:position"))):
     d = await db.atc_positions.find_one({"user_id": user["id"], "callsign": callsign.upper()}, {"_id": 0})
     if not d:
         raise HTTPException(404, "Vous n'avez pas ouvert cette position.")
-    await close_positions([d], "fermeture", user)
+    await _close_mine([d], user, warned)
     return {"ok": True}
 
 
-# ---------- profil « Pilote ATC (formation) » : positions FICTIVES des instructeurs ----------
-# Isolation volontaire : collection à part (atc_training_positions), donc jamais vue par le moteur de contrôle, la
-# délégation APP/TWR/GND, la carte publique, l'activité ou le classement. Aucun appel à discord_bot_client, aucun
+# ---------- formation (lib/training) : positions FICTIVES des formateurs ----------
+# `db.atc_positions` est ici celle de l'espace fictif du formateur (ces rôles y sont enfermés dès lib/auth) : la carte, la
+# délégation APP/TWR/GND et les strips marchent comme sur le vrai radar. Aucun appel à discord_bot_client, aucun
 # notify(), aucun log_event(), aucune fréquence mémorisée : rien ne part vers le bot Discord ni vers les responsables.
 TRAINING_TTL = timedelta(hours=8)
 
 
-def _training_out(d: dict) -> AtcPosition:
-    return AtcPosition(**{k: d.get(k) for k in AtcPosition.model_fields if k not in ("opened_at", "last_seen", "training")},
-                       opened_at=aware(d["opened_at"]), last_seen=aware(d["last_seen"]), training=True)
+class LockIn(BaseModel):
+    locked: bool
+
+
+@router.post("/atc/positions/{callsign}/lock", response_model=AtcPosition)
+async def lock_position(callsign: str, body: LockIn, user: dict = Depends(require("atc:position"))):
+    """The controller locks or unlocks the voice channel of their own frequency. A frequency that is closed or taken
+    over loses its channel: the next one always starts unlocked."""
+    d = await db.atc_positions.find_one({"user_id": user["id"], "callsign": callsign.upper()[:12]}, {"_id": 0})
+    if not d:
+        raise HTTPException(404, "Vous ne tenez pas cette fréquence.")
+    try:
+        await set_lock(d.get("discord_freq_id"), body.locked, user.get("discord_id"))
+    except LockRefused as e:
+        raise HTTPException(409, str(e))
+    r = await db.atc_positions.update_one({"id": d["id"]}, {"$set": {"locked": body.locked}})
+    if not r.matched_count:
+        raise HTTPException(409, "La fréquence vient d'être fermée.")
+    if bool(d.get("locked")) != body.locked:
+        await log_event("atc", "Fréquence verrouillée" if body.locked else "Fréquence déverrouillée", user, None, d["callsign"])
+    return _out({**d, "locked": body.locked})
 
 
 @router.get("/atc/training/positions", response_model=list[AtcPosition])
 async def training_positions(user: dict = Depends(require("training:position"))):
-    docs = await db.atc_training_positions.find({"user_id": user["id"]}, {"_id": 0}).sort("callsign", 1).to_list(20)
-    return [_training_out(d) for d in docs]
+    docs = await db.atc_positions.find({"user_id": user["id"]}, {"_id": 0}).sort("callsign", 1).to_list(20)
+    return [_out(d) for d in docs]
 
 
 @router.post("/atc/training/positions", response_model=AtcPosition)
 async def open_training_position(body: AtcPositionIn, request: Request, user: dict = Depends(require("training:position"))):
-    ensure_not_phone(request)
+    if user["role"] == "instructeur":
+        ensure_not_phone(request)
     icao = body.icao.strip().upper()
     kind = "CTR" if body.kind == "center" else body.position
     if not kind:
         raise HTTPException(422, "Choisissez la position à ouvrir : APP, TWR ou GND.")
     now = utcnow()
     cs = f"{icao}_{kind}"
-    if await db.atc_training_positions.find_one({"user_id": user["id"], "callsign": cs}, {"_id": 1}):
+    if await db.atc_positions.find_one({"user_id": user["id"], "callsign": cs}, {"_id": 1}):
         raise HTTPException(409, f"Position de formation {cs} déjà ouverte.")
-    if await db.atc_training_positions.count_documents({"user_id": user["id"]}) >= 6:
+    if await db.atc_positions.count_documents({"user_id": user["id"]}) >= 6:
         raise HTTPException(409, "6 positions de formation au maximum : fermez-en une d'abord.")
     doc = {"id": str(uuid.uuid4()), "user_id": user["id"], "controller": user["display_name"], "callsign": cs,
            "type": kind, "frequency": None, "airport": None, "lat": None, "lon": None, "radius_nm": RADIUS_NM[kind],
-           "fir_id": None, "tracon_id": None, "opened_at": now, "last_seen": now, "expires_at": now + TRAINING_TTL}
+           "fir_id": None, "tracon_id": tracon_id_for(icao) if kind == "APP" else None, "opened_at": now,
+           "last_seen": now + TRAINING_TTL}  # no connection to watch: it stays until closed (or the space is emptied)
     if kind == "CTR":
         c = _center(icao)
         if not c:
@@ -531,19 +722,19 @@ async def open_training_position(body: AtcPositionIn, request: Request, user: di
     preset, _ = await preset_frequency(icao, kind)
     doc["frequency"] = body.frequency or preset or "000.000"  # fictif : une fréquence inconnue n'est pas bloquante
     doc["languages"] = (body.languages or "🇫🇷 FR").strip() or "🇫🇷 FR"
-    await db.atc_training_positions.insert_one(dict(doc))
-    return _training_out(doc)
+    await db.atc_positions.insert_one(dict(doc))
+    return _out(doc)
 
 
 @router.delete("/atc/training/positions/me")
 async def close_all_training_positions(user: dict = Depends(require("training:position"))):
-    await db.atc_training_positions.delete_many({"user_id": user["id"]})
+    await db.atc_positions.delete_many({"user_id": user["id"]})
     return {"ok": True}
 
 
 @router.delete("/atc/training/positions/{callsign}")
 async def close_one_training_position(callsign: str, user: dict = Depends(require("training:position"))):
-    res = await db.atc_training_positions.delete_one({"user_id": user["id"], "callsign": callsign.upper()})
+    res = await db.atc_positions.delete_one({"user_id": user["id"], "callsign": callsign.upper()})
     if not res.deleted_count:
         raise HTTPException(404, "Vous n'avez pas ouvert cette position de formation.")
     return {"ok": True}

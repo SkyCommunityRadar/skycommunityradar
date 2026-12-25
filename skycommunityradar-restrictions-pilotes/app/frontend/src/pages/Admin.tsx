@@ -1,21 +1,26 @@
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useState } from "react";
+import { Building2, ChevronDown, Coins, Crown, Megaphone, Palette, PlaneTakeoff, RefreshCw, ScrollText, ShieldAlert, ShieldCheck, Star, Trash2, UsersRound, type LucideIcon } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import AppShell from "@/components/AppShell";
 import { ReviewModeration } from "@/components/Reviews";
+import { CompaniesAdmin } from "@/components/CompanyAdmin";
+import EconomySettings from "@/components/EconomySettings";
 import NativeSelect from "@/components/NativeSelect";
 import ConfirmButton from "@/components/ConfirmButton";
 import { PhaseBadge } from "@/components/Badges";
+import { Empty, LogList, Panel, SearchBox, plain } from "@/components/Manage";
+import { Avatar, PageHead, RoleBadges, Segmented } from "@/components/Member";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from "@/lib/api";
 import { errMsg, useFlights } from "@/lib/hooks";
-import { PHASE_LABELS, ROLE_LABELS, fmtDateTime } from "@/lib/phases";
-import type { FlightDetail, FlightEvent, FlightSummary, User } from "@/lib/types";
+import { PHASE_LABELS, fmtDateTime } from "@/lib/phases";
+import type { FlightDetail, FlightEvent, FlightSummary, Review, User } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
-import { tr } from "@/lib/i18n";
+import { tr, trServer } from "@/lib/i18n";
 import { THEMES, setThemePreview, useSiteTheme, type SiteTheme } from "@/lib/theme";
 type UserPatch = { disabled?: boolean; ban_hours?: number; ban_reason?: string };
 
@@ -23,26 +28,6 @@ function blockedLabel(u: User): string | null {
   if (u.disabled) return tr("Bloqué définitivement");
   if (u.banned_until && new Date(u.banned_until) > new Date()) return tr("Suspendu jusqu'au {0}", [fmtDateTime(u.banned_until)]);
   return null;
-}
-
-function RoleBadges({ u }: { u: User }) {
-  const a = u.access;
-  const roles: [boolean, string, string][] = [
-    [a.creator, "Créateur", "bg-amber-400/15 text-amber-300"],
-    [a.admin && !a.creator, "Administrateur", "bg-[color:var(--sc-primary)]/20 text-[color:var(--sc-accent-soft)]"],
-    [a.atc_lead, "Responsable ATC", "bg-violet-500/15 text-violet-300"],
-    [a.atc && !a.atc_lead, "ATC", "bg-emerald-500/15 text-emerald-300"],
-    [a.pilote, "Pilote", "bg-sky-500/15 text-sky-300"],
-  ];
-  const shown = roles.filter(([on]) => on);
-  if (!shown.length) return <span className="text-muted-foreground">{tr("Aucun rôle (pas d'accès)")}</span>;
-  return (
-    <div className="flex flex-wrap gap-1" data-testid={`admin-roles-${u.id}`}>
-      {shown.map(([, label, cls]) => (
-        <span key={tr(label)} className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${cls}`}>{tr(label)}</span>
-      ))}
-    </div>
-  );
 }
 
 type BulkResult = { deleted: number; skipped: string[] };
@@ -62,50 +47,176 @@ function useSelection() {
   return { sel, toggle, setAll, remove, clear: () => setSel(new Set()) };
 }
 
-function BulkBar({ count, what, onDelete, pending, onClear, testId }: { count: number; what: string; onDelete: () => void; pending: boolean; onClear: () => void; testId: string }) {
+const box = "h-4 w-4 shrink-0 cursor-pointer accent-[color:var(--sc-accent)]";
+const LIST = "divide-y divide-border/60 overflow-hidden rounded-xl border border-border bg-card";
+
+/** What can be done with the ticked rows, all at once. */
+function BulkBar({ count, what, onDelete, pending, onClear, testId, children }: { count: number; what: string; onDelete: () => void; pending: boolean; onClear: () => void; testId: string; children?: React.ReactNode }) {
   if (count === 0) return null;
   return (
-    <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-lg border border-red-500/40 bg-[#1a0f16]/95 p-2 text-sm backdrop-blur" data-testid={testId}>
-      <span className="font-semibold">{tr(count > 1 ? "{0} {1} sélectionnés" : "{0} {1} sélectionné", [count, what])}</span>
-      <ConfirmButton
-        label={tr("Supprimer la sélection ({0})", [count])}
-        confirmLabel={tr("Oui, supprimer {0} {1}{2}", [count, what, count > 1 ? "s" : ""])}
-        onConfirm={onDelete}
-        disabled={pending}
-        testId={`${testId}-delete`}
-      />
-      <Button size="sm" variant="ghost" onClick={onClear}>{tr("Tout désélectionner")}</Button>
+    <div className="sticky top-2 z-10 space-y-3 rounded-xl border border-[color:var(--sc-accent)]/60 bg-[color:var(--sc-panel)] p-3 text-sm shadow-lg" data-testid={testId}>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="mr-auto font-semibold">{tr(count > 1 ? "{0} {1}s sélectionnés" : "{0} {1} sélectionné", [count, what])}</span>
+        <Button size="sm" variant="ghost" onClick={onClear}>{tr("Tout désélectionner")}</Button>
+        <ConfirmButton
+          label={tr("Supprimer la sélection ({0})", [count])}
+          confirmLabel={tr("Oui, supprimer {0} {1}{2}", [count, what, count > 1 ? "s" : ""])}
+          onConfirm={onDelete}
+          disabled={pending}
+          testId={`${testId}-delete`}
+        />
+      </div>
+      {children}
     </div>
   );
 }
 
-const box = "h-4 w-4 cursor-pointer accent-[color:var(--sc-accent)]";
+const TERMS = [[24, "24 h"], [168, "7 jours"], [720, "30 jours"], [0, "Autre"]] as const;
+
+/** Duration + reason: the same form for one member and for a selection. */
+function SuspendForm({ count, pending, onSuspend, testId }: { count: number; pending: boolean; onSuspend: (hours: number, reason: string) => void; testId: string }) {
+  const [term, setTerm] = useState<number>(24);
+  const [days, setDays] = useState("3");
+  const [reason, setReason] = useState("");
+  const n = Number(days);
+  const hours = term || (Number.isInteger(n) && n >= 1 && n <= 365 ? n * 24 : 0);
+  const time = term ? tr(TERMS.find(([h]) => h === term)![1]) : tr(n > 1 ? "{0} jours" : "{0} jour", [n]);
+  return (
+    <div className="flex flex-wrap items-end gap-2">
+      <div className="space-y-1">
+        <p className="text-xs text-muted-foreground">{tr("Durée de la suspension")}</p>
+        <div className="flex flex-wrap items-center gap-1" role="group">
+          {TERMS.map(([h, label]) => (
+            <button key={h} type="button" aria-pressed={term === h} onClick={() => setTerm(h)} data-testid={`${testId}-${h || "autre"}`}
+              className={cn("h-9 rounded-md border px-3 text-[13px] font-semibold transition-colors duration-150", term === h ? "border-[color:var(--sc-accent)] bg-[color:var(--sc-primary)]/25 text-white" : "border-border text-muted-foreground hover:text-foreground")}>{tr(label)}</button>
+          ))}
+          {term === 0 && (
+            <label className="flex items-center gap-1.5 text-[13px]">
+              <Input type="number" min={1} max={365} value={days} onChange={(e) => setDays(e.target.value)} aria-label={tr("Nombre de jours (1 à 365)")} className="h-9 w-20 font-mono" data-testid={`${testId}-days`} />{tr("jours")}
+            </label>
+          )}
+        </div>
+      </div>
+      <Input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} placeholder={tr("Motif (facultatif)")} aria-label={tr("Motif (facultatif)")} className="h-9 min-w-40 flex-1 text-[13px]" data-testid={`${testId}-reason`} />
+      <ConfirmButton
+        field
+        key={`${hours}-${count}`}
+        label={tr(count > 1 ? "Suspendre les {0} membres" : "Suspendre", [count])}
+        confirmLabel={tr("Oui, suspendre {0}", [time])}
+        disabled={pending || !hours}
+        onConfirm={() => onSuspend(hours, reason.trim())}
+        testId={`${testId}-apply`}
+      />
+    </div>
+  );
+}
+
+type SuspendResult = { done: number; skipped: string[] };
+
+function UserRow({ u, me, selected, onToggle, onSuspend, onDelete, busy }: { u: User; me: User; selected: boolean; onToggle: () => void; onSuspend: (hours: number, reason: string) => void; onDelete: () => void; busy: boolean }) {
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const settled = { onError: (e: unknown) => toast.error(errMsg(e)), onSettled: () => qc.invalidateQueries({ queryKey: ["admin-users"] }) };
+  const m = useMutation<User, unknown, { body: UserPatch; ok: string }>({
+    mutationFn: ({ body }) => apiPatch<User>(`/admin/users/${u.id}`, body),
+    onSuccess: (_u, v) => toast.success(v.ok),
+    ...settled,
+  });
+  const sync = useMutation<User, unknown, void>({
+    mutationFn: () => apiPost<User>(`/admin/users/${u.id}/sync`),
+    onSuccess: () => toast.success(tr("Rôles Discord de {0} synchronisés", [u.display_name])),
+    ...settled,
+  });
+  const blocked = blockedLabel(u);
+  const locked = isProtected(u, me);
+  const H = "text-xs font-semibold text-muted-foreground";
+  return (
+    <li className={cn("text-sm", selected ? "bg-[color:var(--sc-primary)]/10" : open && "bg-background/40")} data-testid={`admin-user-row-${u.id}`}>
+      <div className="grid grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-3 lg:grid-cols-[1rem_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,9rem)_6.5rem]">
+        {locked ? <span /> : <input type="checkbox" className={box} checked={selected} onChange={onToggle} aria-label={tr("Sélectionner {0}", [u.display_name])} data-testid={`admin-user-select-${u.id}`} />}
+        <div className="flex min-w-0 items-center gap-3">
+          <Avatar url={u.avatar_url} name={u.display_name} className="h-9 w-9 text-sm" />
+          <div className="min-w-0">
+            <Link to={`/pilotes/${u.id}`} className="block truncate font-semibold hover:text-[color:var(--sc-accent)]">{u.display_name}</Link>
+            <p className="truncate text-xs text-muted-foreground">{tr("Inscrit le {0}", [fmtDateTime(u.created_at).slice(0, 10)])}</p>
+          </div>
+        </div>
+        <RoleBadges roles={u.roles} small className="col-start-2 row-start-2 lg:col-start-3 lg:row-start-1" testId={`admin-roles-${u.id}`} />
+        <span className={cn("col-start-2 row-start-3 text-[13px] font-semibold lg:col-start-4 lg:row-start-1", blocked ? "text-red-300" : "text-emerald-300")} data-testid={`admin-user-status-${u.id}`}>
+          {!blocked ? tr("Actif") : u.disabled ? tr("Bloqué") : tr("Suspendu")}
+          {blocked && !u.disabled && u.banned_until && <span className="block text-xs font-normal text-muted-foreground">{tr("Jusqu'au {0}", [fmtDateTime(u.banned_until).slice(0, 10)])}</span>}
+        </span>
+        {(!locked || u.discord_id) && (
+          <Button size="sm" variant="outline" className="col-start-3 row-start-1 lg:col-start-5" aria-expanded={open} onClick={() => setOpen(!open)} data-testid={`admin-manage-${u.id}`}>{tr("Gérer")}<ChevronDown className={cn("h-3.5 w-3.5 transition-transform duration-150", open && "rotate-180")} /></Button>
+        )}
+      </div>
+      {open && (
+        <div className="space-y-4 border-t border-border/50 px-4 py-4">
+          {blocked && (
+            <div className="flex flex-wrap items-center gap-3 rounded-lg border border-red-500/40 bg-red-500/[0.06] px-3 py-2">
+              <p className="min-w-0 flex-1 text-[13px]"><b className="text-red-300">{blocked}</b>{u.ban_reason && <span className="text-muted-foreground"> · {tr("Motif : {0}", [u.ban_reason])}</span>}</p>
+              {!locked && <Button size="sm" onClick={() => m.mutate({ body: { disabled: false, ban_hours: 0 }, ok: tr("Membre débloqué") })} disabled={m.isPending} data-testid={`admin-unblock-${u.id}`}>{tr("Débloquer")}</Button>}
+            </div>
+          )}
+          {!locked && <SuspendForm count={1} pending={busy} onSuspend={onSuspend} testId={`admin-ban-${u.id}`} />}
+          {u.discord_id && (
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="min-w-0 flex-1 basis-60 text-[13px] text-muted-foreground"><span className="font-mono">{tr("Discord #{0}", [u.discord_id])}</span>{u.roles_synced_at && <> · {tr("rôles relus le {0}", [fmtDateTime(u.roles_synced_at)])}</>}</p>
+              <Button size="sm" variant="outline" disabled={sync.isPending} onClick={() => sync.mutate()} data-testid={`admin-sync-${u.id}`}><RefreshCw className="h-3.5 w-3.5" />{tr("Resynchroniser")}</Button>
+            </div>
+          )}
+          {!locked && (
+            <div className="space-y-2 border-t border-border/50 pt-3">
+              <p className={H}>{tr("Actions définitives")}</p>
+              <div className="flex flex-wrap items-center gap-2">
+                {!u.disabled && (
+                  <>
+                    <Input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} placeholder={tr("Motif du blocage (facultatif)")} aria-label={tr("Motif du blocage (facultatif)")} className="h-9 w-full text-[13px] sm:w-64" data-testid={`admin-block-reason-${u.id}`} />
+                    <ConfirmButton field label={tr("Bloquer définitivement")} confirmLabel={tr("Bloquer {0}", [u.display_name])} disabled={m.isPending}
+                      onConfirm={() => m.mutate({ body: { disabled: true, ban_reason: reason }, ok: tr("Bloqué définitivement") })} testId={`admin-block-${u.id}`} />
+                  </>
+                )}
+                <ConfirmButton field label={tr("Supprimer le profil")} confirmLabel={tr("Supprimer {0} et ses vols", [u.display_name])} disabled={busy} onConfirm={onDelete} testId={`admin-delete-user-${u.id}`} />
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** The Créateur can never be sanctioned or deleted; only the Créateur can act on an administrator. */
+const isProtected = (u: User, me: User) => u.id === me.id || u.access.creator || (u.access.admin && !me.access.creator);
 
 function Users({ me }: { me: User }) {
   const qc = useQueryClient();
   const q = useQuery<User[]>({ queryKey: ["admin-users"], queryFn: () => apiGet<User[]>("/admin/users"), refetchInterval: 10000 });
-  const m = useMutation<User, unknown, { id: string; body: UserPatch; ok: string }>({
-    mutationFn: ({ id, body }) => apiPatch<User>(`/admin/users/${id}`, body),
-    onSuccess: (_u, v) => toast.success(v.ok),
-    onError: (e) => toast.error(errMsg(e)),
-    onSettled: () => qc.invalidateQueries({ queryKey: ["admin-users"] }),
-  });
-  const [reason, setReason] = useState<Record<string, string>>({});
-  const list = q.data ?? [];
-  const sync = useMutation<User, unknown, User>({
-    mutationFn: (u) => apiPost<User>(`/admin/users/${u.id}/sync`),
-    onSuccess: (u) => toast.success(tr("Rôles Discord de {0} synchronisés", [u.display_name])),
-    onError: (e) => toast.error(errMsg(e)),
-    onSettled: () => qc.invalidateQueries({ queryKey: ["admin-users"] }),
-  });
-  const act = (u: User, body: UserPatch, ok: string) => m.mutate({ id: u.id, body, ok });
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<"all" | "blocked">("all");
   const s = useSelection();
+  const list = q.data ?? [];
+  const blocked = list.filter((u) => blockedLabel(u));
+  const word = plain(search.trim());
+  const shown = (filter === "all" ? list : blocked).filter((u) => plain(u.display_name).includes(word) || (u.discord_id ?? "").includes(word));
+  const ids = shown.filter((u) => !isProtected(u, me)).map((u) => u.id);
+  const suspend = useMutation<SuspendResult, unknown, { ids: string[]; hours: number; reason: string }>({
+    mutationFn: (b) => apiPost<SuspendResult>("/admin/users/suspend", b),
+    onSuccess: (r, b) => {
+      if (r.done) toast.success(b.hours ? tr(r.done > 1 ? "{0} membres suspendus" : "Membre suspendu", [r.done]) : tr(r.done > 1 ? "Suspension levée pour {0} membres" : "Suspension levée", [r.done]));
+      r.skipped.forEach((x) => toast.info(trServer(x)));
+      s.remove(b.ids);
+    },
+    onError: (e) => toast.error(errMsg(e)),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["admin-users"] }),
+  });
   const del = useMutation<BulkResult, unknown, string[]>({
-    mutationFn: (ids) => apiPost<BulkResult>("/admin/users/delete", { ids }),
-    onSuccess: (r, ids) => {
+    mutationFn: (x) => apiPost<BulkResult>("/admin/users/delete", { ids: x }),
+    onSuccess: (r, x) => {
       toast.success(tr("{0} profil(s) supprimé(s)", [r.deleted]));
-      r.skipped.forEach((x) => toast.info(x));
-      s.remove(ids);
+      r.skipped.forEach((y) => toast.info(trServer(y)));
+      s.remove(x);
     },
     onError: (e) => toast.error(errMsg(e)),
     onSettled: () => {
@@ -113,129 +224,44 @@ function Users({ me }: { me: User }) {
       qc.invalidateQueries({ queryKey: ["flights"] });
     },
   });
-  // The Créateur can never be sanctioned or deleted; only the Créateur can act on an administrator.
-  const isProtected = (u: User) => u.id === me.id || u.access.creator || (u.access.admin && !me.access.creator);
-  const deletable = list.filter((u) => !isProtected(u)).map((u) => u.id);
-
+  const chosen = [...s.sel];
+  const anySuspended = list.some((u) => s.sel.has(u.id) && u.banned_until && new Date(u.banned_until) > new Date());
   return (
-    <div className="space-y-6">
-      <p className="text-xs text-muted-foreground" data-testid="admin-roles-note">{tr("Les accès suivent les rôles du serveur Discord (Pilote, ATC, Responsable ATC, Administrateur). Ils sont relus à chaque connexion et toutes les 5 minutes : pour donner ou retirer un accès, modifiez le rôle sur Discord.")}</p>
-      <BulkBar count={s.sel.size} what={tr("profil")} pending={del.isPending} onDelete={() => del.mutate([...s.sel])} onClear={s.clear} testId="admin-users-bulk" />
-      <div className="overflow-x-auto">
-      <table className="w-full min-w-[640px] text-xs" data-testid="admin-users-table">
-        <thead className="text-left text-[10px] uppercase tracking-wider text-muted-foreground">
-          <tr className="border-b border-border">
-            <th className="w-7 py-2">
-              <input
-                type="checkbox"
-                className={box}
-                checked={deletable.length > 0 && deletable.every((id) => s.sel.has(id))}
-                onChange={(e) => s.setAll(deletable, e.target.checked)}
-                title={tr("Tout sélectionner")}
-                data-testid="admin-users-select-all"
-              />
-            </th>
-            <th className="py-2 font-normal">{tr("Membre")}</th>
-            <th className="font-normal">{tr("Rôles Discord")}</th>
-            <th className="font-normal">{tr("Statut sur le réseau")}</th>
-            <th className="font-normal">{tr("Sanction")}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {list.map((u) => {
-            const blocked = blockedLabel(u);
-            const protectedUser = isProtected(u);
-            return (
-              <tr key={u.id} className={`border-b border-border/50 align-top ${s.sel.has(u.id) ? "bg-red-500/5" : ""}`} data-testid={`admin-user-row-${u.id}`}>
-                <td className="py-2.5">
-                  {!protectedUser && (
-                    <input type="checkbox" className={box} checked={s.sel.has(u.id)} onChange={() => s.toggle(u.id)} data-testid={`admin-user-select-${u.id}`} />
-                  )}
-                </td>
-                <td className="py-2">
-                  <div className="font-medium">{u.display_name}</div>
-                  <div className="font-mono text-muted-foreground">{u.discord_id ? tr("Discord #{0}", [u.discord_id]) : (u.email ?? "")}</div>
-                  <div className="text-[10px] text-muted-foreground">{tr("inscrit le {0}", [fmtDateTime(u.created_at)])}</div>
-                </td>
-                <td className="py-2">
-                  <RoleBadges u={u} />
-                  {u.roles_synced_at && <div className="mt-1 text-[10px] text-muted-foreground">{tr("relus le {0}", [fmtDateTime(u.roles_synced_at)])}</div>}
-                  {u.discord_id && (
-                    <Button size="xs" variant="outline" className="mt-1" disabled={sync.isPending} onClick={() => sync.mutate(u)} data-testid={`admin-sync-${u.id}`}>{tr("Resynchroniser")}</Button>
-                  )}
-                </td>
-                <td className="py-2">
-                  <span className={blocked ? "text-red-400" : "text-emerald-400"} data-testid={`admin-user-status-${u.id}`}>
-                    {blocked ?? tr("Actif")}
-                  </span>
-                  {blocked && u.ban_reason && <div className="text-[10px] text-muted-foreground">{tr("Motif : {0}", [u.ban_reason])}</div>}
-                </td>
-                <td className="py-2">
-                  {!protectedUser && (
-                    <div className="space-y-1.5">
-                      <Input
-                        value={reason[u.id] ?? ""}
-                        onChange={(e) => setReason({ ...reason, [u.id]: e.target.value })}
-                        placeholder={tr("Motif (facultatif)")}
-                        className="h-7 w-52 text-[11px]"
-                        data-testid={`admin-ban-reason-${u.id}`}
-                      />
-                      <div className="flex flex-wrap gap-1">
-                        {[
-                          [24, "24 h"],
-                          [168, "7 jours"],
-                          [720, "30 jours"],
-                        ].map(([h, l]) => (
-                          <Button
-                            key={h}
-                            size="xs"
-                            variant="outline"
-                            onClick={() => act(u, { ban_hours: h as number, ban_reason: reason[u.id] ?? "" }, tr("Suspendu {0}", [l]))}
-                            data-testid={`admin-ban-${h}-${u.id}`}
-                          >
-                            {l}
-                          </Button>
-                        ))}
-                        <ConfirmButton
-                          size="xs"
-                          label={tr("Définitif")}
-                          confirmLabel={tr("Bloquer {0}", [u.display_name])}
-                          onConfirm={() => act(u, { disabled: true, ban_reason: reason[u.id] ?? "" }, tr("Bloqué définitivement"))}
-                          testId={`admin-block-${u.id}`}
-                        />
-                        {blocked && (
-                          <Button size="xs" onClick={() => act(u, { disabled: false, ban_hours: 0 }, tr("Membre débloqué"))} data-testid={`admin-unblock-${u.id}`}>{tr("Débloquer")}</Button>
-                        )}
-                      </div>
-                      <ConfirmButton
-                        size="xs"
-                        label={tr("Supprimer le profil")}
-                        confirmLabel={tr("Supprimer {0} et ses vols", [u.display_name])}
-                        disabled={del.isPending}
-                        onConfirm={() => del.mutate([u.id])}
-                        testId={`admin-delete-user-${u.id}`}
-                      />
-                    </div>
-                  )}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <SearchBox value={search} onChange={setSearch} placeholder={tr("Rechercher un membre")} className="flex-1 basis-56" testId="admin-users-search" />
+        <Segmented value={filter} onChange={setFilter} testId="admin-users-filter" options={[{ id: "all", label: tr("Tous"), count: list.length }, { id: "blocked", label: tr("Suspendus ou bloqués"), count: blocked.length }]} />
       </div>
+      <BulkBar count={s.sel.size} what={tr("membre")} pending={del.isPending || suspend.isPending} onDelete={() => del.mutate(chosen)} onClear={s.clear} testId="admin-users-bulk">
+        <SuspendForm count={chosen.length} pending={suspend.isPending || del.isPending} onSuspend={(hours, reason) => suspend.mutate({ ids: chosen, hours, reason })} testId="admin-users-bulk-suspend" />
+        {anySuspended && <Button size="sm" variant="outline" disabled={suspend.isPending} onClick={() => suspend.mutate({ ids: chosen, hours: 0, reason: "" })} data-testid="admin-users-bulk-lift">{tr("Lever la suspension")}</Button>}
+      </BulkBar>
+      {q.isLoading ? <p className="text-sm text-muted-foreground">{tr("Chargement…")}</p> : shown.length === 0 ? <Empty icon={UsersRound} title={word ? tr("Aucun membre à ce nom.") : tr("Personne n'est suspendu ni bloqué.")} /> : (
+        <div className={LIST} data-testid="admin-users-table">
+          {ids.length > 0 && (
+            <label className="flex cursor-pointer items-center gap-3 bg-background/40 px-4 py-2 text-xs font-semibold text-muted-foreground">
+              <input type="checkbox" className={box} checked={ids.every((id) => s.sel.has(id))} onChange={(e) => (e.target.checked ? s.setAll([...new Set([...s.sel, ...ids])], true) : s.remove(ids))} data-testid="admin-users-select-all" />
+              {tr("Tout sélectionner")}
+            </label>
+          )}
+          <ul className="divide-y divide-border/60">
+            {shown.map((u) => (
+              <UserRow key={u.id} u={u} me={me} selected={s.sel.has(u.id)} onToggle={() => s.toggle(u.id)} busy={suspend.isPending || del.isPending}
+                onSuspend={(hours, reason) => suspend.mutate({ ids: [u.id], hours, reason })} onDelete={() => del.mutate([u.id])} />
+            ))}
+          </ul>
+        </div>
+      )}
+      <p className="text-xs leading-relaxed text-muted-foreground" data-testid="admin-roles-note">{tr("Les accès suivent les rôles du serveur Discord (Pilote, ATC, Responsable Pilotes, Responsable ATC, Administrateur). Ils sont relus à chaque connexion et toutes les 5 minutes : pour donner ou retirer un accès, modifiez le rôle sur Discord.")}</p>
     </div>
   );
 }
 
 function FlightRow({ f, selected, onToggle, onDelete, deleting }: { f: FlightSummary; selected: boolean; onToggle: () => void; onDelete: () => void; deleting: boolean }) {
   const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
   const [phase, setPhase] = useState(f.phase);
   const [reason, setReason] = useState("");
-  const done = () => {
-    qc.invalidateQueries({ queryKey: ["flights"] });
-    qc.invalidateQueries({ queryKey: ["flight", f.id] });
-  };
   const force = useMutation<FlightDetail, unknown, void>({
     mutationFn: () => apiPost<FlightDetail>(`/flights/${f.id}/force`, { phase, reason, version: f.version }),
     onSuccess: () => {
@@ -243,43 +269,37 @@ function FlightRow({ f, selected, onToggle, onDelete, deleting }: { f: FlightSum
       toast.success(tr("Statut forcé"));
     },
     onError: (e) => toast.error(errMsg(e)),
-    onSettled: done,
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ["flights"] });
+      qc.invalidateQueries({ queryKey: ["flight", f.id] });
+    },
   });
   return (
-    <tr className={`border-b border-border/50 ${selected ? "bg-red-500/5" : ""}`} data-testid={`admin-flight-row-${f.callsign}`}>
-      <td className="py-2">
-        <input type="checkbox" className={box} checked={selected} onChange={onToggle} data-testid={`admin-flight-select-${f.callsign}`} />
-      </td>
-      <td className="py-2 font-mono font-semibold">
-        {f.callsign}
-        <div className="font-sans text-[10px] font-normal text-muted-foreground">{f.pilot_name} · {f.departure} → {f.arrival}</div>
-      </td>
-      <td>
-        <PhaseBadge phase={f.phase} />
-      </td>
-      <td>
-        <div className="flex gap-1.5">
-          <NativeSelect value={phase} onChange={(e) => setPhase(e.target.value)} data-testid={`admin-force-phase-${f.callsign}`}>
-            {Object.entries(PHASE_LABELS).map(([k, v]) => (
-              <option key={k} value={k}>
-                {v}
-              </option>
-            ))}
-          </NativeSelect>
-          <Input
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            placeholder={tr("Motif (obligatoire)")}
-            className="h-8 w-48 text-xs"
-            data-testid={`admin-force-reason-${f.callsign}`}
-          />
-          <Button size="sm" variant="secondary" disabled={reason.trim().length < 3 || force.isPending} onClick={() => force.mutate()} data-testid={`admin-force-button-${f.callsign}`}>{tr("Forcer")}</Button>
+    <li className={cn("text-sm", selected ? "bg-[color:var(--sc-primary)]/10" : open && "bg-background/40")} data-testid={`admin-flight-row-${f.callsign}`}>
+      <div className="grid grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-3 md:grid-cols-[1rem_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,10rem)_6.5rem]">
+        <input type="checkbox" className={box} checked={selected} onChange={onToggle} aria-label={tr("Sélectionner {0}", [f.callsign])} data-testid={`admin-flight-select-${f.callsign}`} />
+        <div className="min-w-0">
+          <Link to={`/flights/${f.id}`} className="font-mono font-semibold hover:text-[color:var(--sc-accent)]">{f.callsign}</Link>
+          <p className="truncate text-xs text-muted-foreground">{f.pilot_name}</p>
         </div>
-      </td>
-      <td>
-        <ConfirmButton label={tr("Supprimer")} confirmLabel={tr("Supprimer {0}", [f.callsign])} onConfirm={onDelete} disabled={deleting} testId={`admin-delete-${f.callsign}`} />
-      </td>
-    </tr>
+        <span className="col-start-2 row-start-2 font-mono text-[13px] md:col-start-3 md:row-start-1">{f.departure} → {f.arrival}</span>
+        <span className="col-start-2 row-start-3 md:col-start-4 md:row-start-1"><PhaseBadge phase={f.phase} /></span>
+        <Button size="sm" variant="outline" className="col-start-3 row-start-1 md:col-start-5" aria-expanded={open} onClick={() => setOpen(!open)} data-testid={`admin-flight-manage-${f.callsign}`}>{tr("Gérer")}<ChevronDown className={cn("h-3.5 w-3.5 transition-transform duration-150", open && "rotate-180")} /></Button>
+      </div>
+      {open && (
+        <div className="space-y-2 border-t border-border/50 px-4 py-4">
+          <p className="text-xs text-muted-foreground">{tr("Forcer un statut (journalisé)")}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <NativeSelect value={phase} onChange={(e) => setPhase(e.target.value)} data-testid={`admin-force-phase-${f.callsign}`}>
+              {Object.entries(PHASE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </NativeSelect>
+            <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={tr("Motif (obligatoire)")} className="h-9 min-w-40 flex-1 text-[13px]" data-testid={`admin-force-reason-${f.callsign}`} />
+            <Button size="sm" variant="secondary" className="h-9" disabled={reason.trim().length < 3 || force.isPending} onClick={() => force.mutate()} data-testid={`admin-force-button-${f.callsign}`}>{tr("Forcer")}</Button>
+            <ConfirmButton field label={tr("Supprimer")} confirmLabel={tr("Supprimer {0}", [f.callsign])} onConfirm={onDelete} disabled={deleting} testId={`admin-delete-${f.callsign}`} />
+          </div>
+        </div>
+      )}
+    </li>
   );
 }
 
@@ -287,7 +307,10 @@ function Flights() {
   const q = useFlights("all");
   const qc = useQueryClient();
   const s = useSelection();
+  const [search, setSearch] = useState("");
   const flights = q.data?.flights ?? [];
+  const word = plain(search.trim());
+  const shown = flights.filter((f) => plain(`${f.callsign} ${f.pilot_name} ${f.departure} ${f.arrival}`).includes(word));
   const del = useMutation<BulkResult, unknown, string[]>({
     mutationFn: (ids) => apiPost<BulkResult>("/admin/flights/delete", { ids }),
     onSuccess: (r, ids) => {
@@ -301,43 +324,20 @@ function Flights() {
     },
   });
   return (
-    <div className="space-y-2">
-    <BulkBar count={s.sel.size} what={tr("vol")} pending={del.isPending} onDelete={() => del.mutate([...s.sel])} onClear={s.clear} testId="admin-flights-bulk" />
-    <div className="overflow-x-auto">
-    <table className="w-full min-w-[640px] text-xs" data-testid="admin-flights-table">
-      <thead className="text-left text-[10px] uppercase tracking-wider text-muted-foreground">
-        <tr className="border-b border-border">
-          <th className="w-7 py-2">
-            <input
-              type="checkbox"
-              className={box}
-              checked={flights.length > 0 && flights.every((f) => s.sel.has(f.id))}
-              onChange={(e) => s.setAll(flights.map((f) => f.id), e.target.checked)}
-              title={tr("Tout sélectionner")}
-              data-testid="admin-flights-select-all"
-            />
-          </th>
-          <th className="py-2 font-normal">{tr("Indicatif")}</th>
-          <th className="font-normal">{tr("Statut")}</th>
-          <th className="font-normal">{tr("Forcer un statut (journalisé)")}</th>
-          <th />
-        </tr>
-      </thead>
-      <tbody>
-        {flights.map((f) => (
-          <FlightRow
-            key={`${f.id}-${f.version}`}
-            f={f}
-            selected={s.sel.has(f.id)}
-            onToggle={() => s.toggle(f.id)}
-            onDelete={() => del.mutate([f.id])}
-            deleting={del.isPending}
-          />
-        ))}
-      </tbody>
-    </table>
-    </div>
-    {flights.length === 0 && !q.isLoading && <p className="p-4 text-center text-sm text-muted-foreground">{tr("Aucun vol.")}</p>}
+    <div className="space-y-3">
+      <SearchBox value={search} onChange={setSearch} placeholder={tr("Rechercher un vol, un pilote ou un aéroport")} testId="admin-flights-search" />
+      <BulkBar count={s.sel.size} what={tr("vol")} pending={del.isPending} onDelete={() => del.mutate([...s.sel])} onClear={s.clear} testId="admin-flights-bulk" />
+      {q.isLoading ? <p className="text-sm text-muted-foreground">{tr("Chargement…")}</p> : shown.length === 0 ? <Empty icon={PlaneTakeoff} title={tr("Aucun vol.")} /> : (
+        <div className={LIST} data-testid="admin-flights-table">
+          <label className="flex cursor-pointer items-center gap-3 bg-background/40 px-4 py-2 text-xs font-semibold text-muted-foreground">
+            <input type="checkbox" className={box} checked={shown.every((f) => s.sel.has(f.id))} onChange={(e) => (e.target.checked ? s.setAll([...new Set([...s.sel, ...shown.map((f) => f.id)])], true) : s.remove(shown.map((f) => f.id)))} data-testid="admin-flights-select-all" />
+            {tr("Tout sélectionner")}
+          </label>
+          <ul className="divide-y divide-border/60">
+            {shown.map((f) => <FlightRow key={`${f.id}-${f.version}`} f={f} selected={s.sel.has(f.id)} onToggle={() => s.toggle(f.id)} onDelete={() => del.mutate([f.id])} deleting={del.isPending} />)}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }
@@ -351,6 +351,8 @@ const JOURNAL_TYPES = [
   ["avis", "Avis"],
   ["mode", "Connexions"],
   ["compte_cree", "Comptes créés"],
+  ["compagnie", "Compagnies"],
+  ["evenement", "Événements"],
 ] as const;
 
 function Journal() {
@@ -363,37 +365,17 @@ function Journal() {
     refetchInterval: 5000,
   });
   return (
-    <div className="space-y-2">
-    <input value={callsign} onChange={(e) => setCallsign(e.target.value)} maxLength={12} placeholder={tr("Filtrer par indicatif (un seul vol)")}
-      className="w-64 rounded-lg border border-border bg-background px-3 py-1.5 font-mono text-xs uppercase outline-none focus:border-[color:var(--sc-accent)]"
-      data-testid="admin-journal-callsign" />
-    <div className="flex flex-wrap gap-1.5" data-testid="admin-journal-filters">
-      {JOURNAL_TYPES.map(([t, label]) => (
-        <button key={t} onClick={() => setType(t)} data-testid={`admin-journal-filter-${t || "tout"}`}
-          className={`rounded-full border px-3 py-1 text-xs font-semibold ${type === t ? "border-[color:var(--sc-accent)] bg-[color:var(--sc-primary)]/25 text-white" : "border-border text-muted-foreground hover:text-foreground"}`}>
-          {tr(label)}
-        </button>
-      ))}
-    </div>
-    <ol className="space-y-1 font-mono text-[11px]" data-testid="admin-journal">
-      {(q.data ?? []).map((e) => (
-        <li key={e.id} className="flex gap-3 border-b border-border/40 py-1">
-          <span className="text-muted-foreground w-36 shrink-0">{fmtDateTime(e.at)}</span>
-          <span className="w-20 shrink-0 text-[color:var(--sc-accent)]">
-            {e.flight_id && e.callsign ? (
-              <Link to={`/flights/${e.flight_id}`} className="hover:underline" title={tr("Ouvrir ce vol et son historique")}>{e.callsign}</Link>
-            ) : (e.callsign ?? "—")}
-          </span>
-          <span className="flex-1">
-            {e.label}
-            {e.details && <span className="text-muted-foreground"> — {e.details}</span>}
-          </span>
-          <span className="text-muted-foreground">
-            {e.actor_name} ({ROLE_LABELS[e.actor_role] ?? e.actor_role})
-          </span>
-        </li>
-      ))}
-    </ol>
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-1.5" data-testid="admin-journal-filters">
+        {JOURNAL_TYPES.map(([t, label]) => (
+          <button key={t} type="button" aria-pressed={type === t} onClick={() => setType(t)} data-testid={`admin-journal-filter-${t || "tout"}`}
+            className={cn("h-9 rounded-md border px-3 text-[13px] font-semibold transition-colors duration-150", type === t ? "border-[color:var(--sc-accent)] bg-[color:var(--sc-primary)]/25 text-white" : "border-border bg-card text-muted-foreground hover:text-foreground")}>
+            {tr(label)}
+          </button>
+        ))}
+      </div>
+      <SearchBox value={callsign} onChange={(v) => setCallsign(v.slice(0, 12))} placeholder={tr("Filtrer par indicatif (un seul vol)")} testId="admin-journal-callsign" />
+      {q.isLoading ? <p className="text-sm text-muted-foreground">{tr("Chargement…")}</p> : q.data?.length ? <LogList rows={q.data} testId="admin-journal" /> : <Empty icon={ScrollText} title={tr("Rien pour le moment.")} />}
     </div>
   );
 }
@@ -414,26 +396,19 @@ function AntiRaid() {
   });
   const on = !!q.data?.lockdown;
   return (
-    <div
-      className={`flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-center ${on ? "border-red-500/60 bg-red-500/10" : "border-border bg-card"}`}
-      data-testid="anti-raid"
-    >
-      <div className="flex-1 space-y-1 text-sm">
-        <p className="font-semibold">{tr("Mode anti-raid")}{" "}{on ? <span className="text-red-300">{tr("· ACTIVÉ")}</span> : <span className="text-muted-foreground">{tr("· désactivé")}</span>}
-        </p>
-        <p className="text-xs text-muted-foreground">{tr("À activer si le Discord se fait raider : plus aucun nouveau compte ne peut être créé, et les comptes créés il y a moins de {0} h ne peuvent plus rien modifier (lecture seule). Les membres déjà là ne voient aucune différence.", [q.data?.new_account_hours ?? 24])}
+    <Panel
+      icon={ShieldAlert}
+      tone={on ? "danger" : "normal"}
+      title={on ? tr("Mode anti-raid activé") : tr("Mode anti-raid")}
+      testId="anti-raid"
+      text={
+        <>
+          {tr("À activer si le Discord se fait raider : plus aucun nouveau compte ne peut être créé, et les comptes créés il y a moins de {0} h ne peuvent plus rien modifier (lecture seule). Les membres déjà là ne voient aucune différence.", [q.data?.new_account_hours ?? 24])}
           {on && q.data?.by && (q.data.at ? tr(" Activé par {0} le {1}.", [q.data.by, fmtDateTime(q.data.at)]) : tr(" Activé par {0}.", [q.data.by]))}
-        </p>
-      </div>
-      <Button
-        variant={on ? "outline" : "destructive"}
-        disabled={m.isPending || q.isLoading}
-        onClick={() => m.mutate(!on)}
-        data-testid="anti-raid-toggle"
-      >
-        {on ? tr("Désactiver") : tr("Activer le mode anti-raid")}
-      </Button>
-    </div>
+        </>
+      }
+      right={<Button variant={on ? "outline" : "destructive"} disabled={m.isPending || q.isLoading} onClick={() => m.mutate(!on)} data-testid="anti-raid-toggle">{on ? tr("Désactiver") : tr("Activer le mode anti-raid")}</Button>}
+    />
   );
 }
 
@@ -479,15 +454,13 @@ function CreatorPanel() {
   const current = theme.data?.theme ?? "standard";
   const ready = title.trim().length >= 2 && body.trim().length >= 2;
   return (
-    <div className="space-y-4 rounded-xl border border-amber-400/40 bg-amber-400/[0.04] p-4" data-testid="creator-panel">
-      <p className="text-sm font-semibold text-amber-200">{tr("Espace Créateur")}</p>
-      <div className="space-y-2">
-        <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tr("Thème du site")}</p>
+    <div className="space-y-4" data-testid="creator-panel">
+      <Panel icon={Palette} title={tr("Thème du site")} text={tr("« Aperçu » : essayez un thème, visible seulement dans cet onglet. « Activer pour tous » : tous les membres le voient, page de connexion comprise, dans les 5 minutes (tout de suite en rechargeant la page).")}>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {THEMES.map((t) => (
             <div
               key={t.id}
-              className={`flex flex-col rounded-lg border p-3 text-left text-xs ${t.id === current ? "border-amber-400 bg-amber-400/15" : "border-border bg-background/40"}`}
+              className={`flex flex-col rounded-lg border p-3 text-left text-xs ${t.id === current ? "border-[color:var(--sc-accent)] bg-[color:var(--sc-primary)]/20" : "border-border bg-background/40"}`}
               data-testid={`theme-${t.id}`}
             >
               <span className="block text-lg">{t.emoji}</span>
@@ -502,10 +475,9 @@ function CreatorPanel() {
             </div>
           ))}
         </div>
-        <p className="text-[11px] text-muted-foreground">{tr("« Aperçu » : essayez un thème, visible seulement dans cet onglet. « Activer pour tous » : tous les membres le voient, page de connexion comprise, dans les 5 minutes (tout de suite en rechargeant la page).")}</p>
-      </div>
-      <div className="space-y-2">
-        <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tr("Annonce à tous les membres")}</p>
+      </Panel>
+      <Panel icon={Megaphone} title={tr("Annonce à tous les membres")} text={tr("Elle arrive dans les notifications du site.")}>
+        <div className="space-y-2">
         <Input value={title} maxLength={80} onChange={(e) => { setTitle(e.target.value); setConfirm(false); }} placeholder={tr("Titre (ex. Soirée ATC samedi 21 h)")} data-testid="announcement-title" />
         <textarea
           value={body}
@@ -539,7 +511,9 @@ function CreatorPanel() {
             ))}
           </div>
         )}
-      </div>
+        </div>
+      </Panel>
+      <Panel icon={Coins} title={tr("Crédits et compagnies")} text={tr("Gains des vols, prix des avions, grades, salaires, primes, badges et boutique : tous les montants se règlent ici.")}><EconomySettings /></Panel>
       <ResetSite />
     </div>
   );
@@ -563,9 +537,7 @@ function ResetSite() {
     onError: (e) => toast.error(errMsg(e)),
   });
   return (
-    <div className="space-y-2 rounded-lg border border-red-500/40 bg-red-500/[0.06] p-3" data-testid="site-reset">
-      <p className="text-xs font-semibold uppercase tracking-wider text-red-300">{tr("Remise à zéro du site")}</p>
-      <p className="text-xs text-muted-foreground">{tr("Supprime tous les comptes sauf le vôtre (bloqués et suspendus compris), tous les vols, heures de vol et de contrôle, avis, signalements, plannings, absences, pré-ouvertures, annonces et le journal. Les fréquences ouvertes sont fermées. Le thème, le mode anti-raid et les règles d'inactivité sont gardés. Les membres retrouvent un compte vide à leur prochaine connexion.")}</p>
+    <Panel icon={Trash2} tone="danger" title={tr("Remise à zéro du site")} text={tr("Supprime tous les comptes sauf le vôtre (bloqués et suspendus compris), tous les vols, heures de vol et de contrôle, avis, signalements, plannings, absences, pré-ouvertures, annonces et le journal. Les fréquences ouvertes sont fermées. Le thème, le mode anti-raid, les règles d'inactivité et les réglages des crédits sont gardés. Les membres retrouvent un compte vide à leur prochaine connexion.")} testId="site-reset">
       {open ? (
         <div className="space-y-2">
           <p className="text-xs font-semibold text-red-300">{tr("Impossible à annuler. Tapez {0} pour confirmer.", [RESET_PHRASE])}</p>
@@ -580,6 +552,54 @@ function ResetSite() {
       ) : (
         <Button size="sm" variant="destructive" onClick={() => setOpen(true)} data-testid="site-reset-open">{tr("Remettre le site à zéro…")}</Button>
       )}
+    </Panel>
+  );
+}
+
+const SECTIONS: { id: string; label: string; icon: LucideIcon }[] = [
+  { id: "users", label: "Membres", icon: UsersRound },
+  { id: "flights", label: "Vols", icon: PlaneTakeoff },
+  { id: "reviews", label: "Avis", icon: Star },
+  { id: "companies", label: "Compagnies", icon: Building2 },
+  { id: "journal", label: "Logs", icon: ScrollText },
+  { id: "security", label: "Sécurité", icon: ShieldAlert },
+  { id: "creator", label: "Créateur", icon: Crown },
+];
+
+function AdminView({ me }: { me: User }) {
+  const [params, setParams] = useSearchParams();
+  const sections = SECTIONS.filter((x) => x.id !== "creator" || me.access.creator);
+  const { id: shown, label } = sections.find((x) => x.id === params.get("vue")) ?? sections[0];
+  const reviews = useQuery<Review[]>({ queryKey: ["admin-reviews", "pending"], queryFn: () => apiGet<Review[]>("/admin/reviews?status=pending"), refetchInterval: 60_000 });
+  const raid = useQuery<SecurityState>({ queryKey: ["admin-security"], queryFn: () => apiGet<SecurityState>("/admin/security") });
+  const waiting = reviews.data?.length ?? 0;
+  return (
+    <div className="mx-auto max-w-6xl space-y-5 p-4 sm:p-6" data-testid="admin-page">
+      <PageHead icon={ShieldCheck} title={tr("Administration")} text={tr("Membres, vols, avis et réglages du site.")} />
+      {raid.data?.lockdown && shown !== "security" && (
+        <button type="button" onClick={() => setParams({ vue: "security" })} className="flex w-full items-center gap-2 rounded-xl border border-red-500/60 bg-red-500/10 px-4 py-3 text-left text-sm font-semibold text-red-200" data-testid="anti-raid-reminder"><ShieldAlert className="h-4 w-4 shrink-0" />{tr("Le mode anti-raid est activé")}</button>
+      )}
+      <div className="grid items-start gap-5 lg:grid-cols-[12rem_minmax(0,1fr)]">
+        <nav className="grid grid-cols-4 gap-1 rounded-xl border border-border bg-card p-1.5 lg:sticky lg:top-5 lg:grid-cols-1" aria-label={tr("Rubriques")}>
+          {sections.map(({ id, label: l, icon: Icon }) => (
+            <button key={id} type="button" aria-current={shown === id ? "page" : undefined} onClick={() => setParams({ vue: id }, { replace: true })} data-testid={`admin-tab-${id}`}
+              className={cn("relative flex min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-1 py-2 text-[11px] font-semibold transition-colors duration-150 sm:text-xs lg:h-10 lg:flex-row lg:justify-start lg:gap-3 lg:px-3 lg:py-0 lg:text-sm",
+                shown === id ? "bg-[color:var(--sc-primary)] text-white" : "text-muted-foreground hover:bg-secondary hover:text-foreground")}>
+              <Icon className="h-[18px] w-[18px] shrink-0" /><span className="max-w-full truncate">{tr(l)}</span>
+              {id === "reviews" && waiting > 0 && <span className="absolute right-1.5 top-1 rounded bg-amber-400 px-1.5 text-xs font-bold text-black lg:static lg:ml-auto" data-testid="admin-reviews-count">{waiting}</span>}
+            </button>
+          ))}
+        </nav>
+        <section className="min-w-0" aria-label={tr(label)}>
+          {shown === "users" && <Users me={me} />}
+          {shown === "flights" && <Flights />}
+          {shown === "reviews" && <ReviewModeration />}
+          {shown === "companies" && <CompaniesAdmin />}
+          {shown === "journal" && <Journal />}
+          {shown === "security" && <AntiRaid />}
+          {shown === "creator" && <CreatorPanel />}
+        </section>
+      </div>
     </div>
   );
 }
@@ -587,37 +607,9 @@ function ResetSite() {
 export default function Admin() {
   return (
     <AppShell>
-      {(me) =>
-        me.role !== "admin" ? (
-          <p className="p-6 text-sm text-muted-foreground" data-testid="admin-forbidden">{tr("Accès réservé aux administrateurs.")}</p>
-        ) : (
-          <div className="p-5 space-y-4 h-full overflow-y-auto">
-            <h1 className="text-xl font-semibold tracking-tight">{tr("Administration")}</h1>
-            {me.access.creator && <CreatorPanel />}
-            <AntiRaid />
-            <Tabs defaultValue="users">
-              <TabsList>
-                <TabsTrigger value="users" data-testid="admin-tab-users">{tr("Utilisateurs")}</TabsTrigger>
-                <TabsTrigger value="flights" data-testid="admin-tab-flights">{tr("Vols")}</TabsTrigger>
-                <TabsTrigger value="journal" data-testid="admin-tab-journal">{tr("Logs")}</TabsTrigger>
-                <TabsTrigger value="reviews" data-testid="admin-tab-reviews">{tr("Avis")}</TabsTrigger>
-              </TabsList>
-              <TabsContent value="reviews" className="pt-3">
-                <ReviewModeration />
-              </TabsContent>
-              <TabsContent value="users" className="pt-3">
-                <Users me={me} />
-              </TabsContent>
-              <TabsContent value="flights" className="pt-3">
-                <Flights />
-              </TabsContent>
-              <TabsContent value="journal" className="pt-3">
-                <Journal />
-              </TabsContent>
-            </Tabs>
-          </div>
-        )
-      }
+      {(me) => me.role !== "admin"
+        ? <p className="p-6 text-sm text-muted-foreground" data-testid="admin-forbidden">{tr("Accès réservé aux administrateurs.")}</p>
+        : <AdminView me={me} />}
     </AppShell>
   );
 }

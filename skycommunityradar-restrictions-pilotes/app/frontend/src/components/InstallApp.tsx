@@ -10,8 +10,8 @@ const standalone = () =>
 const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
 /** « Installer l'appli »: Android / Chrome use the browser's own install prompt; on iPhone the user is shown the
- * two taps to do in Safari. Hidden once the radar is already running as an installed app. */
-export default function InstallApp({ compact = false }: { compact?: boolean }) {
+ * two taps to do in Safari. `link`: a small text link instead of the wide button (login page). Hidden once the radar is already running as an installed app. */
+export default function InstallApp({ link = false }: { link?: boolean }) {
   const [evt, setEvt] = useState<PromptEvent | null>(null);
   const [help, setHelp] = useState(false);
   const [installed, setInstalled] = useState(standalone());
@@ -39,8 +39,14 @@ export default function InstallApp({ compact = false }: { compact?: boolean }) {
   };
   return (
     <div className="space-y-2" data-testid="install-app">
-      <Button variant="outline" size={compact ? "sm" : "default"} onClick={install} className="w-full" data-testid="install-app-button">
-        <Download className="h-4 w-4" />{" "}{tr("Installer l'appli SkyCommunity Radar")}</Button>
+      {link ? (
+        <button onClick={install} className="inline-flex items-center gap-1.5 text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline" data-testid="install-app-button">
+          <Download className="h-3.5 w-3.5" />{tr("Installer l'appli SkyRadar")}
+        </button>
+      ) : (
+        <Button variant="outline" onClick={install} className="w-full" data-testid="install-app-button">
+          <Download className="h-4 w-4" />{" "}{tr("Installer l'appli SkyRadar")}</Button>
+      )}
       {help && (
         <div className="relative space-y-2 rounded-lg border border-[color:var(--sc-accent)]/40 bg-[color:var(--sc-accent)]/5 p-3 text-left text-xs leading-relaxed" data-testid="install-app-help">
           <button onClick={() => setHelp(false)} className="absolute right-2 top-2 text-muted-foreground" aria-label={tr("Fermer")}>

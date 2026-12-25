@@ -6,15 +6,16 @@ import os
 from lib.auth import is_creator, require
 from lib.discord_roles import access_of, resync_if_due
 from lib.db import db
-from datetime import timedelta
+from datetime import datetime, timedelta
 
-from lib.engine import aware, utcnow
+from lib.engine import ACTIVE, aware, enter_phase, utcnow
 from lib.events import log_event
 from lib.handover import close_positions
 from lib.security import NEW_ACCOUNT_HOURS, security_settings, set_lockdown
 from pydantic import BaseModel, Field
 from models.schemas import AdminUserPatch, FlightEvent, UserOut
-from routers.common import delete_flights_data, user_out
+from routers.atc import cancel_preopening_of
+from routers.common import delete_flights_data, save, user_out
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -30,17 +31,42 @@ async def users(user: dict = Depends(require("admin:users"))):
     return [_out(d) for d in docs]
 
 
+def _why_not_sanctionable(u: dict, me: dict) -> str | None:
+    if u["id"] == me["id"]:
+        return "Vous ne pouvez pas sanctionner votre propre compte."
+    if is_creator(u):
+        return "Le compte du Créateur ne peut pas être sanctionné."
+    if access_of(u)["admin"] and not is_creator(me):
+        return "Seul le Créateur peut sanctionner un administrateur."
+    return None
+
+
+async def _release(u: dict, actor: dict, until: datetime | None) -> None:
+    """A member who can no longer sign in holds nothing any more: frequency closed the usual way (handover, Discord
+    channel), flight cancelled (callsign and company aircraft free again), pre-openings before `until` (None = all)
+    cancelled. Nothing says publicly that the account was suspended."""
+    await close_positions(await db.atc_positions.find({"user_id": u["id"]}, {"_id": 0}).to_list(10), "fermeture", None)
+    for _ in range(3):  # the engine may be writing the same flight
+        try:
+            async for f in db.flights.find({"pilot_id": u["id"], "phase": {"$in": list(ACTIVE)}}, {"_id": 0}):
+                enter_phase(f, "annule", utcnow())
+                await save(f, f["version"])
+                await log_event("phase", "Vol annulé par l'administration", actor, f)
+            break
+        except HTTPException:
+            continue
+    q: dict = {"user_id": u["id"], "status": "prevue", **({"start_at": {"$lt": until}} if until else {})}
+    async for p in db.preopenings.find(q, {"_id": 0}):
+        await cancel_preopening_of(p, actor)
+
+
 @router.patch("/users/{user_id}", response_model=UserOut)
 async def patch_user(user_id: str, body: AdminUserPatch, user: dict = Depends(require("admin:users"))):
     target = await db.users.find_one({"id": user_id}, {"_id": 0, "password_hash": 0})
     if not target:
         raise HTTPException(404, "Utilisateur introuvable.")
-    if target["id"] == user["id"]:
-        raise HTTPException(400, "Vous ne pouvez pas sanctionner votre propre compte.")
-    if is_creator(target):
-        raise HTTPException(403, "Le compte du Créateur ne peut pas être sanctionné.")
-    if access_of(target)["admin"] and not is_creator(user):
-        raise HTTPException(403, "Seul le Créateur peut sanctionner un administrateur.")
+    if (why := _why_not_sanctionable(target, user)):
+        raise HTTPException(400 if target["id"] == user["id"] else 403, why)
     upd: dict = {}
     labels = []
     revoke = False
@@ -61,6 +87,8 @@ async def patch_user(user_id: str, body: AdminUserPatch, user: dict = Depends(re
     if revoke:
         upd["token_version"] = int(target.get("token_version", 0)) + 1  # takes effect immediately
     await db.users.update_one({"id": user_id}, {"$set": upd})
+    if revoke:
+        await _release(target, user, None if {**target, **upd}.get("disabled") else upd["banned_until"])
     await log_event("admin", "Modification d'un utilisateur", user, None,
                     f"{target['display_name']} : " + ", ".join(labels) + (f" — {upd['ban_reason']}" if upd.get("ban_reason") else ""))
     return _out({**target, **upd})
@@ -107,11 +135,24 @@ def _why_not_deletable(u: dict, me: dict) -> str | None:
     return None
 
 
-async def _delete_user(u: dict) -> int:
+async def _delete_user(u: dict, actor: dict) -> int:
+    await _release(u, actor, None)
     ids = await db.flights.distinct("id", {"pilot_id": u["id"]})
     await _delete_flights(ids)
     await db.reviews.delete_many({"$or": [{"author_id": u["id"]}, {"target_id": u["id"]}]})
-    await db.atc_positions.delete_many({"user_id": u["id"]})
+    await db.review_snoozes.delete_many({"user_id": u["id"]})
+    await db.review_dismissals.delete_many({"user_id": u["id"]})
+    await db.simbrief_drafts.delete_many({"user_id": u["id"]})
+    await db.absences.delete_many({"user_id": u["id"]})
+    coming = await db.planning.distinct("id", {"user_id": u["id"], "date": {"$gte": utcnow().strftime("%Y-%m-%d")}})
+    await db.planning.delete_many({"id": {"$in": coming}})
+    await db.planning_requests.delete_many({"slot_id": {"$in": coming}, "status": "pending"})
+    await db.notepad_pages.delete_many({"user_id": u["id"]})
+    await db.event_signups.delete_many({"user_id": u["id"]})
+    # the company of a deleted CEO stays: an administrator hands it over
+    await db.company_members.update_many({"user_id": u["id"], "active": True}, {"$set": {"active": False, "left_at": utcnow(), "left_by": None}})
+    for rows in (db.company_members, db.company_money):  # the accounts of the company keep the amount, not the name
+        await rows.update_many({"user_id": u["id"]}, {"$set": {"user_name": "Ancien membre"}})
     await db.users.delete_one({"id": u["id"]})
     return len(ids)
 
@@ -126,7 +167,7 @@ async def delete_user(user_id: str, user: dict = Depends(require("admin:users"))
         raise HTTPException(404, "Profil introuvable.")
     if (why := _why_not_deletable(u, user)):
         raise HTTPException(400 if u["id"] == user["id"] else 403, why)
-    n = await _delete_user(u)
+    n = await _delete_user(u, user)
     await log_event("admin", "Profil supprimé", user, None, f"{u['display_name']} — {n} vol(s) supprimé(s)")
     return {"ok": True}
 
@@ -143,11 +184,41 @@ async def delete_users(body: IdsIn, user: dict = Depends(require("admin:users"))
         if (why := _why_not_deletable(u, user)):
             skipped.append(f"{u['display_name']} : {why}")
             continue
-        n = await _delete_user(u)
+        n = await _delete_user(u, user)
         deleted.append(f"{u['display_name']} ({n} vol(s))")
     if deleted:
         await log_event("admin", f"{len(deleted)} profil(s) supprimé(s)", user, None, ", ".join(deleted))
     return {"deleted": len(deleted), "skipped": skipped}
+
+
+class SuspendIn(IdsIn):
+    hours: int = Field(ge=0, le=24 * 365)  # 0 = lift
+    reason: str = Field(default="", max_length=200)
+
+
+@router.post("/users/suspend")
+async def suspend_users(body: SuspendIn, user: dict = Depends(require("admin:users"))):
+    """Several members suspended for the same time, or their suspension lifted (same rules as one by one; protected
+    accounts are skipped and listed). A member blocked for good stays blocked."""
+    done, skipped, reason = [], [], body.reason.strip() or None
+    until = utcnow() + timedelta(hours=body.hours) if body.hours else None
+    async for u in db.users.find({"id": {"$in": list(set(body.ids))}}, {"_id": 0, "password_hash": 0}):
+        if (why := _why_not_sanctionable(u, user)):
+            skipped.append(f"{u['display_name']} : {why}")
+            continue
+        change: dict = {"$set": {"banned_until": until}}
+        if until:
+            change["$inc"] = {"token_version": 1}  # takes effect immediately
+        if not u.get("disabled"):
+            change["$set"]["ban_reason"] = reason if until else None
+        await db.users.update_one({"id": u["id"]}, change)
+        if until:
+            await _release(u, user, None if u.get("disabled") else until)
+        done.append(u["display_name"])
+    if done:
+        what = f"suspendu(s) {body.hours} h" if until else "suspension levée"
+        await log_event("admin", f"{len(done)} membre(s) : {what}", user, None, ", ".join(done) + (f" — {reason}" if until and reason else ""))
+    return {"done": len(done), "skipped": skipped}
 
 
 @router.post("/flights/delete")
@@ -167,7 +238,8 @@ RESET_PHRASE = "REMISE A ZERO"
 # anti-raid, inactivity rules), the airport data, the frequencies and the bot outbox (the link with the bot).
 RESET_COLLECTIONS = ("flights", "reviews", "review_snoozes", "review_dismissals", "atc_handovers", "reports",
                      "planning", "planning_requests", "absences", "preopenings", "announcements", "simbrief_drafts",
-                     "events", "flight_tracks")
+                     "events", "flight_tracks", "companies", "company_members", "company_aircraft",
+                     "company_money", "community_events", "event_signups")
 
 
 class ResetIn(BaseModel):
@@ -189,7 +261,9 @@ async def reset_site(body: ResetIn, user: dict = Depends(require("admin:users"))
     for name in RESET_COLLECTIONS:
         counts[name] = (await db[name].delete_many({})).deleted_count
     await db.atc_positions.delete_many({})
-    await db.users.update_one({"id": user["id"]}, {"$set": {"atc_seconds": 0}, "$unset": {"inactivity": ""}})
+    await db.notepad_pages.delete_many({"user_id": {"$ne": user["id"]}})  # personal notes of the deleted accounts
+    await db.users.update_one({"id": user["id"]}, {"$set": {"atc_seconds": 0}, "$unset": {"inactivity": "", "badges": "", "badges_seen_at": "", "atc_seconds_before": "", "atc_counted_until": "",
+                                                                                        "wallet": "", "bonus": "", "badges_paid": "", "badges_gain": "", "items": "", "style": "", "atc_level": ""}})
     await log_event("admin", "Remise à zéro du site", user, None,
                     f"{counts['comptes']} compte(s), {counts['flights']} vol(s) supprimé(s)")
     return counts

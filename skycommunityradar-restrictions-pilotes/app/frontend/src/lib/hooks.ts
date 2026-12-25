@@ -1,5 +1,6 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { credits } from "@/components/Style";
 import { ApiError, apiGet } from "@/lib/api";
 import type { AirportRef, FlightDetail, FlightEvent, FlightsResponse, Ground, GroundSummary, User } from "@/lib/types";
 
@@ -19,9 +20,15 @@ export const useMe = () =>
   useQuery<User>({
     queryKey: ["me"],
     queryFn: () => apiGet<User>("/auth/me"),
-    retry: (n, e) => !(e instanceof ApiError && e.status === 401) && n < 2,
+    retry: (n, e) => !(e instanceof ApiError && [401, 403, 404].includes(e.status)) && n < 2,
     staleTime: 30_000,
   });
+
+/** Formation Pilote / Formation ATC: everything on the site is fictive (components/TrainingBar). */
+export function useIsTraining(): boolean {
+  const r = useMe().data?.role;
+  return r === "instructeur" || r === "formation_pilote";
+}
 
 export const useFlights = (scope: "active" | "all" | "mine" = "active") =>
   useQuery<FlightsResponse>({
@@ -96,7 +103,12 @@ export function useFlightMutation(flightId: string | null | undefined) {
       qc.setQueryData(["flight", flightId], data);
       if (vars.success) toast.success(vars.success);
       // « Terminer le vol »: the end-of-flight opinions open immediately
-      if (data?.phase === "termine") qc.invalidateQueries({ queryKey: ["interactions"] });
+      if (data?.phase === "termine") {
+        qc.invalidateQueries({ queryKey: ["interactions"] });
+        for (const k of ["shop", "company", "profile"]) qc.invalidateQueries({ queryKey: [k] });
+        const pay = data.company?.pay; // company flight: what it earned, at once
+        if (pay) toast.success(pay.salary ? tr("Salaire reçu : {0}", [credits(pay.salary)]) : pay.short ? tr("Vol trop court par rapport au plan : pas de crédits.") : tr("Vol sans contrôleur : pas de crédits cette fois"), { description: pay.promoted ? tr("Promotion : vous êtes maintenant {0} !", [trServer(pay.promoted)]) : undefined, duration: 10_000 });
+      }
     },
     onError: (e) => toast.error(errMsg(e)),
     onSettled: () => {

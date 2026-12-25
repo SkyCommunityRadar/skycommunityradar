@@ -10,15 +10,15 @@ function S({ title, children }: { title: string; children: React.ReactNode }) {
   );
 }
 
-/** Public privacy notice (RGPD): what SkyCommunity Radar stores, why, for how long, and how to get it removed. */
+/** Public privacy notice (RGPD): what SkyRadar stores, why, for how long, and how to get it removed. */
 export default function Confidentialite() {
   return (
-    <div className="min-h-dvh bg-[color:var(--sc-deep)] px-4 py-10" data-testid="privacy-page">
+    <div className="min-h-dvh bg-[color:var(--sc-deep)] px-4 pb-10 pt-[calc(2.5rem+var(--sc-safe-top))]" data-testid="privacy-page">
       <article className="mx-auto max-w-2xl space-y-7">
         <header className="space-y-2">
-          <Link to="/" className="text-sm text-muted-foreground hover:text-foreground">{tr("← SkyCommunity Radar")}</Link>
+          <Link to="/" className="text-sm text-muted-foreground hover:text-foreground">{tr("← SkyRadar")}</Link>
           <h1 className="text-2xl font-bold tracking-tight">{tr("Confidentialité et données personnelles")}</h1>
-          <p className="text-sm text-muted-foreground">{tr("SkyCommunity Radar est un outil communautaire et bénévole de simulation de vol (Microsoft Flight Simulator). Cette page explique simplement quelles données il utilise, pourquoi, et comment les faire supprimer.")}</p>
+          <p className="text-sm text-muted-foreground">{tr("SkyRadar est un outil communautaire et bénévole de simulation de vol (Microsoft Flight Simulator). Cette page explique simplement quelles données il utilise, pourquoi, et comment les faire supprimer.")}</p>
         </header>
 
         <S title={tr("Qui est responsable ?")}>
@@ -31,13 +31,15 @@ export default function Confidentialite() {
             <li><b>{tr("Votre Pilot ID SimBrief")}</b>{tr(", si vous le renseignez, pour importer vos plans de vol. Il n'est pas affiché publiquement.")}</li>
             <li><b>{tr("Votre activité sur le radar")}</b>{" "}{tr(": vols créés et leur historique, temps passé en position ATC, vols contrôlés, avis donnés et reçus, disponibilités au planning. Ces informations alimentent le radar, l'historique et le classement.")}</li>
             <li><b>{tr("Votre suivi d'activité")}</b>{" "}{tr(": date de votre dernier vol et de votre dernière position ATC, et les absences que vous déclarez (dates et motif). Elle sert à la règle d'inactivité de la communauté (accès suspendu après une longue absence, puis réactivé à la demande) et n'est visible que par vous, le Responsable Pilotes, le Responsable ATC et les administrateurs.")}</li>
+            <li><b>{tr("Votre vie dans la communauté")}</b>{" "}{tr(": compagnie virtuelle, salaires et primes en crédits fictifs, badges, articles de la boutique, inscriptions aux événements.")}</li>
+            <li><b>{tr("Votre bloc-notes")}</b>{" "}{tr(": les pages que vous écrivez sont enregistrées sur votre compte. Aucun membre ne peut les lire depuis le site, administrateurs compris.")}</li>
             <li><b>{tr("Un journal technique")}</b>{" "}{tr("des actions (qui a fait quoi et quand), pour la modération et la sécurité.")}</li>
           </ul>
           <p>{tr("Les positions des avions sont")}{" "}<b>{tr("simulées")}</b>{" "}{tr("à partir du plan de vol : le site ne lit rien sur votre ordinateur ou votre console.")}</p>
         </S>
 
         <S title={tr("Ce qui est visible par les autres membres")}>
-          <p>{tr("Votre nom affiché, votre avatar, votre niveau, vos statistiques (heures, vols), les avis validés et vos vols sur le radar. Rien n'est visible sans être connecté avec un compte du serveur Discord SkyCommunity.")}</p>
+          <p>{tr("Votre nom affiché, votre avatar, votre niveau, vos statistiques (heures, vols), les avis validés, vos badges, votre compagnie, vos inscriptions aux événements et vos vols sur le radar. Vos crédits ne sont visibles que par vous ; votre CEO et les administrateurs voient ce que la compagnie vous a versé. Rien n'est visible sans être connecté avec un compte du serveur Discord SkyCommunity.")}</p>
         </S>
 
         <S title={tr("Cookies")}>
@@ -49,7 +51,7 @@ export default function Confidentialite() {
           <ul className="list-disc space-y-1 pl-5">
             <li><b>{tr("Discord")}</b>{" "}{tr(": connexion et lecture de vos rôles sur le serveur.")}</li>
             <li><b>{tr("SimBrief (Navigraph)")}</b>{" "}{tr(": récupération de votre dernier plan de vol, uniquement quand vous l'importez.")}</li>
-            <li><b>{tr("OpenFreeMap / OpenStreetMap")}</b>{" "}{tr(": fonds de carte et plans des aéroports. Votre navigateur télécharge les images de carte directement chez eux (comme sur n'importe quel site avec une carte).")}</li>
+            <li><b>{tr("OpenFreeMap / OpenStreetMap (ou Esri en secours)")}</b>{" "}{tr(": fonds de carte et plans des aéroports. Votre navigateur télécharge les images de carte directement chez eux (comme sur n'importe quel site avec une carte).")}</li>
           </ul>
           <p>{tr("Vos données ne sont")}{" "}<b>{tr("jamais vendues")}</b>{" "}{tr("ni utilisées pour de la publicité.")}</p>
         </S>
@@ -64,7 +66,7 @@ export default function Confidentialite() {
           </p>
         </S>
 
-        <p className="border-t border-border pt-4 text-xs text-muted-foreground">{tr("SkyCommunity Radar n'est affilié ni à Microsoft, ni à Navigraph / SimBrief, ni à Discord. Dernière mise à jour : novembre 2026.")}</p>
+        <p className="border-t border-border pt-4 text-xs text-muted-foreground">{tr("SkyRadar n'est affilié ni à Microsoft, ni à Navigraph / SimBrief, ni à Discord. Dernière mise à jour : décembre 2026.")}</p>
       </article>
     </div>
   );
