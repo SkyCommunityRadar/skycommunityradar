@@ -11,6 +11,7 @@ et part en notification à l'auteur et à la personne visée seulement en cas de
 
 from __future__ import annotations
 
+import logging
 import uuid
 from datetime import timedelta
 from typing import Literal
@@ -18,9 +19,10 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from lib import dm as private_messages
 from lib.activity import can_manage
 from lib.auth import is_creator, require
-from lib.db import db
+from lib.db import db, world
 from lib.early_close import CATEGORY
 from lib.engine import aware, utcnow
 from lib.events import log_event
@@ -191,6 +193,11 @@ async def close_report(report_id: str, body: CloseIn, user: dict = Depends(requi
     await log_event("signalement", "Signalement accepté" if ok else "Signalement refusé", user, None,
                     f"{d.get('author_name')} → {d.get('target_name')} ({d.get('callsign') or '—'})"
                     + (f" — {upd['close_comment']}" if upd["close_comment"] else ""))
+    if world() is None:  # pas de MP pour les signalements d'une formation
+        try:
+            await private_messages.report_closed({**d, **upd})
+        except Exception:  # le balayage de lib/dm réessaiera
+            logging.getLogger(__name__).exception("MP décision signalement %s", report_id)
     return _out({**d, **upd}, user)
 
 

@@ -6,6 +6,8 @@ import os
 
 from fastapi import APIRouter, HTTPException, Query, Request
 
+from datetime import timedelta
+
 from lib.db import db
 from lib.engine import aware, utcnow
 
@@ -160,6 +162,18 @@ async def bot_member(discord_id: str, request: Request):
         "atc": mine(board.atc), "atc_ranked": ranked(board.atc),
         "atc_grade": (await atc_levels.level_of(u))["name"] if access_of(u)["atc"] else None,
     }
+
+
+@router.get("/absences")
+async def bot_absences(request: Request):
+    """Absences récentes et à venir : le bot s'y recale pour donner / retirer le rôle « Absent »."""
+    _check(request)
+    since = (utcnow() - timedelta(days=14)).date().isoformat()
+    docs = await db.absences.find({"end": {"$gte": since}, "status": {"$ne": "en_attente"}}, {"_id": 0}).to_list(2000)
+    ids = list({d["user_id"] for d in docs})
+    users = {u["id"]: u.get("discord_id") async for u in db.users.find({"id": {"$in": ids}}, {"_id": 0, "id": 1, "discord_id": 1})}
+    return [{"discord_id": users[d["user_id"]], "start": d["start"], "end": d["end"], "reason": d.get("reason"),
+             "active": d["status"] == "acceptee"} for d in docs if users.get(d["user_id"])]
 
 
 @router.get("/leaderboard")
