@@ -117,8 +117,10 @@ export interface Access {
   creator: boolean;
   /** CEO of a virtual company */
   ceo?: boolean;
-  /** Instructeur de formation : donne accès au profil fictif « Pilote ATC (formation) » */
-  instructor: boolean;
+  /** Instructeur ATC : ouvre la Formation ATC */
+  instructor_atc: boolean;
+  /** Instructeur Pilote : ouvre la Formation Pilote */
+  instructor_pilot: boolean;
 }
 
 export interface Gate {

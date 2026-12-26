@@ -30,6 +30,10 @@ export function useIsTraining(): boolean {
   return r === "instructeur" || r === "formation_pilote";
 }
 
+/** Which training the member may enter (server: lib/discord_roles.can_enter_training). */
+export const canTrain = (u: User, m: "instructeur" | "formation_pilote"): boolean =>
+  u.access.admin || (m === "instructeur" ? u.access.instructor_atc : u.access.instructor_pilot);
+
 export const useFlights = (scope: "active" | "all" | "mine" = "active") =>
   useQuery<FlightsResponse>({
     queryKey: ["flights", scope],

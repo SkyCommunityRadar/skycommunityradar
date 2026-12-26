@@ -6,7 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Plane, RadioTower, Lock, Moon, GraduationCap } from "lucide-react";
 import { apiPost, getModeLock } from "@/lib/api";
-import { errMsg, useMe } from "@/lib/hooks";
+import { canTrain, errMsg, useMe } from "@/lib/hooks";
 import { EarlyCloseDialog, useEarlyCheck, type Early } from "@/components/EarlyClose";
 import { endSession } from "@/lib/session";
 import type { InactivityStatus, User } from "@/lib/types";
@@ -104,7 +104,6 @@ export default function Mode() {
   if (!me.data) return <div className="p-8 font-mono text-sm text-muted-foreground">{tr("Chargement…")}</div>;
   const u = me.data;
   const isAdmin = u.access.admin || u.role === "admin";
-  const canTrain = isAdmin || u.access.instructor;
   const phone = isPhone();
 
   async function choose(mode: M) {
@@ -163,9 +162,8 @@ export default function Mode() {
       icon: RadioTower,
       text: tr("Contrôlez le trafic : ouvrez votre position (sol, tour, approche ou centre) et gérez les vols de votre zone en direct sur le radar."),
     },
-    // profils de formation : instructeurs Discord + admins
-    ...(canTrain
-      ? [
+    // formations : Instructeur ATC -> Formation ATC, Instructeur Pilote -> Formation Pilote, administrateurs -> les deux
+    ...[
           {
             mode: "instructeur" as const,
             title: tr("Formation ATC"),
@@ -178,8 +176,7 @@ export default function Mode() {
             icon: GraduationCap,
             text: tr("Un radar vide, à vous seul : créez un vol fictif et montrez-le non contrôlé, puis contrôlé grâce à une fréquence fictive. Rien ne vient du vrai radar."),
           },
-        ]
-      : []),
+        ].filter((c) => canTrain(u, c.mode)),
   ];
 
   return (
@@ -198,7 +195,7 @@ export default function Mode() {
           {cards.map(({ mode, title, icon: Icon, text }) => {
             const isFormation = mode === "instructeur" || mode === "formation_pilote";
             const noRole = isFormation
-              ? !canTrain
+              ? !canTrain(u, mode)
               : !isAdmin && !u.access[mode as AM];
             const st = isFormation ? undefined : u.inactivity?.[mode as AM];
             const suspended = !isAdmin && !noRole && st?.state === "suspendu";
@@ -215,7 +212,7 @@ export default function Mode() {
                 aria-disabled={locked}
                 data-testid={`mode-${mode}-button`}
                 className={cn(
-                  "group relative overflow-hidden rounded-xl border p-4 text-left transition-[transform,border-color,box-shadow] duration-200 sm:p-5",
+                  "group relative overflow-hidden rounded-xl border p-4 text-left transition-[transform,border-color,box-shadow] duration-200 sm:p-5 sm:last:odd:col-span-2",
                   // hauteur adaptée au contenu (plus de carré forcé)
                   locked
                     ? "cursor-not-allowed border-border bg-card/60"

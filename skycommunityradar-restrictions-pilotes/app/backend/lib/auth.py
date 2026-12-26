@@ -13,7 +13,7 @@ from fastapi import Depends, HTTPException, Request, Response
 
 from lib.activity import all_status
 from lib.db import db, set_world
-from lib.discord_roles import access_of, has_any_access, resync_if_due
+from lib.discord_roles import access_of, has_any_access, is_instructor, resync_if_due
 from lib.engine import utcnow
 from lib.security import guard_write
 from lib.training import enter_world
@@ -64,12 +64,9 @@ def effective_role(user: dict, mode: str | None) -> str:
     - formation_pilote → pilot training (same rights as pilote, no admin)
     """
     a = access_of(user)
-    can_train = a["instructor"] or a["admin"]
-    # Formation first: admin/instructor explicitly chose a limited training profile
-    if mode == "instructeur" and can_train:
-        return "instructeur"
-    if mode == "formation_pilote" and can_train:
-        return "formation_pilote"
+    # Formation first: admin/instructor explicitly chose a limited training profile (which one they may enter: routers/auth)
+    if mode in ("instructeur", "formation_pilote") and is_instructor(a):
+        return mode
     if a["admin"]:
         return "admin"
     suspended = user.get("suspended") or ()  # access suspended for inactivity (lib/activity), set by current_user
@@ -77,8 +74,6 @@ def effective_role(user: dict, mode: str | None) -> str:
         return "pilote"
     if mode == "atc" and a["atc"] and "atc" not in suspended:
         return "atc"
-    if mode == "instructeur" and a["instructor"]:
-        return "instructeur"
     return "aucun"
 
 

@@ -11,7 +11,7 @@ from lib.conflicts import open_positions_of, PHONE_ATC_MSG, ensure_not_controlli
 from lib.db import db, set_world
 from lib.training import TRAINING_ROLES, is_training, leave_training
 from lib import discord_roles
-from lib.discord_roles import NO_ACCESS_MSG, ROLE_ADMIN, ROLE_ATC, ROLE_ATC_LEAD, ROLE_PILOTE, access_of, has_any_access
+from lib.discord_roles import NO_ACCESS_MSG, ROLE_ADMIN, ROLE_ATC, ROLE_ATC_LEAD, ROLE_PILOTE, access_of, can_enter_training, has_any_access
 from lib.engine import utcnow
 from lib.events import log_event
 from lib import early_close
@@ -26,7 +26,7 @@ RESERVED_NAMES = {"admin", "administrateur", "administrator", "staff", "modérat
 class TestLoginIn(BaseModel):
     discord_id: str = Field(pattern=r"^[0-9]{5,25}$")
     display_name: str = Field(min_length=2, max_length=40, pattern=r"^[^<>]+$")
-    roles: list[Literal["pilote", "atc", "atc_lead", "pilot_lead", "admin", "ceo"]] = []
+    roles: list[Literal["pilote", "atc", "atc_lead", "pilot_lead", "admin", "ceo", "instructor_atc", "instructor_pilot"]] = []
 
 
 def test_login_enabled() -> bool:
@@ -42,7 +42,8 @@ async def test_login(body: TestLoginIn, response: Response, request: Request):
         # local tests only: even if ALLOW_TEST_LOGIN were left on by mistake, the public site never accepts it
         raise HTTPException(404, "Not Found")
     role_ids = {"pilote": ROLE_PILOTE, "atc": ROLE_ATC, "atc_lead": ROLE_ATC_LEAD, "admin": ROLE_ADMIN,
-                "pilot_lead": discord_roles.ROLE_PILOT_LEAD, "ceo": discord_roles.ROLE_CEO}
+                "pilot_lead": discord_roles.ROLE_PILOT_LEAD, "ceo": discord_roles.ROLE_CEO,
+                "instructor_atc": discord_roles.ROLE_INSTRUCTOR_ATC, "instructor_pilot": discord_roles.ROLE_INSTRUCTOR_PILOT}
     user = await upsert_discord_user(body.discord_id, {"display_name": body.display_name,
                                                        "discord_username": body.display_name},
                                      [role_ids[r] for r in body.roles])
@@ -72,13 +73,13 @@ async def get_mode_lock(request: Request, user: dict = Depends(current_user)):
 async def choose_mode(body: ModeIn, response: Response, request: Request, user: dict = Depends(current_user)):
     a = access_of(user)
     is_admin = a["admin"]
-    can_train = a["instructor"] or is_admin
-
     was_training = is_training(user)
     set_world(None)  # what follows concerns the real site
     if body.mode in TRAINING_ROLES:
-        if not can_train:
-            raise HTTPException(403, "Ce profil est réservé aux instructeurs de formation SkyCommunity.")
+        if not was_training and not can_enter_training(a, body.mode):
+            raise HTTPException(403, "La Formation ATC nécessite le rôle Instructeur ATC sur le serveur Discord SkyCommunity."
+                                if body.mode == "instructeur" else
+                                "La Formation Pilote nécessite le rôle Instructeur Pilote sur le serveur Discord SkyCommunity.")
         if body.mode == "instructeur":
             ensure_not_phone(request)
         pos = await open_positions_of(user["id"])

@@ -15,7 +15,7 @@ attribution obligatoire, à remplacer par un fournisseur de tuiles propre si le 
 | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | application Discord (connexion OAuth2) |
 | `DISCORD_BOT_TOKEN` | jeton du bot présent sur le serveur : relit les rôles toutes les 5 minutes (SECRET) |
 | `DISCORD_GUILD_ID` | (facultatif) identifiant du serveur Discord — par défaut `1476243664098558114` |
-| `DISCORD_ROLE_PILOTE`, `DISCORD_ROLE_ATC`, `DISCORD_ROLE_ATC_LEAD`, `DISCORD_ROLE_ADMIN` | (facultatif) identifiants des rôles — valeurs par défaut dans `backend/lib/discord_roles.py` |
+| `DISCORD_ROLE_PILOTE`, `DISCORD_ROLE_ATC`, `DISCORD_ROLE_ATC_LEAD`, `DISCORD_ROLE_ADMIN`, `DISCORD_ROLE_INSTRUCTOR_ATC`, `DISCORD_ROLE_INSTRUCTOR_PILOT` | (facultatif) identifiants des rôles — valeurs par défaut dans `backend/lib/discord_roles.py` |
 | `ALLOW_TEST_LOGIN` | **jamais en production.** `true` uniquement en local pour les tests automatiques (connexion simulée) |
 
 | `COOKIE_SECURE` | `true` en production HTTPS (cookie `Secure`) |
@@ -63,6 +63,7 @@ Collections : `users`, `sessions`, `flights`, `events` (journal), `airports`, `s
 ## Connexion Discord et rôles
 Tout le monde se connecte avec Discord (plus de connexion par email). Les rôles du serveur décident des accès :
 Pilote → Pilote · ATC → ATC · Responsable ATC → ATC + planning · Administrateur → Administrateur ·
+Instructeur ATC → Formation ATC · Instructeur Pilote → Formation Pilote ·
 compte Discord `1433916473629212865` (KRD67) → Créateur (seul et unique, fixé dans le code). Sans rôle → pas d'accès.
 1. https://discord.com/developers/applications → votre application → OAuth2.
 2. Redirects : `https://<domaine>/api/auth/discord/callback` (URL exacte). Scopes demandés : `identify guilds.members.read`.

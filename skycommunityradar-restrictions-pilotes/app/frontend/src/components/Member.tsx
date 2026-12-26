@@ -11,7 +11,8 @@ const ROLES: Record<string, { label: string; icon: LucideIcon; cls: string }> = 
   atc_lead: { label: "Responsable ATC", icon: UserCog, cls: "border-violet-400/40 bg-violet-500/10 text-violet-300" },
   pilot_lead: { label: "Responsable Pilotes", icon: UserCog, cls: "border-cyan-400/40 bg-cyan-500/10 text-cyan-300" },
   ceo: { label: "CEO", icon: Building2, cls: "border-amber-400/40 bg-amber-500/10 text-amber-300" },
-  instructor: { label: "Instructeur", icon: GraduationCap, cls: "border-orange-400/40 bg-orange-500/10 text-orange-300" },
+  instructor_atc: { label: "Instructeur ATC", icon: GraduationCap, cls: "border-orange-400/40 bg-orange-500/10 text-orange-300" },
+  instructor_pilot: { label: "Instructeur Pilote", icon: GraduationCap, cls: "border-orange-400/40 bg-orange-500/10 text-orange-300" },
   atc: { label: "ATC", icon: RadioTower, cls: "border-emerald-400/40 bg-emerald-500/10 text-emerald-300" },
   pilote: { label: "Pilote", icon: Plane, cls: "border-sky-400/40 bg-sky-500/10 text-sky-300" },
 };

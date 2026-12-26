@@ -10,7 +10,7 @@ import { motion } from "motion/react";
 import HandoverNotice from "@/components/HandoverNotice";
 import { CircleX, Award, Bell, Building2, Megaphone, LogOut, Radar, RadioTower, Star, X, PlusCircle, History, UserRound, ShieldCheck, Trophy, PanelLeftClose, PanelLeftOpen, Lock, CalendarDays, Activity, AlertTriangle, Heart, Menu, PartyPopper, ShoppingBag } from "lucide-react";
 import { ApiError, apiGet, apiPost, getModeLock } from "@/lib/api";
-import { errMsg, useMe } from "@/lib/hooks";
+import { canTrain, errMsg, useMe } from "@/lib/hooks";
 import { endSession } from "@/lib/session";
 import type { Notif, User } from "@/lib/types";
 import { BadgeParty } from "@/components/Achievements";
@@ -94,15 +94,13 @@ export function ModeSwitch({ user, mode }: { user: User; mode: UiMode }) {
   const nav = useNavigate();
   const [busy, setBusy] = useState(false);
   const isFullAdmin = user.role === "admin";
-  const canTrain = user.access.admin || user.access.instructor || isFullAdmin || user.role === "instructeur" || user.role === "formation_pilote";
   const suspended = (m: UiMode) => !user.access.admin && user.role !== "admin" && user.inactivity?.[m]?.state === "suspendu";
   const canAtc = isFullAdmin || user.access.admin || (user.access.atc && !suspended("atc"));
   const canPilot = isFullAdmin || user.access.admin || (user.access.pilote && !suspended("pilote"));
-  // Highlight: formation ATC, formation pilote (role pilote + came from training — we only know instructeur for sure), or normal mode
+  // Highlight: the member's own training (whatever the side shown in it), or the normal mode
+  const trainings = (["instructeur", "formation_pilote"] as const).filter((m) => canTrain(user, m));
   const current: UiMode | TrainMode =
-    user.role === "instructeur" ? "instructeur"
-    : user.role === "formation_pilote" ? "formation_pilote"
-    : mode;
+    user.role === "instructeur" || user.role === "formation_pilote" ? trainings.find((m) => m === user.role) ?? trainings[0] ?? user.role : mode;
   const pick = async (m: UiMode | TrainMode) => {
     if (busy) return;
     if (m === current) return;
@@ -169,7 +167,7 @@ export function ModeSwitch({ user, mode }: { user: User; mode: UiMode }) {
   const options: (UiMode | TrainMode)[] = [
     "pilote",
     "atc",
-    ...(canTrain ? (["instructeur", "formation_pilote"] as const) : []),
+    ...trainings,
   ];
   const labelOf = (m: UiMode | TrainMode) =>
     m === "pilote" ? tr("Pilote")

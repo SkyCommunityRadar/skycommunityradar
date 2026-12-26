@@ -22,7 +22,8 @@ class Access(BaseModel):
     admin: bool = False
     creator: bool = False
     ceo: bool = False  # CEO of a virtual company (lib/companies)
-    instructor: bool = False  # profil « Pilote ATC (formation) » : fictif, jamais relié à Discord
+    instructor_atc: bool = False  # Formation ATC (fictif : lib/training)
+    instructor_pilot: bool = False  # Formation Pilote (fictif : lib/training)
 
 
 class InactivityStatus(BaseModel):
