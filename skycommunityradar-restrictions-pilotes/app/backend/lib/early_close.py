@@ -2,12 +2,14 @@
 
 A frequency stays open at least 30 minutes, or 1 hour as soon as one aircraft has been under its control (their own flight
 does not count). Only the controller's own closing (« Fermer », or logging out) is concerned: not a lost connection, nor a
-closing by the staff, by the bot or by a takeover, which goes on with the time and the traffic already counted."""
+closing by the staff, by the bot or by a takeover, which goes on with the time and the traffic already counted.
+Administrators are not concerned: no warning, no report."""
 
 from datetime import datetime, timedelta
 
 from lib.control import online_positions, responsible
 from lib.db import db, world
+from lib.discord_roles import access_of
 from lib.engine import ACTIVE, aware, utcnow
 from lib.events import log_event
 
@@ -29,8 +31,10 @@ async def _traffic(doc: dict, now: datetime) -> list[str]:
     return sorted(set(seen.values()))
 
 
-async def early(doc: dict, now: datetime | None = None) -> dict | None:
-    """What is missing to this frequency if it closed now; None when its minimum time is reached."""
+async def early(doc: dict, user: dict, now: datetime | None = None) -> dict | None:
+    """What is missing to this frequency of `user` if it closed now; None when its minimum time is reached."""
+    if access_of(user)["admin"]:
+        return None
     now = now or utcnow()
     since = aware(doc.get("since") or doc["opened_at"])
     minutes = int((now - since).total_seconds() // 60)

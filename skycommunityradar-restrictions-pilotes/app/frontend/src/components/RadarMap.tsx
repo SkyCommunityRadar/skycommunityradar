@@ -417,6 +417,8 @@ export default function RadarMap(p: Props) {
   const layers = useRef<Record<string, L.LayerGroup>>({});
   const lastMouse = useRef<L.Point | null>(null);
   const markers = useRef<Map<string, L.Marker>>(new Map());
+  const zooming = useRef(false); // from the first to the last image of a zoom
+  const glides = useRef<Map<string, Animation>>(new Map()); // aircraft on their way to their new position
   const iconHtml = useRef<Map<string, string>>(new Map());
   const syncRef = useRef<() => void>(() => {});
   const runways = useRef<{ line: L.Polyline; lat: number }[]>([]);
@@ -799,11 +801,14 @@ export default function RadarMap(p: Props) {
       const b = m.getBounds();
       cb.current.onViewChange?.({ bbox: [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()], zoom: m.getZoom() });
     };
-    // Aircraft glide only towards a NEW position sent by the server. As soon as the map itself moves to another zoom
-    // the gliding stops, otherwise every aircraft slides across the screen to its own place.
-    m.on("zoomstart viewreset", () => {
-      for (const mk of markers.current.values()) mk.getElement()?.classList.remove("ac-glide");
+    // No gliding while the map zooms: every aircraft is at its exact place on each image.
+    zooming.current = false;
+    m.on("zoomstart viewreset", (e: L.LeafletEvent) => {
+      if (e.type === "zoomstart") zooming.current = true;
+      for (const g of glides.current.values()) g.cancel();
+      glides.current.clear();
     });
+    m.on("zoomend", () => { zooming.current = false; });
     // a pinch sends dozens of zooms per second: the ground plan is refreshed once per image, the page once it settles
     let frame = 0;
     let viewTimer = 0;
@@ -1388,7 +1393,9 @@ export default function RadarMap(p: Props) {
     for (const l of flown.current) l.setLatLngs((p.trail ?? []) as [number, number][][]);
   }, [p.trail, p.trailFull]);
 
-  // aircraft markers (kept by id so they glide instead of teleporting; never touches the base map)
+  // Aircraft markers, kept by id; never touches the base map. The marker itself always sits at the exact position, and only
+  // the drawing inside glides, from where the aircraft was to it. Never a CSS transition on the marker: Safari does not
+  // stop it when the map starts to zoom, and the aircraft stayed still on the screen while the map moved under it.
   useEffect(() => {
     const fl = layers.current.flights;
     if (!fl) return;
@@ -1413,9 +1420,19 @@ export default function RadarMap(p: Props) {
           remember(f, ll);
           // a correction (exit chosen, ±NM…) is a jump, not a movement: no gliding across the map
           const jump = ll.distanceTo([f.position.lat, f.position.lon]) > (f.position.on_ground ? 30 : 3700);
-          if (iconHtml.current.get(f.id) !== html) mk.setIcon(icon); // (rebuilds the classes: before the gliding one)
-          mk.getElement()?.classList.toggle("ac-glide", !jump);
+          const m = map.current, drawing = () => mk?.getElement()?.firstElementChild;
+          const old = glides.current.get(f.id), was = drawing();
+          // still on its way: it leaves from where it is seen now
+          const late = old?.playState === "running" && was ? new DOMMatrix(getComputedStyle(was).transform) : null;
+          old?.cancel();
+          glides.current.delete(f.id);
+          if (iconHtml.current.get(f.id) !== html) mk.setIcon(icon);
           mk.setLatLng([f.position.lat, f.position.lon]);
+          const el = drawing();
+          if (m && el && !jump && !zooming.current && !p.trailFull) { // replay: moved many times per second, it would lag behind
+            const d = m.latLngToLayerPoint(ll).subtract(m.latLngToLayerPoint(mk.getLatLng())).add([late?.m41 ?? 0, late?.m42 ?? 0]);
+            if (d.x || d.y) glides.current.set(f.id, el.animate([{ transform: `translate(${d.x}px,${d.y}px)` }, { transform: "none" }], { duration: 1800, easing: "linear" }));
+          }
         } else if (iconHtml.current.get(f.id) !== html) mk.setIcon(icon); // rebuilding the DOM only when something changed
       }
       mk.setZIndexOffset(f.id === p.selectedId ? 5000 : 1000); // the selected aircraft is drawn above the others
@@ -1427,6 +1444,7 @@ export default function RadarMap(p: Props) {
         markers.current.delete(id);
         iconHtml.current.delete(id);
         labelAt.current.delete(id);
+        glides.current.delete(id);
         history.delete(id);
       }
     }

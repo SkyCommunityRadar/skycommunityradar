@@ -268,10 +268,8 @@ input[type="date"], input[type="time"] { min-width: 0; max-width: 100%; }
 .atc-tag.atc-tag-off { visibility: hidden; }
 .leaflet-gl-layer { z-index: 1; }
 
-/* aircraft glide between server positions; RadarMap removes the class when the map zooms so they never drift */
-.leaflet-marker-icon.ac-marker.ac-glide { transition: transform 1.8s linear; }
-/* replay: the aircraft is moved many times per second, no gliding (it would lag behind) */
-.replay-map .leaflet-marker-icon.ac-marker.ac-glide, .replay-map .ac-shape { transition: none; }
+/* replay: the aircraft is moved many times per second, it turns at once (the gliding between two positions is in RadarMap) */
+.replay-map .ac-shape { transition: none; }
 
 /* Login backdrop: slow radar sweep (disabled for users who prefer reduced motion) */
 .radar-sweep {
