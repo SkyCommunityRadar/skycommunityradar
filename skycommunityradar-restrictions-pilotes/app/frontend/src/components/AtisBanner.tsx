@@ -8,7 +8,8 @@ import { cn } from "@/lib/utils";
 import { tr } from "@/lib/i18n";
 
 const OPEN_KEY = "sc.atis.open";
-const pad3 = (n?: number) => String(Math.round(n ?? 0) % 360 || 360).padStart(3, "0");
+// vent du nord = 360° ; vent calme (0 kt) = 000°
+const pad3 = (deg?: number, kt?: number) => String(Math.round(deg ?? 0) % 360 || (kt ? 360 : 0)).padStart(3, "0");
 const hasWeather = (i: AtisInfo) => !!(i.qnh || i.visibility_m || i.wind_speed_kt || i.wind_deg);
 const visTxt = (m?: number) => ((m ?? 0) >= 9999 ? "10 km +" : `${Math.max(0, Math.round((m ?? 0) / 100) / 10)} km`);
 
@@ -64,8 +65,8 @@ export default function AtisBanner() {
               </span>
               {hasWeather(i) ? (
                 <span className="flex items-center gap-2.5 font-mono text-[11px] text-muted-foreground">
-                  <span className="flex items-center gap-1 text-foreground"><Wind className="h-3 w-3" />{pad3(i.wind_deg)}°/{i.wind_speed_kt ?? 0} kt</span>
-                  <span>{tr("Vis")} {visTxt(i.visibility_m)}</span>
+                  <span className="flex items-center gap-1 text-foreground"><Wind className="h-3 w-3" />{pad3(i.wind_deg, i.wind_speed_kt)}°/{i.wind_speed_kt ?? 0} kt</span>
+                  <span>{tr("Vis")} {i.visibility_m ? visTxt(i.visibility_m) : "—"}</span>
                   <span>QNH <b className="text-foreground">{i.qnh || "—"}</b></span>
                   {i.temp_c != null && <span>{i.temp_c}°C</span>}
                 </span>

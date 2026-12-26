@@ -15,6 +15,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
+from lib import dm as private_messages
 from lib import activity
 from lib.activity import KIND_FR, KINDS, LEAD_FR, can_manage, concerned
 from lib.auth import current_user
@@ -203,6 +204,9 @@ async def declare(body: AbsenceIn, request: Request, user: dict = Depends(curren
     await db.absences.insert_one(dict(a))
     if auto:
         await _apply(a)
+        # acceptée d'office : le membre reçoit quand même la réponse en message privé
+        await private_messages.push(f"absence-auto-{a['id']}", a["discord_id"], "✅ Absence acceptée",
+                                    f"Ton absence du {_fr(body.start)} au {_fr(body.end)} est acceptée.", "/profile")
     for k in kinds:  # one line in each concerned responsable's history
         await log_event("absence", "Absence déclarée (acceptée automatiquement)" if auto else "Demande d'absence (plus de 7 jours)",
                         user, None, f"du {_fr(body.start)} au {_fr(body.end)} ({days} j) — motif : {reason}", scope=k)
