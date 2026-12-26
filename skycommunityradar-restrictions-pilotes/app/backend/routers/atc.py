@@ -644,12 +644,12 @@ async def expire_preopenings() -> None:
 async def closing(user: dict = Depends(require("flight:read"))) -> list[dict]:
     """Asked before closing: the controller's own frequencies that have not reached their minimum time."""
     docs = await db.atc_positions.find({"user_id": user["id"]}, {"_id": 0}).to_list(10)
-    return [e for d in docs if (e := await early_close.early(d))]
+    return [e for d in docs if (e := await early_close.early(d, user))]
 
 
 async def _close_mine(docs: list[dict], user: dict, warned: bool) -> None:
     """Nobody is reported without having seen the warning: too early and not warned, the frequency stays open."""
-    short = [(d, e) for d in docs if (e := await early_close.early(d))]
+    short = [(d, e) for d in docs if (e := await early_close.early(d, user))]
     if short and not warned:
         raise HTTPException(409, "Cette fréquence n'a pas atteint son temps minimum d'ouverture.")
     await close_positions(docs, "fermeture", user)
