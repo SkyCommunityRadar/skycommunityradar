@@ -223,15 +223,18 @@ function LogoutButton() {
       <EarlyCloseDialog e={early} logout busy={leaving} onStay={() => setEarly(null)} onClose={() => { setLeaving(true); void endSession(); }} />
     </>
   );
+  // phone and small tablet: the bar is full, « Quitter ? » covers the bell next to it instead of pushing everything out of the screen
   return confirm ? (
-    <button
-      onClick={() => endSession()}
-      className="sc-press h-10 shrink-0 whitespace-nowrap rounded-[8px] bg-red-500/90 px-3.5 text-xs font-semibold text-white transition-colors duration-150 hover:bg-red-500"
-      data-testid="logout-confirm-button"
-    >
-      <span className="hidden sm:inline">{tr("Confirmer la déconnexion")}</span>
-      <span className="sm:hidden">{tr("Quitter ?")}</span>
-    </button>
+    <span className="relative flex h-10 w-10 shrink-0 lg:w-auto">
+      <button
+        onClick={() => endSession()}
+        className="sc-press absolute right-0 top-0 z-10 h-10 w-[86px] whitespace-nowrap rounded-[8px] bg-red-600 text-xs font-semibold text-white shadow-[0_0_0_4px_var(--sc-topbar)] transition-colors duration-150 hover:bg-red-500 lg:static lg:w-auto lg:px-3.5 lg:shadow-none"
+        data-testid="logout-confirm-button"
+      >
+        <span className="hidden lg:inline">{tr("Confirmer la déconnexion")}</span>
+        <span className="lg:hidden">{tr("Quitter ?")}</span>
+      </button>
+    </span>
   ) : (
     <button
       onClick={() => void ask()}
@@ -278,7 +281,7 @@ function NotifSplash({ user }: { user: User }) {
     if (seen) apiPost("/notifications/seen", {}).then(() => qc.invalidateQueries({ queryKey: ["notifications"] })).catch(() => undefined);
   };
   return (
-    <div className="fixed inset-x-3 top-[calc(4rem+var(--sc-safe-top))] z-[750] md:inset-x-auto md:right-5 md:w-[480px]" role="dialog" aria-label={tr("Nouvelles notifications")} data-testid="notif-splash">
+    <div className="fixed inset-x-3 top-[calc(3.5rem+var(--sc-safe-top))] z-[750] sm:top-[calc(4rem+var(--sc-safe-top))] md:inset-x-auto md:right-5 md:w-[480px]" role="dialog" aria-label={tr("Nouvelles notifications")} data-testid="notif-splash">
       <div className="notif-splash overflow-hidden rounded-2xl border border-[color:var(--sc-accent)]/50 bg-[color:var(--sc-panel)]/95 shadow-[0_18px_60px_-12px_rgba(0,0,0,0.8)] backdrop-blur">
         <div className="flex items-center gap-3 border-b border-border px-4 py-3">
           <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[color:var(--sc-primary)]/25 text-[color:var(--sc-accent-soft)]">
@@ -392,7 +395,7 @@ function NotifBell({ user }: { user: User }) {
         )}
       </button>
       {open && (
-        <div className="absolute right-0 z-50 mt-2 max-h-[70dvh] w-80 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-lg border border-border bg-[color:var(--sc-panel)] p-2 shadow-2xl sc-pop">
+        <div className="absolute right-0 z-50 mt-2 max-h-[70dvh] w-80 max-w-[calc(100vw-4rem)] overflow-y-auto rounded-lg border border-border bg-[color:var(--sc-panel)] p-2 shadow-2xl sc-pop">
           {count === 0 ? (
             <p className="p-2 text-xs text-muted-foreground">{tr("Aucune notification")}</p>
           ) : (
@@ -455,7 +458,7 @@ function TopBar({ user }: { user: User | undefined }) {
   const logo = useLogoSrc();
   return (
     <header className="sc-topbar relative z-[70] flex shrink-0 items-center gap-1 min-[400px]:gap-1.5 border-b border-border pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] pt-[var(--sc-safe-top)] sm:gap-2" data-testid="top-bar">
-      <Link to="/" className="group flex h-16 shrink-0 items-center gap-2.5" data-testid="brand-link">
+      <Link to="/" className="group flex h-13 shrink-0 items-center gap-2.5 sm:h-16" data-testid="brand-link">
         <span className="relative inline-flex transition-transform duration-300 ease-out group-hover:scale-105">
           <ThemeHat />
           <img src={logo} alt={tr("SkyCommunity")} className="relative z-[1] h-9 w-9 rounded-full bg-white ring-2 ring-[color:var(--sc-accent)]/40" data-testid="logo-slot" />
@@ -470,13 +473,13 @@ function TopBar({ user }: { user: User | undefined }) {
           href={DONATE_URL}
           target="_blank"
           rel="noopener noreferrer"
-          className="sc-press sc-shine inline-flex h-10 w-10 max-[349px]:hidden shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-[8px] border border-border bg-gradient-to-r from-pink-600 to-rose-500 bg-clip-padding text-sm font-semibold text-white min-[840px]:w-auto min-[840px]:px-3.5 xl:px-4"
+          className="sc-press sc-shine inline-flex h-10 w-10 max-[349px]:hidden shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-[8px] border border-border bg-gradient-to-r from-pink-600 to-rose-500 bg-clip-padding text-sm font-semibold text-white min-[1000px]:w-auto min-[1000px]:px-3.5 xl:px-4"
           title={tr("Soutenir le projet")}
           aria-label={tr("Soutenir le projet")}
           data-testid="header-donate-link"
         >
           <Heart className="h-4 w-4 fill-white/90" />
-          <span className="hidden min-[840px]:inline">{tr("Soutenir")}</span>
+          <span className="hidden min-[1000px]:inline">{tr("Soutenir")}</span>
         </a>
         <a
           href={DISCORD_INVITE}

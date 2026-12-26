@@ -11,7 +11,7 @@ import NativeSelect from "@/components/NativeSelect";
 import ConfirmButton from "@/components/ConfirmButton";
 import { PhaseBadge } from "@/components/Badges";
 import { Empty, LogList, Panel, SearchBox, plain } from "@/components/Manage";
-import { Avatar, PageHead, RoleBadges, Segmented } from "@/components/Member";
+import { Avatar, PageHead, roleNames, RoleBadges, Segmented } from "@/components/Member";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from "@/lib/api";
@@ -125,7 +125,7 @@ function UserRow({ u, me, selected, onToggle, onSuspend, onDelete, busy }: { u: 
   });
   const sync = useMutation<User, unknown, void>({
     mutationFn: () => apiPost<User>(`/admin/users/${u.id}/sync`),
-    onSuccess: () => toast.success(tr("Rôles Discord de {0} synchronisés", [u.display_name])),
+    onSuccess: (r) => toast.success(tr("Rôles de {0} relus sur Discord : {1}", [u.display_name, roleNames(r.roles)])),
     ...settled,
   });
   const blocked = blockedLabel(u);
