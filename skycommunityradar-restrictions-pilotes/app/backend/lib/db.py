@@ -182,6 +182,10 @@ INDEXES: dict[str, list[IndexModel]] = {
 
 
 async def ensure_indexes() -> None:
+    try:  # MP Discord (lib/dm) : un message par clé
+        await db.dm_sent.create_index("key", unique=True)
+    except Exception as exc:
+        logger.error("index dm_sent: %s", exc)
     # migration: the « Prêt au départ » phase no longer exists -> back to « Préparation »
     try:
         await db.flights.update_many({"phase": "pret_depart"}, {"$set": {"phase": "preparation"}})

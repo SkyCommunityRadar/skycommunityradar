@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from lib import activity, atc_levels
 from lib.activity import KIND_FR, KINDS, LEAD_FR, can_manage, settings, status_from
 from lib.auth import current_user
+from lib import dm as private_messages
 from lib.bot import handled, notify
 from lib.db import db
 from lib.discord_roles import access_of
@@ -270,6 +271,9 @@ async def sweep() -> None:
                              f"⚠️ Tu n'as pas eu d'activité {KIND_FR[kind]} sur SkyCommunity Radar depuis un moment. "
                              f"Sans {'vol' if kind == 'pilote' else 'ouverture de position'} d'ici le {_date(st.deadline)}, "
                              f"ton accès {KIND_FR[kind]} sera suspendu.", {"kind": kind, "user_id": row.id}, u.get("discord_id"))
+                await private_messages.to_leads("activite_inactif", {"kind": kind, "user_id": row.id},
+                                  f"{row.display_name} : inactif ({KIND_FR[kind]}), suspension prévue le {_date(st.deadline)}.",
+                                  f"/suivi?tab={kind}")
             elif now_state == "suspendu" and not st.manual:
                 await log_event("activite", f"Accès suspendu pour inactivité ({KIND_FR[kind]})", None, None,
                                 f"{row.display_name} — {cfg[kind]['days']} jours sans activité", scope=kind)

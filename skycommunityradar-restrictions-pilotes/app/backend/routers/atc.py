@@ -1,6 +1,8 @@
 """SkyCommunity ATC positions: APP / TWR / GND on an airport (mandatory order APP -> TWR -> GND, one controller may
 hold several on the same airport) or CTR on a centre. Pre-recorded frequencies, handover (relève) + airspace layers."""
 
+import asyncio
+import logging
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Literal
@@ -14,9 +16,9 @@ from lib.auth import is_atc_lead, is_creator, require, require_any
 from lib.discord_roles import access_of
 from lib.bot import handled, notify
 from lib.conflicts import ensure_not_flying, ensure_not_phone
-from lib.control import AIRPORT_ORDER, ONLINE_S, online_positions
+from lib.control import AIRPORT_ORDER, ONLINE_S, airport_coords, fir_contains, online_positions
 from lib.db import db, world
-from lib.engine import aware, utcnow
+from lib.engine import ACTIVE, aware, utcnow
 from lib.events import log_event
 from lib.handover import accept_handover, close_positions, handover_out, handover_rank, preset_frequency, remember_frequency, tracon_id_for
 from lib import discord_bot_client
@@ -26,6 +28,7 @@ from models.schemas import AirspaceResponse, AtcPosition, AtcPositionIn, Frequen
 from routers.airports import ref_lookup
 
 router = APIRouter(tags=["atc"])
+log = logging.getLogger(__name__)
 RADIUS_NM = {"GND": 3.0, "TWR": 8.0, "APP": 30.0, "CTR": 0.0}
 POS_FR = {"APP": "Approche", "TWR": "Tour", "GND": "Sol", "CTR": "Centre"}
 
@@ -291,22 +294,39 @@ def _pre_out(d: dict, user: dict) -> Preopening:
 
 @router.get("/atc/atis")
 async def atis_for_controller(user: dict = Depends(require("flight:read"))):
-    """ATIS des aéroports où l'utilisateur contrôle actuellement (bandeau SkyRadar)."""
+    """ATIS du bandeau SkyRadar : aéroports où l'utilisateur contrôle et, sur un CTR, tous les aéroports
+    de son secteur qui sont le départ ou l'arrivée d'un vol en cours."""
     from lib.atis_letter import build_atis
     docs = await db.atc_positions.find({"user_id": user["id"]}, {"_id": 0}).to_list(20)
-    icaos = []
+    icaos: list[str] = []
     for d in docs:
+        if d.get("type") == "CTR":
+            continue  # un centre n'est pas un aéroport : traité plus bas
         icao = (d.get("airport") or d.get("icao") or "").upper().strip()
         if not icao and d.get("callsign"):
             icao = str(d["callsign"]).split("_")[0].upper()
-        if icao and len(icao) >= 4 and icao not in icaos:
+        if len(icao) >= 4 and icao[:4] not in icaos:
             icaos.append(icao[:4])
-    out = []
-    for icao in icaos:
-        info = await build_atis(icao)
-        if info:
-            out.append(info)
-    return out
+    firs = [d["fir_id"] for d in docs if d.get("type") == "CTR" and d.get("fir_id")]
+    if firs:
+        used: set[str] = set()
+        async for f in db.flights.find({"phase": {"$in": ACTIVE}}, {"_id": 0, "departure": 1, "arrival": 1}):
+            used.update(c.upper() for c in (f.get("departure"), f.get("arrival")) if c)
+        for icao in sorted(used - set(icaos)):
+            c = airport_coords(icao)
+            if c and any(fir_contains(fir, c[0], c[1]) for fir in firs):
+                icaos.append(icao)
+    limit = asyncio.Semaphore(6)  # évite de saturer CheckWX / AirportDB quand le secteur est chargé
+
+    async def _one(icao: str):
+        async with limit:
+            try:
+                return await build_atis(icao)
+            except Exception:  # un aéroport en erreur ne doit pas vider tout le bandeau
+                log.warning("ATIS indisponible pour %s", icao, exc_info=True)
+                return None
+
+    return [info for info in await asyncio.gather(*(_one(i) for i in icaos)) if info]
 
 
 @router.get("/atc/atis/{icao}")

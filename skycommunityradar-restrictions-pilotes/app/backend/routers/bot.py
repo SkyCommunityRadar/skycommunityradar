@@ -133,3 +133,41 @@ async def bot_atis(icao: str, request: Request):
     if not info:
         raise HTTPException(404, f"ATIS indisponible pour {code}.")
     return info
+
+@router.get("/members/{discord_id}")
+async def bot_member(discord_id: str, request: Request):
+    """Crédits et statistiques d'un membre, pour les commandes /credits et /stats du bot."""
+    _check(request)
+    from lib import atc_levels, companies
+    from lib.discord_roles import access_of
+    from routers.community import rating_of
+    from routers.leaderboard import leaderboard
+
+    u = await db.users.find_one({"discord_id": discord_id}, {"_id": 0, "password_hash": 0})
+    if not u:
+        raise HTTPException(404, "Aucun compte du site n'est relié à ce compte Discord.")
+    board = await leaderboard({})
+    mine = lambda rows: next((r.model_dump(mode="json") for r in rows if r.user_id == u["id"]), None)
+    ranked = lambda rows: sum(1 for r in rows if r.rank)
+    rating, count = await rating_of(u["id"])
+    company, _ = await companies.membership(u["id"])
+    return {
+        "name": u["display_name"],
+        "wallet": u.get("wallet", 0),
+        "company": {"name": company["name"], "cash": company.get("cash", 0)} if company else None,
+        "rating": rating, "reviews": count,
+        "pilot": mine(board.pilots), "pilots_ranked": ranked(board.pilots),
+        "atc": mine(board.atc), "atc_ranked": ranked(board.atc),
+        "atc_grade": (await atc_levels.level_of(u))["name"] if access_of(u)["atc"] else None,
+    }
+
+
+@router.get("/leaderboard")
+async def bot_leaderboard(request: Request):
+    """Les 3 premiers pilotes et contrôleurs, pour la commande /classement."""
+    _check(request)
+    from routers.leaderboard import leaderboard
+
+    board = await leaderboard({})
+    top = lambda rows: [r.model_dump(mode="json") for r in rows if r.rank][:3]
+    return {"pilots": top(board.pilots), "atc": top(board.atc)}

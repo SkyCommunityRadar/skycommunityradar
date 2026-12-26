@@ -12,7 +12,8 @@ const pad3 = (n?: number) => String(Math.round(n ?? 0) % 360 || 360).padStart(3,
 const hasWeather = (i: AtisInfo) => !!(i.qnh || i.visibility_m || i.wind_speed_kt || i.wind_deg);
 const visTxt = (m?: number) => ((m ?? 0) >= 9999 ? "10 km +" : `${Math.max(0, Math.round((m ?? 0) / 100) / 10)} km`);
 
-/** Bandeau ATIS des aéroports contrôlés (positions ouvertes, ou positions fictives d'un instructeur).
+/** Bandeau ATIS des aéroports contrôlés (positions ouvertes, ou positions fictives d'un instructeur) ;
+ *  sur un CTR, les aéroports du secteur utilisés par les vols en cours (départ ou arrivée).
  *  Données du serveur (/atc/atis) : METAR CheckWX + pistes AirportDB, lettre qui avance quand la météo change. */
 export default function AtisBanner() {
   const [open, setOpen] = useState(() => {
@@ -82,7 +83,7 @@ export default function AtisBanner() {
         </button>
       </div>
       {open && (
-        <div className="grid grid-cols-1 gap-2 border-t border-border/70 px-3 py-2 md:grid-cols-2 xl:grid-cols-3" data-testid="atis-details">
+        <div className="grid max-h-[50vh] grid-cols-1 gap-2 overflow-y-auto border-t border-border/70 px-3 py-2 md:grid-cols-2 xl:grid-cols-3" data-testid="atis-details">
           {list.map((i) => (
             <section key={i.icao} className="space-y-1.5 rounded-lg border border-border bg-background/50 p-2.5">
               <header className="flex items-center justify-between gap-2">
