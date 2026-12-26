@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 import os
 
 from lib.auth import is_creator, require
-from lib.discord_roles import access_of, resync_if_due
+from lib.discord_roles import access_of, roles_with_bot, store_roles
 from lib.db import db
 from datetime import datetime, timedelta
 
@@ -104,8 +104,10 @@ async def sync_user(user_id: str, user: dict = Depends(require("admin:users"))):
         raise HTTPException(400, "Ce compte n'est pas relié à Discord.")
     if not os.environ.get("DISCORD_BOT_TOKEN"):
         raise HTTPException(503, "Le bot Discord n'est pas configuré (DISCORD_BOT_TOKEN) : synchronisation impossible.")
-    target = await resync_if_due({**target, "roles_synced_at": None})
-    return _out(target)
+    roles = await roles_with_bot(target["discord_id"])
+    if roles is False:
+        raise HTTPException(502, "Discord n'a pas donné les rôles de ce membre : le jeton du bot (DISCORD_BOT_TOKEN) est refusé, ou Discord ne répond pas.")
+    return _out(await store_roles(target, roles))
 
 
 @router.get("/events", response_model=list[FlightEvent])

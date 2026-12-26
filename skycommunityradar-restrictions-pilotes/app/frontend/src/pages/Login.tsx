@@ -26,7 +26,7 @@ const D_ERR: Record<string, string> = labels({
 const FEATURES = [
   { icon: Plane, title: "Pilotes", text: "Importez votre plan SimBrief et suivez votre vol du départ à l'arrivée." },
   { icon: RadioTower, title: "Contrôleurs", text: "Guidez les avions du sol à la croisière, en GND, TWR, APP ou CTR." },
-  { icon: GraduationCap, title: "Formation", text: "Apprenez à voler ou à contrôler sur un radar réservé à l'entraînement." },
+  { icon: GraduationCap, title: "Formations", text: "Apprenez à voler ou à contrôler sur un radar réservé à l'entraînement." },
 ];
 
 const WindowsLogo = ({ className }: { className?: string }) => (
@@ -41,19 +41,20 @@ const PLATFORMS = [
   { icon: SiPlaystation, name: "PS5" },
 ];
 
-/** Radar-scope backdrop: concentric range rings + a slow sweep (pure CSS/SVG, no image to load). */
+/** Radar-scope backdrop: concentric range rings + a slow sweep (pure CSS/SVG, no image to load). Centred on the page;
+ * on a phone, on the logo (its middle is 6rem from the top), so that the rings are not cut by the blocks below. */
 function RadarBackdrop() {
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,var(--sc-glow)_0%,var(--sc-topbar)_55%,var(--sc-deep)_100%)]" />
-      <svg className="absolute left-1/2 top-1/2 h-[160vmax] w-[160vmax] -translate-x-1/2 -translate-y-1/2 opacity-[0.22]" viewBox="-100 -100 200 200">
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,var(--sc-glow)_0%,var(--sc-topbar)_55%,var(--sc-deep)_100%)] max-sm:bg-[radial-gradient(130vw_34rem_at_50%_6rem,var(--sc-glow)_0%,var(--sc-topbar)_70%,var(--sc-deep)_100%)]" />
+      <svg className="absolute left-1/2 top-1/2 max-sm:top-[calc(6rem+var(--sc-safe-top))] h-[160vmax] w-[160vmax] -translate-x-1/2 -translate-y-1/2 opacity-[0.22]" viewBox="-100 -100 200 200">
         {[18, 36, 54, 72, 90].map((r) => (
           <circle key={r} r={r} fill="none" stroke="#4AA8F0" strokeWidth="0.15" />
         ))}
         <line x1="-100" y1="0" x2="100" y2="0" stroke="#4AA8F0" strokeWidth="0.1" />
         <line x1="0" y1="-100" x2="0" y2="100" stroke="#4AA8F0" strokeWidth="0.1" />
       </svg>
-      <div className="radar-sweep absolute left-1/2 top-1/2 h-[160vmax] w-[160vmax] -translate-x-1/2 -translate-y-1/2" />
+      <div className="radar-sweep absolute left-1/2 top-1/2 max-sm:top-[calc(6rem+var(--sc-safe-top))] h-[160vmax] w-[160vmax] -translate-x-1/2 -translate-y-1/2" />
     </div>
   );
 }
@@ -92,9 +93,9 @@ export default function Login() {
   if (me.isSuccess) return <Navigate to={from === "/login" ? "/" : from} replace />;
 
   return (
-    <div className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-[color:var(--sc-deep)] px-4 pb-10 pt-[calc(4rem+var(--sc-safe-top))] sm:pt-[calc(2.5rem+var(--sc-safe-top))]">
+    <div className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-[color:var(--sc-deep)] px-4 pb-10 pt-[calc(3.5rem+var(--sc-safe-top))] max-sm:justify-start max-sm:pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pt-[calc(2.5rem+var(--sc-safe-top))]">
       <RadarBackdrop />
-      <div className="absolute right-4 top-[calc(1rem+var(--sc-safe-top))] z-20 flex items-center gap-2">
+      <div className="absolute right-4 top-[calc(0.5rem+var(--sc-safe-top))] z-20 flex items-center gap-2 max-sm:left-4 max-sm:justify-between sm:top-[calc(1rem+var(--sc-safe-top))]">
         <a
           href={DONATE_URL}
           target="_blank"
@@ -113,22 +114,22 @@ export default function Login() {
         transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
         className="relative z-10 flex w-full max-w-3xl flex-col items-center text-center"
       >
-        <span className="relative inline-flex"><ThemeHat size="lg" /><img src={logo} alt={tr("SkyCommunity")} className="relative z-[1] h-24 w-24 rounded-full bg-white shadow-[0_0_60px_-10px_var(--sc-accent)] ring-4 ring-[color:var(--sc-accent)]/30" data-testid="login-logo-slot" /></span>
-        <h1 className="mt-6 text-4xl font-bold tracking-tight sm:text-5xl">Sky<span className="text-[color:var(--sc-accent)]">Radar</span>
+        <span className="relative inline-flex"><ThemeHat size="lg" /><img src={logo} alt={tr("SkyCommunity")} className="relative z-[1] h-20 w-20 rounded-full bg-white sm:h-24 sm:w-24 shadow-[0_0_60px_-10px_var(--sc-accent)] ring-4 ring-[color:var(--sc-accent)]/30" data-testid="login-logo-slot" /></span>
+        <h1 className="mt-4 text-4xl font-bold sm:mt-6 tracking-tight sm:text-5xl">Sky<span className="text-[color:var(--sc-accent)]">Radar</span>
         </h1>
-        <p className="mt-3 max-w-xl text-balance text-sm text-muted-foreground sm:text-base">{tr("Le ciel de SkyCommunity, sous vos yeux.")}</p>
+        <p className="mt-1.5 max-w-xl text-balance text-sm text-muted-foreground sm:mt-3 sm:text-base">{tr("Le ciel de SkyCommunity, sous vos yeux.")}</p>
         <VersionBadge className="mt-3" testId="login-version" />
         <LiveNow />
         <ThemeGreeting className="mt-2 text-sm font-semibold text-[color:var(--sc-accent-soft)]" />
 
-        <div className="relative mt-8 w-full max-w-sm space-y-3 overflow-hidden rounded-2xl border border-white/10 bg-[color:var(--sc-sidebar)]/80 p-6 shadow-2xl backdrop-blur-md">
+        <div className="relative mt-5 w-full max-w-sm space-y-3 overflow-hidden rounded-2xl border border-white/10 bg-[color:var(--sc-sidebar)]/80 p-5 shadow-2xl backdrop-blur-md max-sm:max-w-none sm:mt-8 sm:p-6">
           <ThemeGarland className="absolute inset-x-0 top-0 h-[22px]" />
           <h2 className="text-lg font-semibold">{tr("Connexion")}</h2>
           <p className="text-balance text-xs text-muted-foreground">{tr("Vos accès suivent vos rôles sur le Discord SkyCommunity.")}</p>
           <button
             onClick={() => window.location.assign("/api/auth/discord/login")}
             disabled={discord.data?.enabled === false}
-            className="flex w-full items-center justify-center gap-2.5 rounded-xl bg-[#5865F2] px-4 py-3.5 text-base font-semibold text-white shadow-lg shadow-[#5865F2]/30 transition-[background-color,transform] duration-150 hover:-translate-y-0.5 hover:bg-[#4752C4] disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex w-full items-center justify-center gap-2.5 rounded-xl bg-[#5865F2] px-4 py-3.5 text-base max-[349px]:px-2 max-[349px]:text-[15px] font-semibold text-white shadow-lg shadow-[#5865F2]/30 transition-[background-color,transform] duration-150 hover:-translate-y-0.5 hover:bg-[#4752C4] disabled:cursor-not-allowed disabled:opacity-50"
             data-testid="discord-login-button"
           >
             <DiscordIcon className="h-5 w-5" />{" "}{tr("Se connecter avec Discord")}</button>
@@ -146,13 +147,13 @@ export default function Login() {
             rel="noopener noreferrer"
             className="inline-block text-xs text-[color:var(--sc-accent-soft)] underline-offset-4 hover:underline"
             data-testid="discord-button"
-          >{tr("Pas encore membre ? Rejoindre le Discord SkyCommunity")}</a>
+          ><span className="sm:hidden">{tr("Pas encore membre ? Rejoindre le Discord")}</span><span className="max-sm:hidden">{tr("Pas encore membre ? Rejoindre le Discord SkyCommunity")}</span></a>
         </div>
-        <div className="mt-4 w-full max-w-sm">
+        <div className="mt-3 w-full max-w-sm sm:mt-4">
           <InstallApp link />
         </div>
 
-        <div className="mt-8 grid grid-cols-1 w-full gap-3 sm:grid-cols-3">
+        <div className="mt-5 grid w-full grid-cols-1 gap-3 sm:mt-8 sm:grid-cols-3">
           {FEATURES.map(({ icon: Icon, title, text }, i) => (
             <motion.div
               key={tr(title)}
@@ -168,27 +169,27 @@ export default function Login() {
           ))}
         </div>
       </motion.main>
-      {/* bottom of the page: drawn like a controller's flight strip, as wide as the three cards above */}
+      {/* bottom of the page: one strip, as wide as the three cards above; on a phone, two lines of two boxes */}
       <footer
-        className="relative z-10 mt-3 grid w-full max-w-3xl grid-cols-2 overflow-hidden rounded-xl border border-white/8 border-l-4 border-l-[color:var(--sc-accent)] bg-[color:var(--sc-sidebar)]/80 text-left backdrop-blur-sm sm:grid-cols-[auto_1fr_auto_auto]"
+        className="relative z-10 mt-3 grid w-full max-w-3xl grid-cols-[auto_1fr] overflow-hidden rounded-xl border border-white/8 bg-[color:var(--sc-sidebar)]/80 text-left backdrop-blur-sm sm:grid-cols-[auto_1fr_auto_auto]"
         data-testid="login-footer"
       >
         <div className="flex items-center gap-2.5 px-4 py-3">
-          <img src={logo} alt="" className="h-8 w-8 rounded-full bg-white" />
+          <img src={logo} alt="" className="h-8 w-8 rounded-full bg-white max-[349px]:hidden" />
           <div>
             <div className="text-[11px] text-muted-foreground">{tr("Communauté")}</div>
             <div className="text-sm font-semibold">SkyCommunity</div>
           </div>
         </div>
-        <div className="order-3 col-span-2 border-t border-white/8 px-4 py-3 sm:order-none sm:col-span-1 sm:border-l sm:border-t-0">
+        <div className="order-3 border-t border-white/8 px-4 py-3 sm:order-none sm:border-l sm:border-t-0">
           <div className="text-[11px] text-muted-foreground">{tr("Simulateur")}</div>
-          <div className="text-sm font-semibold">Microsoft Flight Simulator</div>
+          <div className="text-[13px] font-semibold min-[350px]:whitespace-nowrap sm:text-sm">Microsoft Flight Simulator</div>
         </div>
-        <div className="order-4 col-span-2 border-t border-white/8 px-4 py-3 sm:order-none sm:col-span-1 sm:border-l sm:border-t-0">
+        <div className="order-4 border-l border-t border-white/8 px-4 py-3 sm:order-none sm:border-t-0">
           <div className="text-[11px] text-muted-foreground">{tr("Plateformes")}</div>
           <ul className="flex gap-4 text-sm font-semibold">
             {PLATFORMS.map(({ icon: Icon, name }) => (
-              <li key={name} className="inline-flex items-center gap-1.5"><Icon className="h-3.5 w-3.5 text-[color:var(--sc-accent)]" />{name}</li>
+              <li key={name} title={name} className="inline-flex items-center gap-1.5"><Icon className="h-3.5 w-3.5 text-[color:var(--sc-accent)] max-sm:my-0.5 max-sm:h-4 max-sm:w-4" /><span className="max-sm:sr-only">{name}</span></li>
             ))}
           </ul>
         </div>
