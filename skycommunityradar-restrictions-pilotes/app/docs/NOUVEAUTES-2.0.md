@@ -5,7 +5,7 @@ Notes tenues au fur et à mesure, pour préparer le compte rendu de sortie.
 ## Bugs corrigés
 
 - **Carte fluide sur tous les aéroports** : la carte ne se fige plus quand on zoome ou dézoome sur un gros aéroport comme CDG. Seuls les noms réellement visibles à l'écran sont affichés.
-- **Avions fixes au zoom** : les avions ne glissent plus sur la carte quand on zoome ou dézoome. Ils restent à leur place.
+- **Avions fixes au zoom** : les avions ne glissent plus sur la carte quand on zoome ou dézoome. Ils restent à leur place. Corrigé aussi quand une nouvelle position arrive pendant le geste : l'avion partait loin de sa route pendant une ou deux secondes.
 - **Hold** : quand un contrôleur replace un avion sur son circuit d'attente en cliquant sur la carte, l'avion continue ses tours depuis cet endroit. Avant, il quittait l'attente et reprenait sa route.
 - **Vol bloqué « En route »** : un vol dont le plan n'avait ni arrivée publiée ni point de descente restait en route au-dessus de sa destination. Il passe maintenant en approche.
 - **Sortie d'attente** : « Sortir du hold » pouvait ne jamais se terminer. L'avion sort maintenant à la fin du tour prévu.

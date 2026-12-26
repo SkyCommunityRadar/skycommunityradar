@@ -417,6 +417,7 @@ export default function RadarMap(p: Props) {
   const layers = useRef<Record<string, L.LayerGroup>>({});
   const lastMouse = useRef<L.Point | null>(null);
   const markers = useRef<Map<string, L.Marker>>(new Map());
+  const zooming = useRef(false); // from the first to the last image of a zoom
   const iconHtml = useRef<Map<string, string>>(new Map());
   const syncRef = useRef<() => void>(() => {});
   const runways = useRef<{ line: L.Polyline; lat: number }[]>([]);
@@ -800,10 +801,14 @@ export default function RadarMap(p: Props) {
       cb.current.onViewChange?.({ bbox: [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()], zoom: m.getZoom() });
     };
     // Aircraft glide only towards a NEW position sent by the server. As soon as the map itself moves to another zoom
-    // the gliding stops, otherwise every aircraft slides across the screen to its own place.
-    m.on("zoomstart viewreset", () => {
+    // the gliding stops, otherwise every aircraft slides across the screen to its own place. A position that comes in
+    // the middle of the gesture must not start it again: hence `zooming`, and « zoom » (each image), not only its start.
+    zooming.current = false;
+    m.on("zoomstart zoom zoomanim viewreset", (e: L.LeafletEvent) => {
+      if (e.type === "zoomstart") zooming.current = true;
       for (const mk of markers.current.values()) mk.getElement()?.classList.remove("ac-glide");
     });
+    m.on("zoomend", () => { zooming.current = false; });
     // a pinch sends dozens of zooms per second: the ground plan is refreshed once per image, the page once it settles
     let frame = 0;
     let viewTimer = 0;
@@ -1414,7 +1419,7 @@ export default function RadarMap(p: Props) {
           // a correction (exit chosen, ±NM…) is a jump, not a movement: no gliding across the map
           const jump = ll.distanceTo([f.position.lat, f.position.lon]) > (f.position.on_ground ? 30 : 3700);
           if (iconHtml.current.get(f.id) !== html) mk.setIcon(icon); // (rebuilds the classes: before the gliding one)
-          mk.getElement()?.classList.toggle("ac-glide", !jump);
+          mk.getElement()?.classList.toggle("ac-glide", !jump && !zooming.current);
           mk.setLatLng([f.position.lat, f.position.lon]);
         } else if (iconHtml.current.get(f.id) !== html) mk.setIcon(icon); // rebuilding the DOM only when something changed
       }
