@@ -240,7 +240,7 @@ function NotepadWindow({ userId, atc, training }: Props) {
 
   return (
     <section
-      className="fixed inset-x-2 top-[calc(var(--sc-safe-top)+4.5rem)] z-40 flex h-[44dvh] flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xl md:inset-x-auto md:left-[var(--np-x)] md:top-[var(--np-y)] md:h-[var(--np-h)] md:w-[var(--np-w)]"
+      className="fixed inset-x-2 top-[calc(var(--sc-safe-top)+3.75rem)] sm:top-[calc(var(--sc-safe-top)+4.5rem)] z-40 flex h-[44dvh] flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xl md:inset-x-auto md:left-[var(--np-x)] md:top-[var(--np-y)] md:h-[var(--np-h)] md:w-[var(--np-w)]"
       style={{ "--np-x": `${box.x}px`, "--np-y": `${box.y}px`, "--np-w": `${box.w}px`, "--np-h": `${box.h}px` } as React.CSSProperties}
       aria-label={tr("Bloc-notes")}
       data-testid="notepad"

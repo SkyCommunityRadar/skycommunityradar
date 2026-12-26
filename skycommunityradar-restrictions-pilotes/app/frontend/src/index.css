@@ -103,15 +103,18 @@
 }
 
 /* ---- iPhone / iPad ----
-   Site opened from the Home Screen: nothing is ever drawn under the clock and the Dynamic Island. iOS 26 blurs that
-   strip and a little below it, hence the quarter more. 0 in a browser tab, on a computer and in landscape. */
-:root { --sc-safe-top: calc(env(safe-area-inset-top, 0px) * 1.25); --sc-safe-bottom: calc(env(safe-area-inset-bottom, 0px) * 0.6); }
+   Site opened from the Home Screen. The iPhone keeps the setting of the day the icon was added:
+   - icon added since version 2.0: the page starts under the clock by itself, the inset should be 0;
+   - older icon: the page is drawn under the clock, and iOS blurs it down to about 18 px below the inset. Nothing is
+     drawn there: 14 px more than the inset, plus the margin of the bar itself.
+   0 in a browser tab, on a computer and in landscape; a quarter more on the small status bars. */
+:root { --sc-safe-top: min(env(safe-area-inset-top, 0px) * 1.25, env(safe-area-inset-top, 0px) + 14px); --sc-safe-bottom: calc(env(safe-area-inset-bottom, 0px) * 0.6); }
 html { background: var(--sc-topbar); }
 html.dark { color-scheme: dark; }
-/* solid strip behind the clock: the pages that scroll (login, role choice) pass under it */
+/* strip behind the clock: the pages that scroll (login, role choice) pass under it; it fades out, without an edge */
 body::before {
-  content: ""; position: fixed; inset: 0 0 auto; height: var(--sc-safe-top); z-index: 65;
-  background: var(--sc-topbar); pointer-events: none;
+  content: ""; position: fixed; inset: 0 0 auto; height: calc(var(--sc-safe-top) * 1.1); z-index: 65;
+  background: linear-gradient(var(--sc-topbar) 60%, transparent); pointer-events: none;
 }
 /* date and time boxes: iOS gives them its own size, wider than their column (they overlapped the next box) */
 input[type="date"], input[type="time"] { min-width: 0; max-width: 100%; }

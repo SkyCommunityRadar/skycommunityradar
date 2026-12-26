@@ -17,6 +17,9 @@ const ROLES: Record<string, { label: string; icon: LucideIcon; cls: string }> = 
   pilote: { label: "Pilote", icon: Plane, cls: "border-sky-400/40 bg-sky-500/10 text-sky-300" },
 };
 
+/** « Instructeur ATC, Pilote »: the same names, as text. */
+export const roleNames = (roles?: string[]) => (roles ?? []).filter((r) => ROLES[r]).map((r) => tr(ROLES[r].label)).join(", ") || tr("Aucun rôle (pas d'accès)");
+
 export function RoleBadges({ roles, small, className, testId }: { roles?: string[]; small?: boolean; className?: string; testId?: string }) {
   const shown = (roles ?? []).filter((r) => ROLES[r]);
   if (!shown.length) return <span className="text-xs text-muted-foreground">{tr("Aucun rôle (pas d'accès)")}</span>;

@@ -129,11 +129,12 @@ export function ThemeHat({ size = "sm" }: { size?: "sm" | "lg" }) {
   const t = useThemeId();
   if (t === "standard" || t === "noel") return null; // Christmas: the hat is part of the logo itself (useLogoSrc)
   const k = size === "lg" ? 2.7 : 1;
-  // the small logo sits 10 px under the top of the screen: the hats must stay inside it
+  // the small logo sits 14 px under the top of the screen, 8 px on a phone: the hats must stay inside it, hence 2 px lower there
+  const cls = cn("pointer-events-none absolute", size === "sm" && "max-sm:mt-[2px]");
   const top = (lg: number, sm: number) => (size === "lg" ? lg * k : sm);
   if (t === "paques") {
     return (
-      <svg aria-hidden viewBox="0 0 40 34" className="pointer-events-none absolute" style={{ left: "50%", top: top(-17, -10), width: 30 * k, transform: "translateX(-50%)", zIndex: 0 }} data-testid="theme-hat">
+      <svg aria-hidden viewBox="0 0 40 34" className={cls} style={{ left: "50%", top: top(-17, -10), width: 30 * k, transform: "translateX(-50%)", zIndex: 0 }} data-testid="theme-hat">
         <ellipse cx={13} cy={16} rx={5.6} ry={14} transform="rotate(-14 13 16)" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth={0.6} />
         <ellipse cx={13} cy={17} rx={2.8} ry={10} transform="rotate(-14 13 17)" fill="#F9A8D4" />
         <ellipse cx={27} cy={16} rx={5.6} ry={14} transform="rotate(12 27 16)" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth={0.6} />
@@ -147,7 +148,7 @@ export function ThemeHat({ size = "sm" }: { size?: "sm" | "lg" }) {
     left: "50%", top: size === "lg" ? topSm * k : topSm, width: width * k, transform: `translateX(-${shift}%)`, zIndex: 2,
   });
   return (
-    <svg aria-hidden viewBox="0 0 48 32" className="pointer-events-none absolute" style={hat(45.8, 33, -13.5)} data-testid="theme-hat">
+    <svg aria-hidden viewBox="0 0 48 32" className={cls} style={hat(45.8, 33, -13.5)} data-testid="theme-hat">
       <ellipse cx={22} cy={26} rx={20} ry={4.2} fill="#1F1030" stroke="#7C3AED" strokeWidth={0.8} />
       <path d="M12 25.5 C14.5 20 16.5 14 19.5 9.5 C21.5 6.8 25 6 29 7 C33 8 36.5 10 39 13 C35.5 11.8 32 12 29.5 13.6 C28 16 29.5 21 32 25.5 Z" fill="#2E1747" stroke="#7C3AED" strokeWidth={0.8} />
       <path d="M13.3 21.5 H31 L32 24.6 H12.2 Z" fill="#F97316" />

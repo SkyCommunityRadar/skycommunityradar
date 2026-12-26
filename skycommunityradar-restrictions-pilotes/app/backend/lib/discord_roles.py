@@ -131,14 +131,18 @@ async def resync_if_due(user: dict) -> dict:
     """Re-reads the roles through the bot every SYNC_EVERY. A lost right takes effect at once; a Discord outage
     keeps the last known roles (the member is not locked out because Discord is unreachable)."""
     did = user.get("discord_id")
-    last = aware(user.get("roles_synced_at"))
+    last = max((aware(user[k]) for k in ("roles_synced_at", "roles_tried_at") if user.get(k)), default=None)
     if not did or (last and utcnow() - last < SYNC_EVERY):
         return user
     roles = await roles_with_bot(did)
-    if roles is False:
-        await db.users.update_one({"id": user["id"]}, {"$set": {"roles_synced_at": utcnow()}})
+    if roles is False:  # roles_synced_at keeps the last REAL reading: the administration shows it
+        await db.users.update_one({"id": user["id"]}, {"$set": {"roles_tried_at": utcnow()}})
         return user
-    upd = access_fields(did, roles or [])
+    return await store_roles(user, roles)
+
+
+async def store_roles(user: dict, roles: list[str] | None) -> dict:
+    upd = access_fields(user["discord_id"], roles or [])
     before = access_of(user)
     lost = any(before[k] and not upd["access"][k] for k in before)
     q: dict = {"$set": upd}
@@ -149,3 +153,18 @@ async def resync_if_due(user: dict) -> dict:
     if lost:
         user["token_version"] = int(user.get("token_version", 0)) + 1
     return user
+
+
+async def refresh_access() -> int:
+    """At boot. A role the site has just learnt (new id above) is given at once to the members Discord had already
+    reported with it, without waiting for their next visit. Only adds rights: removing them is left to the readings."""
+    n = 0
+    async for u in db.users.find({"discord_roles.0": {"$exists": True}}, {"_id": 0, "id": 1, "discord_id": 1, "discord_roles": 1, "access": 1}):
+        a, new = access_of(u), compute_access(u.get("discord_id"), u["discord_roles"])
+        if any(new[k] and not a[k] for k in new):
+            a = {k: a[k] or new[k] for k in new}
+            await db.users.update_one({"id": u["id"]}, {"$set": {"access": a, "atc_allowed": a["atc"] or a["admin"]}})
+            n += 1
+    if n:
+        log.info("Droits recalculés pour %s membre(s) depuis leurs rôles Discord déjà connus", n)
+    return n
