@@ -62,26 +62,56 @@ async def _bell(u: dict) -> list[dict]:
     from routers.reports import report_notifications
 
     items: list[dict] = []
-    for i in await _interactions(u):
-        items.append({"id": f"review-{i.flight_id}-{i.target_id}", "title": f"Avis à laisser — {i.callsign}",
-                      "body": f"{i.target_name} · avant le {i.deadline.strftime('%d/%m à %H:%M')} UTC",
-                      "at": i.at, "href": "/profile"})
-    async for r in db.reviews.find({"target_id": u["id"], "status": "accepted",
-                                    "decided_at": {"$gte": utcnow() - timedelta(days=2)}}, {"_id": 0}):
-        items.append({"id": f"review-received-{r['id']}", "title": "Nouvel avis reçu",
-                      "body": f"{r['author_name']} · vol {r['callsign']} · {r['rating']}/5", "at": r["decided_at"],
-                      "href": f"/pilotes/{u['id']}"})
-    async for f in db.flights.find({"pilot_id": u["id"], "phase": "annule",
-                                    "abandoned_at": {"$gte": utcnow() - timedelta(days=2)}},
-                                   {"_id": 0, "id": 1, "callsign": 1, "abandoned_at": 1}):
-        items.append({"id": f"abandoned-{f['id']}", "title": f"Vol {f['callsign']} annulé",
-                      "body": "Posé mais sans aucun mouvement pendant 20 minutes : le vol a été annulé.",
-                      "at": f["abandoned_at"], "href": f"/flights/{f['id']}"})
-    items += badges.notifications(u)
-    items += await companies.notifications(u)
-    items += [e for e in await meetings.notifications(u) if not e["id"].startswith("event-new-")]
-    items += await report_notifications(u)
+
+    async def reviews() -> None:
+        for i in await _interactions(u):
+            items.append({"id": f"review-{i.flight_id}-{i.target_id}", "title": f"Avis à laisser — {i.callsign}",
+                          "body": f"{i.target_name} · avant le {i.deadline.strftime('%d/%m à %H:%M')} UTC",
+                          "at": i.at, "href": "/profile"})
+        async for r in db.reviews.find({"target_id": u["id"], "status": "accepted",
+                                        "decided_at": {"$gte": utcnow() - timedelta(days=2)}}, {"_id": 0}):
+            items.append({"id": f"review-received-{r['id']}", "title": "Nouvel avis reçu",
+                          "body": f"{r['author_name']} · vol {r['callsign']} · {r['rating']}/5", "at": r["decided_at"],
+                          "href": f"/pilotes/{u['id']}"})
+
+    async def abandoned() -> None:
+        async for f in db.flights.find({"pilot_id": u["id"], "phase": "annule",
+                                        "abandoned_at": {"$gte": utcnow() - timedelta(days=2)}},
+                                       {"_id": 0, "id": 1, "callsign": 1, "abandoned_at": 1}):
+            items.append({"id": f"abandoned-{f['id']}", "title": f"Vol {f['callsign']} annulé",
+                          "body": "Posé mais sans aucun mouvement pendant 20 minutes : le vol a été annulé.",
+                          "at": f["abandoned_at"], "href": f"/flights/{f['id']}"})
+
+    async def won_badges() -> None:
+        items.extend(badges.notifications(u))
+
+    async def company() -> None:
+        items.extend(await companies.notifications(u))
+
+    async def events() -> None:
+        items.extend(e for e in await meetings.notifications(u) if not e["id"].startswith("event-new-"))
+
+    async def reports() -> None:
+        items.extend(await report_notifications(u))
+
+    # chaque source à part : une erreur dans l'une ne doit pas bloquer les autres messages du membre
+    for source in (reports, reviews, abandoned, won_badges, company, events):
+        try:
+            await source()
+        except Exception:
+            log.exception("MP : %s, membre %s", source.__name__, u.get("id"))
     return items
+
+
+async def report_closed(d: dict) -> None:
+    """Décision d'un signalement : MP immédiat à l'auteur et à la personne signalée."""
+    from routers.reports import _notice
+
+    for user_id, author in ((d.get("author_id"), True), (d.get("target_id"), False)):
+        u = await db.users.find_one({"id": user_id}, _PUBLIC) if user_id else None
+        if u:
+            n = _notice(d, author)
+            await push(n["id"], u.get("discord_id"), n["title"], n["body"], n["href"])
 
 
 async def _atc_level(u: dict) -> None:
