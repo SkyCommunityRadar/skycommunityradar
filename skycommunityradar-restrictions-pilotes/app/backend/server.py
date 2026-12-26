@@ -22,6 +22,7 @@ from lib.db import client, ensure_indexes  # noqa: E402
 from lib.engine import utcnow  # noqa: E402
 from lib.hours import recount_atc  # noqa: E402
 from lib.ticker import run_forever  # noqa: E402
+from lib import dm  # noqa: E402
 from lib.security import MAX_BODY_BYTES, check_rate  # noqa: E402
 from routers import admin, airports, auth, flights, leaderboard, simbrief, strips, atc, cron, discord, community, planning, activity, bot, absences, reports, site, training, notepad, companies, shop, meetings  # noqa: E402
 
@@ -31,8 +32,10 @@ async def lifespan(app: FastAPI):
     app.state.index_task = asyncio.create_task(ensure_indexes())  # background: a big index build must not block boot
     app.state.engine_task = asyncio.create_task(run_forever())
     app.state.recount_task = asyncio.create_task(recount_atc())  # once: hours of control from the openings and closings
+    app.state.dm_task = asyncio.create_task(dm.run_forever())  # MP Discord (lib/dm)
     yield
     app.state.engine_task.cancel()
+    app.state.dm_task.cancel()
     client.close()
 
 

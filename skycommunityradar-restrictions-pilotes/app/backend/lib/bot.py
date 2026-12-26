@@ -6,6 +6,7 @@ Targets: "annonces" (public channel), "responsables_pilotes", "responsables_atc"
 "validation_atc" (same channel as planning mod requests), "membre" (DM). See docs/BOT.md.
 """
 
+import logging
 import os
 import uuid
 from typing import Literal
@@ -32,6 +33,12 @@ async def notify(kind: str, target: Target, text: str, payload: dict | None = No
     await db.bot_outbox.insert_one({"id": mid, "type": kind, "target": target, "discord_id": discord_id,
                                     "text": text + (f"\n👉 {url}" if url else ""), "url": url,
                                     "payload": payload or {}, "created_at": utcnow(), "sent_at": None})
+    if target != "membre":  # alertes des responsables : aussi en MP à chacun (lib/dm)
+        try:
+            from lib import dm  # import local : lib/dm utilise notify
+            await dm.to_leads(kind, payload or {}, text, path)
+        except Exception:  # un MP raté ne doit pas faire échouer la demande
+            logging.getLogger(__name__).exception("MP aux responsables : %s", kind)
     return mid
 
 

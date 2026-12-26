@@ -235,6 +235,10 @@ async def end_mine(absence_id: str, request: Request, user: dict = Depends(curre
     await db.absences.update_one({"id": absence_id}, {"$set": upd})
     if a["status"] == "acceptee":
         await _unapply(a, now)
+        # Le bot retire tout de suite le rôle « Absent » (dernier jour = hier)
+        await notify("absence_fin", "membre", f"👋 Ton absence du {_fr(a['start'])} est terminée, bon retour !",
+                     {"absence_id": a["id"], "discord_id": a.get("discord_id"), "start": a["start"],
+                      "end": (now.date() - timedelta(days=1)).isoformat()}, a.get("discord_id"))
     label = "Retour anticipé d'absence" if started else "Absence annulée par le membre"
     for k in a["kinds"]:
         await log_event("absence", label, user, None, f"absence prévue du {_fr(a['start'])} au {_fr(a['end'])}", scope=k)
