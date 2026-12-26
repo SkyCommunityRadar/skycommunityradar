@@ -3,6 +3,8 @@ import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { AlertTriangle, Palmtree } from "lucide-react";
+import { Empty, Panel } from "@/components/Manage";
+import { Segmented } from "@/components/Member";
 import { Button } from "@/components/ui/button";
 import { apiGet, apiPost } from "@/lib/api";
 import { errMsg } from "@/lib/hooks";
@@ -31,7 +33,7 @@ function useRefresh() {
 
 function StatusChip({ a }: { a: Absence }) {
   const [label, cls] = STATUS[a.status];
-  return <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1", cls)}>{a.ongoing ? tr("En cours") : tr(label)}</span>;
+  return <span className={cn("rounded-md px-2 py-0.5 text-[11px] font-semibold ring-1", cls)}>{a.ongoing ? tr("En cours") : tr(label)}</span>;
 }
 
 /** Profile: the member declares his absences (pilots and controllers; the staff uses the Discord bot). */
@@ -143,7 +145,7 @@ function LeadRow({ a }: { a: Absence }) {
         </Link>
         <StatusChip a={a} />
         {a.frequent && (
-          <span className="flex items-center gap-1 rounded-full bg-red-500/15 px-2 py-0.5 text-[11px] font-semibold text-red-300 ring-1 ring-red-500/30" data-testid={`absence-${a.id}-frequent`}>
+          <span className="flex items-center gap-1 rounded-md bg-red-500/15 px-2 py-0.5 text-[11px] font-semibold text-red-300 ring-1 ring-red-500/30" data-testid={`absence-${a.id}-frequent`}>
             <AlertTriangle className="h-3 w-3" />{" "}{tr("Absences fréquentes")}</span>
         )}
         <span className="ml-auto font-mono text-xs">{tr("{0} → {1} · {2} j", [fr(a.start), fr(a.end), a.days])}</span>
@@ -190,43 +192,41 @@ function LeadRow({ a }: { a: Absence }) {
   );
 }
 
-/** Suivi des membres: absences to validate, current / upcoming ones, and the history. */
-export function LeadAbsences({ kind }: { kind: "pilote" | "atc" }) {
-  const [scope, setScope] = useState<"a_traiter" | "en_cours" | "historique">("a_traiter");
-  const q = useQuery<Absence[]>({
-    queryKey: ["absences", kind, scope],
-    queryFn: () => apiGet<Absence[]>(`/absences?kind=${kind}&scope=${scope}`),
-    refetchInterval: 60_000,
-  });
-  const pending = useQuery<Absence[]>({
+export function usePendingAbsences(kind: "pilote" | "atc") {
+  return useQuery<Absence[]>({
     queryKey: ["absences", kind, "a_traiter"],
     queryFn: () => apiGet<Absence[]>(`/absences?kind=${kind}&scope=a_traiter`),
     refetchInterval: 60_000,
   });
-  const tabs = [
-    ["a_traiter", tr("À valider ({0})", [pending.data?.length ?? 0])],
-    ["en_cours", tr("En cours et à venir")],
-    ["historique", "Historique"],
-  ] as const;
+}
+
+/** « Activité »: the absences to validate (`todo`), or the current / upcoming ones and the history. */
+export function LeadAbsences({ kind, todo = false }: { kind: "pilote" | "atc"; todo?: boolean }) {
+  const [scope, setScope] = useState<"en_cours" | "historique">("en_cours");
+  const pending = usePendingAbsences(kind);
+  const q = useQuery<Absence[]>({
+    queryKey: ["absences", kind, scope],
+    queryFn: () => apiGet<Absence[]>(`/absences?kind=${kind}&scope=${scope}`),
+    refetchInterval: 60_000,
+    enabled: !todo,
+  });
+  const rule = tr("7 jours ou moins : acceptée automatiquement. Plus de 7 jours : à valider ici. Alerte si un membre s'absente souvent (3 absences ou 30 jours sur 90 jours).");
+  if (todo) {
+    if (!pending.data?.length) return null;
+    return (
+      <Panel tone="warn" icon={Palmtree} title={tr("Absences à valider ({0})", [pending.data.length])} testId={`lead-absences-${kind}`}>
+        <ul className="space-y-2">{pending.data.map((a) => <LeadRow key={a.id} a={a} />)}</ul>
+      </Panel>
+    );
+  }
   return (
-    <div className="space-y-3 rounded-xl border border-border bg-card/60 p-4" data-testid={`lead-absences-${kind}`}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="flex items-center gap-2 text-sm font-semibold"><Palmtree className="h-4 w-4 text-[color:var(--sc-accent)]" />{" "}{tr("Absences")}</p>
-        <div className="flex flex-wrap gap-1">
-          {tabs.map(([k, label]) => (
-            <button key={k} onClick={() => setScope(k)} data-testid={`absences-${kind}-${k}`}
-              className={cn("rounded-full border px-3 py-1 text-xs font-semibold",
-                scope === k ? "border-[color:var(--sc-accent)] bg-[color:var(--sc-primary)]/25 text-white" : "border-border text-muted-foreground hover:text-foreground")}>
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
-      <p className="text-[11px] text-muted-foreground">{tr("7 jours ou moins : acceptée automatiquement. Plus de 7 jours : à valider ici. Alerte si un membre s'absente souvent (3 absences ou 30 jours sur 90 jours).")}</p>
-      {q.data?.length === 0 && <p className="text-xs text-muted-foreground">{tr("Rien ici.")}</p>}
+    <div className="space-y-3" data-testid={`lead-absences-${kind}`}>
+      <Segmented value={scope} onChange={setScope} testId={`absences-${kind}`} options={[{ id: "en_cours", label: tr("En cours et à venir") }, { id: "historique", label: tr("Passées") }]} />
+      {q.data?.length === 0 && <Empty icon={Palmtree} title={scope === "en_cours" ? tr("Personne n'est absent.") : tr("Aucune absence passée.")} />}
       <ul className="space-y-2">
         {q.data?.map((a) => <LeadRow key={a.id} a={a} />)}
       </ul>
+      <p className="text-xs leading-relaxed text-muted-foreground">{rule}</p>
     </div>
   );
 }

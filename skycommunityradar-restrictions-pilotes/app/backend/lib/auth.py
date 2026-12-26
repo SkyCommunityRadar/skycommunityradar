@@ -12,10 +12,11 @@ import jwt
 from fastapi import Depends, HTTPException, Request, Response
 
 from lib.activity import all_status
-from lib.db import db
-from lib.discord_roles import access_of, has_any_access, resync_if_due
+from lib.db import db, set_world
+from lib.discord_roles import access_of, has_any_access, is_instructor, resync_if_due
 from lib.engine import utcnow
 from lib.security import guard_write
+from lib.training import enter_world
 
 COOKIE = "skyradar_session"
 ROLES = ("pilote", "atc", "admin")
@@ -23,12 +24,12 @@ SESSION_DAYS = 7
 
 PERMS: dict[str, set[str]] = {
     "aucun": set(),  # logged in but no mode chosen yet -> only /auth endpoints
-    "pilote": {"flight:read", "flight:create", "flight:act", "flight:taxi", "flight:gates", "flight:note", "review:write", "planning:read"},
-    # Formation pilote : mêmes droits qu'un pilote, sans admin / lead / suivi
-    "formation_pilote": {"flight:read", "flight:create", "flight:act", "flight:taxi", "flight:gates", "flight:note", "review:write", "planning:read"},
+    "pilote": {"flight:read", "flight:create", "flight:act", "flight:taxi", "flight:gates", "flight:note", "review:write", "history:read", "planning:read"},
+    # Formation Pilote : mêmes droits qu'un pilote, plus les fréquences fictives (lib/training : tout est fictif)
+    "formation_pilote": {"flight:read", "flight:create", "flight:act", "flight:taxi", "flight:gates", "flight:note", "review:write", "history:read", "planning:read", "training:position"},
     "atc": {"flight:read", "flight:act", "flight:taxi", "flight:gates", "flight:note", "flight:control", "strip:read", "strip:write", "atc:position", "review:write", "history:read", "planning:read", "planning:write"},
     # Formation ATC : toutes les fonctions pilote + ATC pour s'entraîner.
-    # Positions = training:position uniquement (pas atc:position → rien vers Discord).
+    # Positions fictives : training:position uniquement (pas atc:position → rien vers Discord). Voir lib/training.
     # Pas de droits admin / lead / suivi.
     "instructeur": {
         "flight:read", "flight:create", "flight:act", "flight:taxi", "flight:gates", "flight:note",
@@ -36,7 +37,7 @@ PERMS: dict[str, set[str]] = {
         "planning:read", "planning:write", "training:position",
     },
     "admin": {"flight:read", "flight:create", "flight:act", "flight:taxi", "flight:gates", "flight:note",
-              "flight:control", "strip:read", "strip:write", "atc:position", "review:write", "history:read", "admin:reviews", "admin:users", "admin:flights", "admin:airports", "admin:log", "planning:read", "planning:write", "training:position"},
+              "flight:control", "strip:read", "strip:write", "atc:position", "review:write", "history:read", "admin:reviews", "admin:users", "admin:flights", "admin:airports", "admin:log", "planning:read", "planning:write"},
 }
 # For these permissions a pilot may only act on flights they own.
 OWNER_SCOPED = {"flight:act", "flight:gates", "flight:note"}
@@ -63,12 +64,9 @@ def effective_role(user: dict, mode: str | None) -> str:
     - formation_pilote → pilot training (same rights as pilote, no admin)
     """
     a = access_of(user)
-    can_train = a["instructor"] or a["admin"]
-    # Formation first: admin/instructor explicitly chose a limited training profile
-    if mode == "instructeur" and can_train:
-        return "instructeur"
-    if mode == "formation_pilote" and can_train:
-        return "formation_pilote"
+    # Formation first: admin/instructor explicitly chose a limited training profile (which one they may enter: routers/auth)
+    if mode in ("instructeur", "formation_pilote") and is_instructor(a):
+        return mode
     if a["admin"]:
         return "admin"
     suspended = user.get("suspended") or ()  # access suspended for inactivity (lib/activity), set by current_user
@@ -76,8 +74,6 @@ def effective_role(user: dict, mode: str | None) -> str:
         return "pilote"
     if mode == "atc" and a["atc"] and "atc" not in suspended:
         return "atc"
-    if mode == "instructeur" and a["instructor"]:
-        return "instructeur"
     return "aucun"
 
 
@@ -137,6 +133,7 @@ async def revoke_request_tokens(request: Request) -> None:
 
 async def current_user(request: Request) -> dict:
     """Cookie first, then the Bearer fallback; a stale cookie must not mask a valid bearer token."""
+    set_world(None)  # accounts, activity and suspensions are always read on the real site
     candidates = _request_tokens(request)
     if not candidates:
         raise HTTPException(401, "Authentification requise.")
@@ -157,6 +154,7 @@ async def current_user(request: Request) -> dict:
         user["inactivity"] = await all_status(user)
         user["suspended"] = [k for k, st in user["inactivity"].items() if st["state"] == "suspendu"]
         user["role"] = effective_role(user, user["mode"])
+        await enter_world(user)  # training profiles only see and change their own fictive space
         return user
     raise HTTPException(401, "Session invalide ou expirée.")
 
@@ -167,7 +165,7 @@ def authorize(user: dict, perm: str, flight: dict | None = None) -> None:
         raise HTTPException(403, "Choisissez d'abord votre mode (Pilote, ATC ou Instructeur).")
     if perm not in PERMS.get(user.get("role", ""), set()):
         raise HTTPException(403, "Action non autorisée pour votre rôle.")
-    if flight is not None and user["role"] == "pilote" and perm in OWNER_SCOPED and flight["pilot_id"] != user["id"]:
+    if flight is not None and user["role"] in ("pilote", "formation_pilote") and perm in OWNER_SCOPED and flight["pilot_id"] != user["id"]:
         raise HTTPException(403, "Ce vol appartient à un autre pilote.")
 
 

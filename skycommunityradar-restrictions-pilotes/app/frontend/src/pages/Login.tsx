@@ -3,12 +3,14 @@ import LangSwitch from "@/components/LangSwitch";
 import InstallApp from "@/components/InstallApp";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "motion/react";
-import { FileText, Heart, Plane, RadioTower } from "lucide-react";
+import { SiPlaystation } from "@icons-pack/react-simple-icons";
+import { GraduationCap, Heart, Plane, RadioTower } from "lucide-react";
 import { DiscordIcon } from "@/components/AppShell";
 import { apiGet } from "@/lib/api";
 import { useMe } from "@/lib/hooks";
-import { ThemeGarland, ThemeGreeting, ThemeHat } from "@/components/ThemeDecor";
+import { ThemeGarland, ThemeGreeting, ThemeHat, useLogoSrc } from "@/components/ThemeDecor";
 import { DONATE_URL } from "@/lib/siteConfig";
+import VersionBadge from "@/components/VersionBadge";
 
 import { labels, tr } from "@/lib/i18n";
 const D_ERR: Record<string, string> = labels({
@@ -22,9 +24,21 @@ const D_ERR: Record<string, string> = labels({
 });
 
 const FEATURES = [
-  { icon: Plane, title: "Pilotes", text: "Plan de vol SimBrief, porte, roulage et progression en direct." },
-  { icon: RadioTower, title: "Contrôleurs", text: "Positions APP, TWR, GND et CTR, strips partagés, relève." },
-  { icon: FileText, title: "Un seul état", text: "Ce que voit le pilote, l'ATC le voit aussi, en temps réel." },
+  { icon: Plane, title: "Pilotes", text: "Importez votre plan SimBrief et suivez votre vol du départ à l'arrivée." },
+  { icon: RadioTower, title: "Contrôleurs", text: "Guidez les avions du sol à la croisière, en GND, TWR, APP ou CTR." },
+  { icon: GraduationCap, title: "Formation", text: "Apprenez à voler ou à contrôler sur un radar réservé à l'entraînement." },
+];
+
+const WindowsLogo = ({ className }: { className?: string }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden><path d="M1 1h10.4v10.4H1zM12.6 1H23v10.4H12.6zM1 12.6h10.4V23H1zM12.6 12.6H23V23H12.6z" /></svg>
+);
+const XboxLogo = ({ className }: { className?: string }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden><path d="M4.102 21.033C6.211 22.881 8.977 24 12 24c3.026 0 5.789-1.119 7.902-2.967 1.877-1.912-4.316-8.709-7.902-11.417-3.582 2.708-9.779 9.505-7.898 11.417zm11.16-14.406c2.5 2.961 7.484 10.313 6.076 12.912C23.002 17.48 24 14.861 24 12.004c0-3.34-1.365-6.362-3.57-8.536 0 0-.027-.022-.082-.042-.063-.022-.152-.045-.281-.045-.592 0-1.985.434-4.805 3.246zM3.654 3.426c-.057.02-.082.041-.086.042C1.365 5.642 0 8.664 0 12.004c0 2.854.998 5.473 2.661 7.533-1.401-2.605 3.579-9.951 6.08-12.91-2.82-2.813-4.216-3.245-4.806-3.245-.131 0-.223.021-.281.046v-.002zM12 3.551S9.055 1.828 6.755 1.746c-.903-.033-1.454.295-1.521.339C7.379.646 9.659 0 11.984 0H12c2.334 0 4.605.646 6.766 2.085-.068-.046-.615-.372-1.52-.339C14.946 1.828 12 3.545 12 3.545v.006z" /></svg>
+);
+const PLATFORMS = [
+  { icon: WindowsLogo, name: "PC" },
+  { icon: XboxLogo, name: "Xbox" },
+  { icon: SiPlaystation, name: "PS5" },
 ];
 
 /** Radar-scope backdrop: concentric range rings + a slow sweep (pure CSS/SVG, no image to load). */
@@ -44,7 +58,30 @@ function RadarBackdrop() {
   );
 }
 
+/** Who is there right now: the numbers only. Nothing at all when the sky is empty. */
+function LiveNow() {
+  const q = useQuery<{ flights: number; controllers: number }>({ queryKey: ["site-live"], queryFn: () => apiGet("/site/live"), refetchInterval: 30_000, retry: false });
+  const { flights = 0, controllers = 0 } = q.data ?? {};
+  const items = [
+    flights > 0 && (flights > 1 ? tr("{0} vols en cours", [flights]) : tr("1 vol en cours")),
+    controllers > 0 && (controllers > 1 ? tr("{0} contrôleurs en ligne", [controllers]) : tr("1 contrôleur en ligne")),
+  ].filter(Boolean);
+  if (!items.length) return null;
+  return (
+    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mt-4 flex items-center gap-3 text-sm font-medium" data-testid="login-live">
+      <span className="relative flex h-2 w-2" aria-hidden>
+        <span className="absolute inset-0 animate-ping rounded-full bg-emerald-400 opacity-60 motion-reduce:animate-none" />
+        <span className="relative h-2 w-2 rounded-full bg-emerald-400" />
+      </span>
+      {items.map((t, i) => (
+        <span key={i} className={i ? "border-l border-white/20 pl-3" : ""}>{t}</span>
+      ))}
+    </motion.div>
+  );
+}
+
 export default function Login() {
+  const logo = useLogoSrc();
   const me = useMe();
   const loc = useLocation();
   const from = (loc.state as { from?: string } | null)?.from ?? "/";
@@ -55,25 +92,39 @@ export default function Login() {
   if (me.isSuccess) return <Navigate to={from === "/login" ? "/" : from} replace />;
 
   return (
-    <div className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-[color:var(--sc-deep)] px-4 py-10">
+    <div className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-[color:var(--sc-deep)] px-4 pb-10 pt-[calc(4rem+var(--sc-safe-top))] sm:pt-[calc(2.5rem+var(--sc-safe-top))]">
       <RadarBackdrop />
-      <LangSwitch className="absolute right-4 top-4 z-20" />
+      <div className="absolute right-4 top-[calc(1rem+var(--sc-safe-top))] z-20 flex items-center gap-2">
+        <a
+          href={DONATE_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="sc-press sc-shine inline-flex h-[30px] items-center gap-1.5 rounded-md bg-gradient-to-r from-pink-600 to-rose-500 px-3 text-xs font-semibold text-white"
+          title={tr("Soutenir le projet")}
+          data-testid="donate-home-button"
+        >
+          <Heart className="h-3.5 w-3.5 fill-white/90" />{tr("Soutenir")}
+        </a>
+        <LangSwitch />
+      </div>
       <motion.main
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
         className="relative z-10 flex w-full max-w-3xl flex-col items-center text-center"
       >
-        <span className="relative inline-flex"><ThemeHat size="lg" /><img src="/logo.png" alt={tr("SkyCommunity")} className="relative z-[1] h-24 w-24 rounded-full bg-white shadow-[0_0_60px_-10px_var(--sc-accent)] ring-4 ring-[color:var(--sc-accent)]/30" data-testid="login-logo-slot" /></span>
-        <h1 className="mt-6 text-4xl font-bold tracking-tight sm:text-5xl">{tr("SkyCommunity")}{" "}<span className="text-[color:var(--sc-accent)]">{tr("Radar")}</span>
+        <span className="relative inline-flex"><ThemeHat size="lg" /><img src={logo} alt={tr("SkyCommunity")} className="relative z-[1] h-24 w-24 rounded-full bg-white shadow-[0_0_60px_-10px_var(--sc-accent)] ring-4 ring-[color:var(--sc-accent)]/30" data-testid="login-logo-slot" /></span>
+        <h1 className="mt-6 text-4xl font-bold tracking-tight sm:text-5xl">Sky<span className="text-[color:var(--sc-accent)]">Radar</span>
         </h1>
         <p className="mt-3 max-w-xl text-balance text-sm text-muted-foreground sm:text-base">{tr("Le ciel de SkyCommunity, sous vos yeux.")}</p>
+        <VersionBadge className="mt-3" testId="login-version" />
+        <LiveNow />
         <ThemeGreeting className="mt-2 text-sm font-semibold text-[color:var(--sc-accent-soft)]" />
 
         <div className="relative mt-8 w-full max-w-sm space-y-3 overflow-hidden rounded-2xl border border-white/10 bg-[color:var(--sc-sidebar)]/80 p-6 shadow-2xl backdrop-blur-md">
           <ThemeGarland className="absolute inset-x-0 top-0 h-[22px]" />
           <h2 className="text-lg font-semibold">{tr("Connexion")}</h2>
-          <p className="text-xs text-muted-foreground">{tr("Vos accès (Pilote, ATC, administration) suivent automatiquement vos rôles sur le serveur Discord SkyCommunity.")}</p>
+          <p className="text-balance text-xs text-muted-foreground">{tr("Vos accès suivent vos rôles sur le Discord SkyCommunity.")}</p>
           <button
             onClick={() => window.location.assign("/api/auth/discord/login")}
             disabled={discord.data?.enabled === false}
@@ -97,18 +148,11 @@ export default function Login() {
             data-testid="discord-button"
           >{tr("Pas encore membre ? Rejoindre le Discord SkyCommunity")}</a>
         </div>
+        <div className="mt-4 w-full max-w-sm">
+          <InstallApp link />
+        </div>
 
-        <a
-          href={DONATE_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-5 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-pink-600 to-rose-500 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-pink-600/30 transition-[transform,filter] duration-150 hover:-translate-y-0.5 hover:brightness-110"
-          data-testid="donate-home-button"
-        >
-          <Heart className="h-4 w-4 fill-white/90" />{" "}{tr("Soutenir le projet")}
-        </a>
-
-        <div className="mt-10 grid w-full gap-3 sm:grid-cols-3">
+        <div className="mt-8 grid grid-cols-1 w-full gap-3 sm:grid-cols-3">
           {FEATURES.map(({ icon: Icon, title, text }, i) => (
             <motion.div
               key={tr(title)}
@@ -119,17 +163,40 @@ export default function Login() {
             >
               <Icon className="mx-auto h-6 w-6 text-[color:var(--sc-accent)]" />
               <div className="mt-2 text-sm font-semibold">{tr(title)}</div>
-              <p className="mt-1 text-xs text-muted-foreground">{tr(text)}</p>
+              <p className="mt-1 text-balance text-xs text-muted-foreground">{tr(text)}</p>
             </motion.div>
           ))}
         </div>
       </motion.main>
-      <div className="relative z-10 mt-6 w-full max-w-sm">
-        <InstallApp compact />
-      </div>
-      <p className="relative z-10 mt-10 font-mono text-[10px] text-muted-foreground">{tr("Communauté SkyCommunity · MSFS PC / Xbox / PS5 ·")}{" "}
-        <Link to="/confidentialite" className="underline hover:text-foreground" data-testid="privacy-link">{tr("Confidentialité")}</Link>
-      </p>
+      {/* bottom of the page: drawn like a controller's flight strip, as wide as the three cards above */}
+      <footer
+        className="relative z-10 mt-3 grid w-full max-w-3xl grid-cols-2 overflow-hidden rounded-xl border border-white/8 border-l-4 border-l-[color:var(--sc-accent)] bg-[color:var(--sc-sidebar)]/80 text-left backdrop-blur-sm sm:grid-cols-[auto_1fr_auto_auto]"
+        data-testid="login-footer"
+      >
+        <div className="flex items-center gap-2.5 px-4 py-3">
+          <img src={logo} alt="" className="h-8 w-8 rounded-full bg-white" />
+          <div>
+            <div className="text-[11px] text-muted-foreground">{tr("Communauté")}</div>
+            <div className="text-sm font-semibold">SkyCommunity</div>
+          </div>
+        </div>
+        <div className="order-3 col-span-2 border-t border-white/8 px-4 py-3 sm:order-none sm:col-span-1 sm:border-l sm:border-t-0">
+          <div className="text-[11px] text-muted-foreground">{tr("Simulateur")}</div>
+          <div className="text-sm font-semibold">Microsoft Flight Simulator</div>
+        </div>
+        <div className="order-4 col-span-2 border-t border-white/8 px-4 py-3 sm:order-none sm:col-span-1 sm:border-l sm:border-t-0">
+          <div className="text-[11px] text-muted-foreground">{tr("Plateformes")}</div>
+          <ul className="flex gap-4 text-sm font-semibold">
+            {PLATFORMS.map(({ icon: Icon, name }) => (
+              <li key={name} className="inline-flex items-center gap-1.5"><Icon className="h-3.5 w-3.5 text-[color:var(--sc-accent)]" />{name}</li>
+            ))}
+          </ul>
+        </div>
+        <Link to="/confidentialite" className="group border-l border-white/8 px-4 py-3 transition-colors hover:bg-white/[0.05]" data-testid="privacy-link">
+          <div className="text-[11px] text-muted-foreground">{tr("Vos données")}</div>
+          <div className="text-sm font-semibold text-[color:var(--sc-accent-soft)] underline-offset-4 group-hover:underline">{tr("Confidentialité")}</div>
+        </Link>
+      </footer>
     </div>
   );
 }

@@ -68,6 +68,7 @@ def features(kind: str) -> list[dict]:
     fixed = _overrides() if kind == "fir" else {}
     ids = {str((f.get("properties") or {}).get("id", "")) for f in raw.get("features", [])}
     out = []
+    seen: dict[str, int] = {}
     for f in raw.get("features", []):
         p, g = f.get("properties") or {}, f.get("geometry")
         if not g or not g.get("coordinates"):
@@ -81,6 +82,10 @@ def features(kind: str) -> list[dict]:
                 name += " (océanique)"
         else:
             name, prefixes = p.get("name") or fid, list(p.get("prefix") or [])
+            # one id per shape: a big TRACON repeats its own for each airport (« N90 » = Newark, Kennedy, La Guardia…)
+            seen[fid] = seen.get(fid, 0) + 1
+            if seen[fid] > 1:
+                fid = f"{fid}~{seen[fid]}"
         # « LFFF-AENB », « LFRR-EST »…: sub-sectors of a centre that also exists as a whole -> not drawn (they overlap it)
         sub = kind == "fir" and "-" in fid and fid.split("-", 1)[0] in ids
         out.append({

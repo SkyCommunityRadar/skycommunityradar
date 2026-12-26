@@ -1,16 +1,22 @@
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Star } from "lucide-react";
+import { Plane, RadioTower, Star, type LucideIcon } from "lucide-react";
 import AppShell from "@/components/AppShell";
 import DeleteButton from "@/components/DeleteButton";
+import { CompanyLogo } from "@/components/CompanyMark";
+import { LevelMark } from "@/components/AtcLevel";
+import { BadgeWall } from "@/components/Achievements";
+import { Avatar, RoleBadges } from "@/components/Member";
+import { bannerStyle, nameStyle } from "@/components/Style";
 import { apiGet } from "@/lib/api";
 import { errMsg } from "@/lib/hooks";
 import { fmtDateTime } from "@/lib/phases";
-import type { HistoryEntry, PublicProfile, User } from "@/lib/types";
+import type { AtcLevel, HistoryEntry, PublicProfile, User } from "@/lib/types";
 import { PhaseBadge } from "@/components/Badges";
 import { ReplayLink, canReplay } from "@/lib/replay";
 
-import { tr } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
+import { locale, tr } from "@/lib/i18n";
 export function Stars({ value, testId }: { value: number | null; testId?: string }) {
   return (
     <span className="inline-flex items-center gap-0.5" data-testid={testId} title={value != null ? `${value}/5` : tr("Aucune note")}>
@@ -21,65 +27,103 @@ export function Stars({ value, testId }: { value: number | null; testId?: string
   );
 }
 
-export function ProfileCard({ p }: { p: PublicProfile }) {
-  const stats = [
-    ["Heures de vol", `${p.pilot_hours} h`, "pilot-hours"],
-    ["Vols réalisés", String(p.flights), "flights"],
-    ["Heures ATC", `${p.atc_hours} h`, "atc-hours"],
-    ...(p.atc_allowed ? [["Vols contrôlés", String(p.atc_flights), "atc-flights"]] : []),
-    ["Vols annulés", String(p.flights_cancelled), "cancelled"],
-  ];
+/** One side of the member (pilot or controller): title, progress to the next one, and the figures. */
+function Side({ icon: Icon, title, color, level, grade, hours, next, stats, testId }: {
+  icon: LucideIcon; title: string; color: string; level?: string | null; grade?: AtcLevel | null; hours: number; next?: [number, number, string] | null; stats: [string, string, string][]; testId: string;
+}) {
+  const pct = next ? Math.max(2, Math.min(100, ((hours - next[0]) / (next[1] - next[0])) * 100)) : 100;
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center gap-5 rounded-xl border border-border bg-card p-6">
-        {p.avatar_url ? (
-          <img src={p.avatar_url} alt="" className="h-20 w-20 rounded-full ring-2 ring-[color:var(--sc-accent)]/50" data-testid="profile-avatar" />
-        ) : (
-          <div className="flex h-20 w-20 items-center justify-center rounded-full bg-secondary text-3xl font-bold" data-testid="profile-avatar">
-            {p.display_name.slice(0, 1).toUpperCase()}
-          </div>
-        )}
-        <div className="space-y-1">
-          <h1 className="text-2xl font-bold" data-testid="profile-name">{p.display_name}</h1>
-          {p.discord_username && <p className="text-sm text-muted-foreground" data-testid="profile-discord">@{p.discord_username}</p>}
-          <div className="flex flex-wrap items-center gap-2 text-sm">
-            {p.is_creator && <span className="rounded-md bg-amber-400/15 px-2 py-0.5 font-semibold text-amber-300" data-testid="profile-badge-creator">{tr("Créateur")}</span>}
-            {p.is_admin && !p.is_creator && <span className="rounded-md bg-rose-500/15 px-2 py-0.5 font-semibold text-rose-300" data-testid="profile-badge-admin">{tr("Administrateur")}</span>}
-            {p.is_atc_lead && <span className="rounded-md bg-violet-500/15 px-2 py-0.5 font-semibold text-violet-300" data-testid="profile-badge-atc-lead">{tr("Responsable ATC")}</span>}
-            {p.level && <span className="rounded-md bg-[color:var(--sc-primary)]/20 px-2 py-0.5 font-semibold text-[color:var(--sc-accent)]" data-testid="profile-level">{p.level}</span>}
-            {p.atc_allowed && <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-emerald-300">{tr("ATC")}</span>}
-          </div>
+    <section className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5" style={{ borderTop: `3px solid ${color}` }} data-testid={testId}>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 className="flex items-center gap-2 text-sm font-semibold" style={{ color }}><Icon className="h-4 w-4" />{title}</h2>
+          {level && <p className="mt-1 text-lg font-bold" data-testid={`${testId}-level`}>{tr(level)}</p>}
+          {grade && <LevelMark level={grade.level} className="mt-1.5" />}
         </div>
-        <div className="ml-auto text-right">
-          <Stars value={p.rating} testId="profile-rating-stars" />
-          <p className="text-sm text-muted-foreground" data-testid="profile-rating">
-            {p.rating != null ? `${p.rating.toFixed(1)}/5` : tr("Pas encore noté")} · {p.reviews_count}{" "}{tr("avis")}</p>
-        </div>
+        <p className="font-mono text-3xl font-bold leading-none" data-testid={`profile-stat-${testId === "side-pilot" ? "pilot" : "atc"}-hours`}>{hours}<span className="ml-1 text-base font-normal text-muted-foreground">h</span></p>
       </div>
-      <div className={`grid grid-cols-2 gap-3 ${stats.length === 5 ? "md:grid-cols-5" : "md:grid-cols-4"}`}>
+      <div className="space-y-1.5">
+        <div className="h-2 overflow-hidden rounded-sm bg-secondary"><div className="h-full rounded-sm" style={{ width: `${pct}%`, background: color }} /></div>
+        <p className="text-xs text-muted-foreground">{next ? tr("Prochain titre : {0}, à {1} h", [tr(next[2]), next[1]]) : tr("Dernier titre atteint")}</p>
+      </div>
+      <dl className="mt-auto grid grid-cols-2 gap-3 border-t border-border pt-3">
         {stats.map(([l, v, id]) => (
-          <div key={id} className="rounded-xl border border-border bg-card p-4 transition-colors duration-150 hover:border-[color:var(--sc-accent)]/50">
-            <div className="text-xs uppercase tracking-wider text-muted-foreground">{tr(l)}</div>
-            <div className="mt-1 font-mono text-2xl font-bold" data-testid={`profile-stat-${id}`}>{v}</div>
+          <div key={id}>
+            <dt className="text-xs text-muted-foreground">{l}</dt>
+            <dd className="font-mono text-lg font-semibold" data-testid={`profile-stat-${id}`}>{v}</dd>
           </div>
         ))}
-      </div>
-      <div className="space-y-3">
-        <h2 className="text-lg font-semibold">{tr("Avis validés")}</h2>
-        {p.reviews.length === 0 && <p className="text-sm text-muted-foreground" data-testid="profile-no-reviews">{tr("Aucun avis publié pour le moment.")}</p>}
-        {p.reviews.map((r) => (
-          <div key={r.id} className="rounded-lg border border-border bg-card p-4" data-testid={`profile-review-${r.id}`}>
-            <div className="flex items-center justify-between text-sm">
-              <span>
-                <b>{r.author_name}</b> <span className="text-muted-foreground">{tr("· vol")}{" "}{r.callsign}{" "}{tr("· en tant que")}{" "}{r.target_role === "atc" ? tr("contrôleur") : tr("pilote")}</span>
-              </span>
-              <Stars value={r.rating} />
-            </div>
-            {r.comment && <p className="mt-2 text-sm">{r.comment}</p>}
-            <p className="mt-1 text-xs text-muted-foreground">{fmtDateTime(r.created_at)}</p>
+      </dl>
+    </section>
+  );
+}
+
+export function ProfileCard({ p }: { p: PublicProfile }) {
+  const pilot = p.is_pilot || p.pilot_hours > 0 || p.flights > 0;
+  const atc = p.atc_allowed || p.atc_hours > 0 || p.atc_flights > 0;
+  return (
+    <div className="space-y-4">
+      <div className="overflow-hidden rounded-xl border border-border bg-card">
+        <div className={p.style?.banner ? "h-24 sm:h-28" : "h-16 opacity-80"} style={bannerStyle(p.style)} data-testid="profile-banner" data-banner={p.style?.banner} />
+        <div className="flex flex-col gap-x-5 gap-y-3 px-5 pb-5 sm:flex-row">
+          <Avatar url={p.avatar_url} name={p.display_name} className="relative -mt-10 h-24 w-24 text-3xl ring-4 ring-[color:var(--card)]" look={p.style} thick={4} testId="profile-avatar" />
+          <div className="min-w-0 flex-1 sm:pt-3">
+            <h1 className="truncate text-2xl font-bold tracking-tight" style={nameStyle(p.style)} data-testid="profile-name">{p.display_name}</h1>
+            <p className="text-sm text-muted-foreground" data-testid="profile-discord">
+              {p.discord_username && `@${p.discord_username} · `}{tr("Membre depuis le {0}", [new Date(p.member_since).toLocaleDateString(locale(), { day: "numeric", month: "long", year: "numeric" })])}
+            </p>
+            <RoleBadges roles={p.roles} className="mt-3" testId="profile-roles" />
           </div>
-        ))}
+          <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 sm:flex-col sm:items-end sm:pt-4">
+            <Stars value={p.rating} testId="profile-rating-stars" />
+            <p className="text-sm text-muted-foreground" data-testid="profile-rating">{p.rating != null ? `${p.rating.toFixed(1)}/5 · ${p.reviews_count} ${tr("avis")}` : tr("Pas d'avis")}</p>
+          </div>
+        </div>
       </div>
+      {p.company && (
+        <Link to="/compagnie" className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border border-border bg-card p-4 transition-colors duration-150 hover:border-[color:var(--sc-accent)]/50" style={{ borderLeft: `4px solid ${p.company.color}` }} data-testid="profile-company">
+          <CompanyLogo c={p.company} className="h-12 w-12" />
+          <span className="min-w-40 flex-1">
+            <span className="block text-xs text-muted-foreground">{p.company.ceo ? tr("CEO de la compagnie") : tr("Pilote de la compagnie")}</span>
+            <span className="block truncate text-lg font-bold">{p.company.name}</span>
+          </span>
+          <span className="text-sm text-muted-foreground">
+            <span className="block font-mono font-semibold text-foreground">{p.company.hours} h · {tr(p.company.flights > 1 ? "{0} vols" : "{0} vol", [p.company.flights])}</span>
+            {tr("Depuis le {0}", [new Date(p.company.joined_at).toLocaleDateString(locale(), { day: "numeric", month: "long", year: "numeric" })])}
+          </span>
+        </Link>
+      )}
+      <div className={cn("grid gap-4", pilot && atc && "md:grid-cols-2")}>
+        {pilot && (
+          <Side testId="side-pilot" icon={Plane} title={tr("Heures de vol")} color="#4AA8F0" level={p.level} hours={p.pilot_hours} next={p.next_level}
+            stats={[[tr("Vols réalisés"), p.flights ? String(p.flights) : tr("Pas de vol"), "flights"], [tr("Vols annulés"), String(p.flights_cancelled), "cancelled"]]} />
+        )}
+        {atc && (
+          <Side testId="side-atc" icon={RadioTower} title={tr("Heures de contrôle")} color="#34D399" level={p.level_atc} grade={p.atc_grade} hours={p.atc_hours} next={p.next_level_atc}
+            stats={[[tr("Vols contrôlés"), p.atc_flights ? String(p.atc_flights) : tr("Pas de vol"), "atc-flights"]]} />
+        )}
+      </div>
+      <BadgeWall badges={p.badges ?? []} pilot={pilot} atc={atc} company={!!p.company} />
+      <section className="space-y-3 rounded-xl border border-border bg-card p-5">
+        <h2 className="flex items-center gap-2 font-semibold">{tr("Avis reçus")} <span className="font-mono text-xs font-normal text-muted-foreground">{p.reviews_count}</span></h2>
+        {p.reviews.length === 0 && <p className="text-sm text-muted-foreground" data-testid="profile-no-reviews">{tr("Pas d'avis publié pour le moment.")}</p>}
+        {p.reviews.length > 0 && (
+          <ul className="divide-y divide-border/60">
+            {p.reviews.map((r) => (
+              <li key={r.id} className="py-3 first:pt-0 last:pb-0" data-testid={`profile-review-${r.id}`}>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <span>
+                    <b>{r.author_name}</b> <span className="text-muted-foreground">{tr("· vol")}{" "}{r.callsign}{" "}{tr("· en tant que")}{" "}{r.target_role === "atc" ? tr("contrôleur") : tr("pilote")}</span>
+                  </span>
+                  <Stars value={r.rating} />
+                </div>
+                {r.comment && <p className="mt-1.5 text-sm">{r.comment}</p>}
+                <p className="mt-1 text-xs text-muted-foreground">{fmtDateTime(r.created_at)}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </div>
   );
 }
@@ -93,10 +137,10 @@ function MemberFlights({ id }: { id: string }) {
   const q = useQuery<HistoryEntry[]>({ queryKey: ["member-flights", id], queryFn: () => apiGet<HistoryEntry[]>(`/users/${id}/flights`) });
   if (q.isError) return <p className="text-sm text-red-300">{errMsg(q.error)}</p>;
   return (
-    <section className="rounded-xl border border-border bg-card p-4" data-testid="member-flights">
+    <section className="rounded-xl border border-border bg-card p-5" data-testid="member-flights">
       <h2 className="mb-2 text-sm font-semibold">{tr("Vols et replays")}</h2>
       {!q.data?.length ? (
-        <p className="text-sm text-muted-foreground">{q.isLoading ? tr("Chargement…") : tr("Aucun vol.")}</p>
+        <p className="text-sm text-muted-foreground">{q.isLoading ? tr("Chargement…") : tr("Pas de vol")}</p>
       ) : (
         <ul className="divide-y divide-border/60">
           {q.data.map((f) => (
@@ -119,7 +163,7 @@ function View({ user }: { user: User }) {
   const q = usePublicProfile(id);
   const nav = useNavigate();
   return (
-    <div className="mx-auto max-w-4xl space-y-4 p-6">
+    <div className="mx-auto max-w-4xl space-y-4 p-4 sm:p-6">
       <Link to="/classement" className="text-sm text-muted-foreground hover:text-foreground" data-testid="profile-back">{tr("← Classement")}</Link>
       {q.isLoading && <p className="text-muted-foreground">{tr("Chargement…")}</p>}
       {q.isError && <p className="text-red-300">{errMsg(q.error)}</p>}

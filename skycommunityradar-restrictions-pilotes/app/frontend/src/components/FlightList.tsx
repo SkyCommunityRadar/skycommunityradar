@@ -60,7 +60,7 @@ export default function FlightList({
         </div>
         <div className="flex gap-2">
           <Select value={phase} onValueChange={(v: string) => setPhase(v)}>
-            <SelectTrigger size="sm" className="min-w-0 flex-1 text-xs" data-testid="flight-filter-phase">
+            <SelectTrigger className="min-w-0 flex-1 text-xs" data-testid="flight-filter-phase">
               <SelectValue>{(v) => (v === "all" ? tr("Toutes phases") : PHASE_LABELS[v as string])}</SelectValue>
             </SelectTrigger>
             <SelectContent>

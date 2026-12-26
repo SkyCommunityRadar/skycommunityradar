@@ -113,7 +113,7 @@ def step_target(phase: str, direction: str) -> str | None:
 def step_for(phase: str, direction: str, role: str) -> str | None:
     """The step « Étape précédente / suivante » leads to for this role, or None when the button must not exist.
     A pilot only moves forward to the steps they can declare themselves (not décollage → croisière, which is automatic)."""
-    if role == "pilote":
+    if role in ("pilote", "formation_pilote"):
         return None  # les pilotes n'ont plus de boutons « étape précédente / suivante » : ils utilisent leurs boutons de phase
     return step_target(phase, direction)
 
@@ -182,6 +182,23 @@ def track_length(f: dict, track: str | None) -> float:
         _, cum = _taxi(f, track)
         return cum[-1] if cum else 0.0
     return 0.0
+
+
+def arrival_taxi_open(f: dict) -> bool:
+    """The taxi route to the stand is drawn from the landing on, never before (nor « just in case » on approach)."""
+    return (f.get("prev_phase") if f["phase"] == "suspendu" else f["phase"]) in ("atterrissage", "roulage_arrivee")
+
+
+ABANDON_S = 20 * 60  # landed, then nothing: the pilot has left
+
+
+def abandon_at(f: dict) -> datetime | None:
+    """When a flight that landed and does not move any more will be cancelled; None when it does not apply. Any action on
+    the flight, by its pilot or its controller, starts the 20 minutes again. At the stand the flight is not concerned."""
+    if f["phase"] != "atterrissage" and not (f["phase"] == "roulage_arrivee" and not is_moving(f)):
+        return None
+    last = [aware(t) for t in (f.get("updated_at"), f.get("alive_at")) if t]
+    return max(last) + timedelta(seconds=ABANDON_S) if last else None
 
 
 def is_moving(f: dict) -> bool:
@@ -269,8 +286,9 @@ def compute_position(f: dict, now: datetime) -> dict:
     if track == "air":
         pts, dists, _ = _air(f)
         lat, lon, hdg, idx = locate(pts, dists, d)
-        prev_wp = route[idx]["ident"]
-        next_wp = route[idx + 1]["ident"] if idx + 1 < len(route) else None
+        # points that only draw a turn (lib/runways) are never announced
+        prev_wp = next((w["ident"] for w in reversed(route[:idx + 1]) if not w.get("hidden")), None)
+        next_wp = next((w["ident"] for w in route[idx + 1:] if not w.get("hidden")), None)
         alts = [float(w.get("alt_ft") or 0) for w in route]
         alt = int(interp(dists, alts, d))
         h = f.get("holding")
@@ -413,9 +431,12 @@ def approach_target(f: dict) -> tuple[float, str]:
         why = f"STAR {star} absente de la route" if star else "Pas de STAR dans le plan"
         return route[tod]["cum_nm"], f"{why} : positionné au TOD (début de descente)"
     total = route[-1]["cum_nm"]
-    to_lose = max(0.0, float(route[0].get("alt_ft") or 0) - float(route[-1].get("alt_ft") or 0))
-    # 3 NM / 1000 ft
-    d = max(0.0, total - (to_lose / 1000.0) * 3.0)
+    # from the altitude flown (cruise), not the departure airport's: otherwise the target is the destination itself and
+    # the flight never enters the approach
+    top = max([float(f.get("cruise_alt_ft") or 0)] + [float(w.get("alt_ft") or 0) for w in route])
+    to_lose = max(0.0, top - float(route[-1].get("alt_ft") or 0))
+    # 3 NM / 1000 ft, in the second half of the route
+    d = max(total / 2, total - (to_lose / 1000.0) * 3.0)
     return d, f"Pas de STAR dans le plan : positionné au TOD estimé ({to_lose / 1000 * 3:.0f} NM avant l'arrivée)"
 
 
@@ -484,6 +505,8 @@ def taxi_origin(f: dict, kind: str, now: datetime) -> tuple[float, float] | None
 # ---------- transitions ----------
 
 def enter_phase(f: dict, to: str, now: datetime) -> None:
+    if to in ("en_route", "approche") and f["phase"] == "atterrissage":
+        f["taxi_in"] = None  # back in the air: drawn again at the next landing
     rebase(f, now)
     v = f.get("vector")
     if v and to == "suspendu":
@@ -510,7 +533,7 @@ def enter_phase(f: dict, to: str, now: datetime) -> None:
     if to != "suspendu" and f["phase"] != "suspendu":
         f["progress"]["hold"] = False  # a « Stop » belongs to one phase: the next one starts moving again
     if to == "parking" and f["phase"] == "retour_parking":
-        f["returned_to_stand"] = True  # at its DEPARTURE stand: « Repartir en vol » or « Terminer le vol »
+        f["returned_to_stand"] = True  # at its DEPARTURE stand: « Repartir en vol » or « Annuler le vol »
     f["phase"] = to
     if to != "alignement":
         f["takeoff_cleared"] = False
@@ -522,6 +545,7 @@ def enter_phase(f: dict, to: str, now: datetime) -> None:
     track = f["progress"].get("track")
     if to == "preparation":
         f["pushback_to"] = None  # back on the stand: a new pushback will be chosen
+        f["push_plan"] = None
         if f.get("returned_to_stand"):  # leaves again after an interrupted take-off: same route, taxi to redo
             f.update(returned_to_stand=False, taxi_out=None, taxi_back=None, holding_point=None, lineup=None,
                      takeoff_at=None, block_on_at=None)
@@ -610,12 +634,14 @@ def allowed_actions(f: dict, role: str, is_owner: bool, controlled: bool = False
     for code, a in ACTIONS.items():
         if f["phase"] not in a["frm"] or role not in a["roles"]:
             continue
-        if role == "pilote" and not is_owner:
+        if role in ("pilote", "formation_pilote") and not is_owner:
             continue
         if code in REJECT_ACTIONS and not reject_window_open(f, utcnow()):
             continue  # the take-off can only be interrupted during its first minute
         if code == "repartir" and not f.get("returned_to_stand"):
             continue  # only after an interrupted take-off; at the arrival the flight simply ends
+        if code == "terminer" and f.get("returned_to_stand"):
+            continue  # a flight is finished at its stand of ARRIVAL only
         if code == "remonter_piste" and not backtrack_useful(f):
             continue
         if code == "go_around" and not go_around_possible(f, utcnow()):
@@ -936,6 +962,16 @@ def holding_info(f: dict, now: datetime) -> dict | None:
             "turns_done": bool(entered and h.get("turns") and laps >= h["turns"])}
 
 
+HOLD_LATE_S = 60.0
+
+
+def ask_hold_exit(f: dict, now: datetime) -> None:
+    """« Sortir du hold »: at the end of the lap in progress, which is fixed here once and for all."""
+    h, entered = f["holding"], hold_entered_at(f, now)
+    done = (now - entered).total_seconds() / hold_lap_s(h) if entered else 0.0
+    h["exit"], h["exit_lap"] = True, max(1, math.ceil(done - 1e-9))
+
+
 def leave_holding_at(f: dict, now: datetime) -> datetime | None:
     """When the aircraft leaves the hold, back over the fix: at the end of the lap in progress when the exit was asked,
     otherwise at the end of the planned turns (None: « jusqu'à nouvel ordre », it keeps holding)."""
@@ -945,12 +981,14 @@ def leave_holding_at(f: dict, now: datetime) -> datetime | None:
         return None
     lap = hold_lap_s(h)
     el = (now - entered).total_seconds()
+    # end of the lap in progress. The clock is read every few seconds, never exactly at the end of a lap: a lap finished
+    # less than HOLD_LATE_S ago is « the lap in progress », otherwise the end would move one lap further at every reading
+    # and the aircraft would never leave.
+    lap_end = max(1, math.ceil((el - HOLD_LATE_S) / lap))
     if h.get("exit"):
-        k = math.ceil(el / lap - 1e-9) if el > 0 else 0
+        k = int(h.get("exit_lap") or lap_end)  # fixed when the exit was asked
     elif h.get("turns"):
-        k = int(h["turns"])
-        if el - k * lap > 15:  # turns already over long ago (server stopped, older hold): finish the lap in progress
-            k = math.ceil(el / lap - 1e-9)
+        k = max(int(h["turns"]), lap_end)  # turns already over long ago (server stopped): finish the lap in progress
     else:
         return None
     return datetime.fromtimestamp(entered.timestamp() + k * lap, timezone.utc)
@@ -990,6 +1028,27 @@ def reconcile_holding(f: dict, new_dist: float, now: datetime) -> str | None:
         h.update(entered_at=None, exit=False, turns_done_logged=False)
         return f"retour vers le hold sur {h['ident']}"
     return None
+
+
+HOLD_PLACE_NM = 3.0  # further than this from the racetrack, the aircraft was clearly placed outside the hold
+
+
+def place_in_hold(f: dict, lat: float, lon: float, now: datetime) -> bool:
+    """L'avion EN hold est placé à la main sur la carte : s'il est posé sur l'hippodrome (ou juste à côté), il y
+    continue ses tours depuis cet endroit. False : posé nettement ailleurs, il quitte le hold."""
+    h = f.get("holding")
+    entered = hold_entered_at(f, now)
+    if not h or not entered:
+        return False
+    lap = hold_lap_s(h)
+    best = min(range(int(lap)), key=lambda t: haversine_nm(lat, lon, *racetrack_point(h, t)[:2]))
+    if haversine_nm(lat, lon, *racetrack_point(h, best)[:2]) > HOLD_PLACE_NM:
+        return False
+    laps = max(0, int((now - entered).total_seconds() // lap))  # same lap: moving it never adds or removes a turn
+    if h.get("turns"):
+        laps = min(laps, int(h["turns"]) - 1)
+    h["entered_at"] = now - timedelta(seconds=laps * lap + best)
+    return True
 
 
 def nudge_in_hold(f: dict, delta_nm: float | None, laps: int, now: datetime) -> str | None:
@@ -1206,6 +1265,52 @@ def record_pilot_move(f: dict, now: datetime) -> None:
     f["pilot_moves"] = _recent_pilot_moves(f, now) + [now]
 
 
+# --- Recalage par un pilote CONTRÔLÉ (en vol, le long de sa route ; le contrôleur, lui, n'a pas de limite) ---------
+FIX_CRUISE_NM = 25.0      # déplacement maximum par recalage, en route
+FIX_APPROACH_NM = 10.0    # ... et en approche
+FIX_EVERY_S = 60.0        # un recalage par minute
+FIX_FORWARD_NM = 100.0    # total vers l'avant sur tout le vol (aucun total vers l'arrière)
+
+
+def pilot_fix_info(f: dict, now: datetime) -> dict:
+    """What a controlled pilot may still do: {max_nm, forward_left, wait_until, blocked}."""
+    last = f.get("pilot_fix") or {}
+    until = aware(last["at"]) + timedelta(seconds=FIX_EVERY_S) if last.get("at") else None
+    blocked = None
+    if f["phase"] not in ("en_route", "approche"):
+        blocked = "Recalage possible en vol seulement."
+    elif f.get("vector"):
+        blocked = "Recalage impossible pendant un vecteur : demandez au contrôleur."
+    elif f.get("holding") and hold_entered_at(f, now):
+        blocked = "Recalage impossible pendant une attente : demandez au contrôleur."
+    elif f.get("manual_position"):
+        blocked = "Position fixée par le contrôleur : demandez-lui de vous replacer."
+    return {"max_nm": FIX_APPROACH_NM if f["phase"] == "approche" else FIX_CRUISE_NM,
+            "forward_left": round(max(0.0, FIX_FORWARD_NM - float(last.get("forward_nm") or 0.0)), 1),
+            "wait_until": until if until and until > now else None, "blocked": blocked}
+
+
+def pilot_fix_block(f: dict, now: datetime, delta: float, to_nm: float) -> str | None:
+    """Why this move (signed NM, arriving at `to_nm` on the route) is refused to a controlled pilot."""
+    i = pilot_fix_info(f, now)
+    if i["blocked"]:
+        return i["blocked"]
+    if i["wait_until"]:
+        return f"Un recalage par minute : réessayez dans {math.ceil((i['wait_until'] - now).total_seconds())} s."
+    if abs(delta) > i["max_nm"] + 0.05:
+        return f"Recalage de {i['max_nm']:g} NM maximum à la fois : au-delà, demandez au contrôleur."
+    if delta > i["forward_left"] + 0.05:
+        return f"Il vous reste {i['forward_left']:g} NM vers l'avant sur ce vol : au-delà, demandez au contrôleur."
+    if delta > 0 and to_nm >= threshold_nm(f) - 1.0:
+        return "Recalage trop près de la piste : demandez au contrôleur."
+    return None
+
+
+def record_pilot_fix(f: dict, now: datetime, delta: float) -> None:
+    before = float((f.get("pilot_fix") or {}).get("forward_nm") or 0.0)
+    f["pilot_fix"] = {"at": now, "nm": round(delta, 1), "forward_nm": round(before + max(0.0, delta), 2)}
+
+
 def pilot_action_block(f: dict, action: str, now: datetime) -> str | None:
     """Pilote seul : « Entrée en approche » et « Atterrissage » seulement à proximité du point concerné."""
     here = compute_position(f, now)["distance_nm"]
@@ -1214,6 +1319,45 @@ def pilot_action_block(f: dict, action: str, now: datetime) -> str | None:
     if action == "atterrissage" and abs(here - threshold_nm(f)) > LANDING_NEAR_NM:
         return f"Vous devez être proche de la piste ({LANDING_NEAR_NM:g} NM maximum du seuil) pour déclarer l'atterrissage."
     return None
+
+
+# --- Controlled flight: the pilot confirms the steps, the controller gives the instructions --------------------------
+# The controller may confirm a step for a pilot who does not react, CONTROLLER_WAIT_S after the step became possible.
+CONTROLLER_WAIT_S = 120.0
+PILOT_CONFIRMS = ("repoussage", "roulage", "point_attente", "alignement", "remonter_piste", "decollage", "approche",
+                  "atterrissage", "roulage_arrivee", "retour_poste", "repartir", "parking", "terminer")
+PILOT_DECIDES = ("go_around", "interrompre_decollage", "retour_parking")  # safety: the pilot or the controller, at once
+
+
+def pilot_may(f: dict, code: str) -> bool:
+    """Steps a pilot under control declares themselves. Back at the departure stand they may also give the flight up."""
+    return code in PILOT_CONFIRMS + PILOT_DECIDES or (code == "annuler" and f["phase"] == "parking" and bool(f.get("returned_to_stand")))
+
+
+def confirm_block(f: dict, code: str, now: datetime) -> str | None:
+    """Controlled flight: what is still missing before the pilot can confirm this step, or None."""
+    if code == "repoussage" and not f.get("push_plan"):
+        return "Repoussage pas encore donné : le contrôleur doit d'abord choisir la direction."
+    if code == "decollage" and f.get("takeoff_cleared"):
+        return "Décollage déjà confirmé : l'avion s'aligne puis décolle tout seul."
+    return taxi_block(f, ACTIONS[code]["to"], True) or pilot_action_block(f, code, now)
+
+
+def mark_ready(f: dict, now: datetime) -> bool:
+    """Remembers since when each step can be confirmed (engine tick). True when something changed."""
+    old = f.get("ready_at") or {}
+    new = {}
+    for a in allowed_actions(f, "admin", True, True):
+        if a["code"] in PILOT_CONFIRMS and not confirm_block(f, a["code"], now):
+            key = f"{f['phase']}:{a['code']}"
+            new[key] = old.get(key) or now
+    f["ready_at"] = new
+    return new.keys() != old.keys()
+
+
+def controller_may_confirm_at(f: dict, code: str, now: datetime) -> datetime:
+    since = aware((f.get("ready_at") or {}).get(f"{f['phase']}:{code}")) or now
+    return since + timedelta(seconds=CONTROLLER_WAIT_S)
 
 
 def next_point_after_hold(f: dict) -> int | None:
@@ -1229,6 +1373,36 @@ def next_point_after_vector(f: dict) -> int | None:
     d = float(f["progress"].get("anchor_dist", 0.0))
     return next((i for i, w in enumerate(f["route"]) if 0 < i < len(f["route"]) - 1 and w["cum_nm"] > d + 0.05
                  and w.get("kind") not in ("apt", "rwy") and w.get("ident") not in ("TOC", "TOD")), None)
+
+
+ON_ROUTE_NM = 0.5  # placed by hand closer than this to its route: it simply carries on along it
+
+
+def off_track_nm(f: dict, lat: float, lon: float) -> float:
+    """Distance between a place on the map and the closest point of the current track (route or taxi)."""
+    track = f["progress"].get("track")
+    pts, dists = _air(f)[:2] if track == "air" else _taxi(f, track or "")
+    if len(pts) < 2:
+        return 0.0
+    return haversine_nm(lat, lon, *locate(pts, dists, project(pts, dists, lat, lon))[:2])
+
+
+def resume_point(f: dict, now: datetime) -> int | None:
+    """Aircraft placed by hand away from its route: route point it goes to, direct, when it continues.
+    None: it carries on along its track (on the ground, on its route, in its hold)."""
+    mp = f.get("manual_position")
+    if not mp or f["progress"].get("track") != "air" or f["phase"] not in ("en_route", "approche"):
+        return None
+    if f.get("holding") and place_in_hold({**f, "holding": dict(f["holding"])}, mp["lat"], mp["lon"], now):
+        return None
+    off = off_track_nm(f, mp["lat"], mp["lon"])
+    if off <= ON_ROUTE_NM:
+        return None
+    d = snap_distance(f, mp["lat"], mp["lon"])
+    ahead = [i for i, w in enumerate(f["route"]) if 0 < i < len(f["route"]) - 1 and w["cum_nm"] > d + 0.05 and not w.get("hidden")
+             and w.get("kind") not in ("apt", "rwy") and w.get("ident") not in ("TOC", "TOD")]
+    # not the point abeam: the aircraft would have to turn sharply
+    return next((i for i in ahead if f["route"][i]["cum_nm"] > d + min(off / 2, 10.0)), ahead[-1] if ahead else None)
 
 
 def threshold_nm(f: dict) -> float:

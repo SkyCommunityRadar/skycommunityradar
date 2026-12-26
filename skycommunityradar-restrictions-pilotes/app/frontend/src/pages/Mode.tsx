@@ -1,20 +1,30 @@
 import { useState } from "react";
 import LangSwitch from "@/components/LangSwitch";
+import { RoleBadges } from "@/components/Member";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Plane, RadioTower, Lock, Moon, GraduationCap } from "lucide-react";
 import { apiPost, getModeLock } from "@/lib/api";
-import { errMsg, useMe } from "@/lib/hooks";
+import { canTrain, errMsg, useMe } from "@/lib/hooks";
+import { EarlyCloseDialog, useEarlyCheck, type Early } from "@/components/EarlyClose";
 import { endSession } from "@/lib/session";
 import type { InactivityStatus, User } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { isPhone, PHONE_ATC_MSG, phoneAtcMsg } from "@/lib/device";
 
 import { locale, tr, trServer } from "@/lib/i18n";
+import { useLogoSrc } from "@/components/ThemeDecor";
 const ADMIN_MODE_KEY = "sc.admin.uimode";
 type AM = "pilote" | "atc"; // modes soumis à la règle d'inactivité
 type M = AM | "instructeur" | "formation_pilote"; // formation = profils d'entraînement (instructeurs + admins)
+
+const COLOR: Record<M, string> = {
+  pilote: "border-sky-400/40 bg-sky-500/10 text-sky-300",
+  atc: "border-emerald-400/40 bg-emerald-500/10 text-emerald-300",
+  instructeur: "border-orange-400/40 bg-orange-500/10 text-orange-300",
+  formation_pilote: "border-orange-400/40 bg-orange-500/10 text-orange-300",
+};
 
 const fmtDay = (iso: string) => new Date(iso).toLocaleDateString(locale(), { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" });
 
@@ -71,11 +81,20 @@ function Suspended({ mode, st, onSent }: { mode: AM; st: InactivityStatus; onSen
 /** After login: choose Pilote or ATC. A mode the member has no Discord role for stays visible but locked,
  * and a mode suspended for inactivity explains why and lets the member ask for its reactivation. */
 export default function Mode() {
+  const logo = useLogoSrc();
   const me = useMe();
   const qc = useQueryClient();
   const nav = useNavigate();
   const loc = useLocation();
   const [busy, setBusy] = useState<string | null>(null);
+  const check = useEarlyCheck();
+  const [early, setEarly] = useState<Early | null>(null);
+  const [leaving, setLeaving] = useState(false);
+  const leave = async () => {
+    const e = (await check.mutateAsync().catch(() => []))[0];
+    if (e) setEarly(e);
+    else await endSession();
+  };
   const from = (loc.state as { from?: string } | null)?.from;
   // vol actif -> pas d'ATC ; position ATC ouverte -> pas de Pilote (règle appliquée aussi côté serveur)
   const lockQ = useQuery({ queryKey: ["mode-lock"], queryFn: getModeLock, enabled: !!me.data, staleTime: 0 });
@@ -85,7 +104,6 @@ export default function Mode() {
   if (!me.data) return <div className="p-8 font-mono text-sm text-muted-foreground">{tr("Chargement…")}</div>;
   const u = me.data;
   const isAdmin = u.access.admin || u.role === "admin";
-  const canTrain = isAdmin || u.access.instructor;
   const phone = isPhone();
 
   async function choose(mode: M) {
@@ -144,41 +162,40 @@ export default function Mode() {
       icon: RadioTower,
       text: tr("Contrôlez le trafic : ouvrez votre position (sol, tour, approche ou centre) et gérez les vols de votre zone en direct sur le radar."),
     },
-    // profils de formation : instructeurs Discord + admins
-    ...(canTrain
-      ? [
+    // formations : Instructeur ATC -> Formation ATC, Instructeur Pilote -> Formation Pilote, administrateurs -> les deux
+    ...[
           {
             mode: "instructeur" as const,
             title: tr("Formation ATC"),
             icon: GraduationCap,
-            text: tr("Toutes les fonctions ATC (fréquences, strips, contrôle, plan de vol) en bac à sable : rien n'est envoyé sur Discord ni compté sur le profil réel. Aucun droit admin."),
+            text: tr("Un radar vide, à vous seul : ouvrez des fréquences fictives, créez des vols fictifs et contrôlez-les. Rien ne vient du vrai radar, rien n'y est envoyé."),
           },
           {
             mode: "formation_pilote" as const,
             title: tr("Formation Pilote"),
-            icon: Plane,
-            text: tr("Toutes les fonctions pilote (plan de vol, radar, phases) en bac à sable : hors Discord, hors classement et hors règle d'activité. Aucun droit admin."),
+            icon: GraduationCap,
+            text: tr("Un radar vide, à vous seul : créez un vol fictif et montrez-le non contrôlé, puis contrôlé grâce à une fréquence fictive. Rien ne vient du vrai radar."),
           },
-        ]
-      : []),
+        ].filter((c) => canTrain(u, c.mode)),
   ];
 
   return (
-    <div className="relative flex min-h-dvh items-center justify-center bg-[radial-gradient(circle_at_30%_20%,var(--sc-glow)_0%,var(--sc-topbar)_55%)] p-6">
-      <LangSwitch className="absolute right-4 top-4" />
-      <div className={cn("w-full space-y-8", cards.length >= 4 ? "max-w-2xl" : "max-w-3xl")}>
-        <div className="flex items-center gap-3">
-          <img src="/logo.png" alt={tr("SkyCommunity")} className="h-12 w-12 shrink-0 rounded-full bg-white ring-2 ring-[color:var(--sc-accent)]/40" />
+    <div className="relative flex min-h-dvh items-center justify-center bg-[radial-gradient(circle_at_30%_20%,var(--sc-glow)_0%,var(--sc-topbar)_55%)] p-6 pt-[calc(1.5rem+var(--sc-safe-top))]">
+      <LangSwitch className="absolute right-4 top-[calc(1rem+var(--sc-safe-top))]" />
+      <div className="w-full max-w-3xl space-y-7 pt-8 sm:pt-0">
+        <div className="flex items-center gap-4">
+          <img src={logo} alt={tr("SkyCommunity")} className="h-14 w-14 shrink-0 rounded-full bg-white ring-2 ring-[color:var(--sc-accent)]/40" />
           <div>
             <h1 className="text-2xl font-semibold tracking-tight" data-testid="mode-title">{tr("Bonjour {0}, quel poste aujourd'hui ?", [u.display_name])}</h1>
-            <p className="text-sm text-muted-foreground">{tr("Vous pourrez changer de mode à tout moment depuis l'en-tête.")}</p>
+            <p className="text-sm text-muted-foreground">{tr("Vous pourrez changer de mode à tout moment depuis votre profil.")}</p>
+            <RoleBadges roles={u.roles} small className="mt-2" testId="mode-roles" />
           </div>
         </div>
-        <div className={cn("grid gap-5", cards.length >= 4 ? "sm:grid-cols-2" : cards.length > 2 ? "md:grid-cols-3" : "md:grid-cols-2")}>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {cards.map(({ mode, title, icon: Icon, text }) => {
             const isFormation = mode === "instructeur" || mode === "formation_pilote";
             const noRole = isFormation
-              ? !canTrain
+              ? !canTrain(u, mode)
               : !isAdmin && !u.access[mode as AM];
             const st = isFormation ? undefined : u.inactivity?.[mode as AM];
             const suspended = !isAdmin && !noRole && st?.state === "suspendu";
@@ -195,7 +212,7 @@ export default function Mode() {
                 aria-disabled={locked}
                 data-testid={`mode-${mode}-button`}
                 className={cn(
-                  "group relative overflow-hidden rounded-xl border p-4 text-left transition-[transform,border-color,box-shadow] duration-200 sm:p-5",
+                  "group relative overflow-hidden rounded-xl border p-4 text-left transition-[transform,border-color,box-shadow] duration-200 sm:p-5 sm:last:odd:col-span-2",
                   // hauteur adaptée au contenu (plus de carré forcé)
                   locked
                     ? "cursor-not-allowed border-border bg-card/60"
@@ -204,13 +221,13 @@ export default function Mode() {
               >
                 <div className="pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full bg-[color:var(--sc-primary)]/15 blur-2xl" />
                 <div className={cn(locked && "opacity-55")}>
-                  <Icon className="h-8 w-8 text-[color:var(--sc-accent)]" />
-                  <div className="mt-3 flex items-center gap-2 text-lg font-semibold">
+                  <div className="flex items-center gap-3 text-lg font-semibold">
+                    <span className={cn("flex shrink-0 items-center justify-center rounded-lg border", isFormation ? "h-9 w-9" : "h-12 w-12", COLOR[mode])}><Icon className={isFormation ? "h-5 w-5" : "h-6 w-6"} /></span>
                     {title} {noRole && <Lock className="h-4 w-4 text-muted-foreground" />}
                     {suspended && <Moon className="h-4 w-4 text-amber-300" />}
                     {busyReason && <Lock className="h-4 w-4 text-amber-300" />}
                   </div>
-                  <p className="mt-1 text-sm leading-snug text-muted-foreground">{text}</p>
+                  <p className={cn("mt-3 leading-snug text-muted-foreground", isFormation ? "text-xs" : "text-sm")}>{text}</p>
                 </div>
                 {noRole && (
                   <div className="mt-3 rounded-lg border border-border bg-background/50 p-3 text-xs" data-testid={`mode-${mode}-locked`}>
@@ -229,7 +246,8 @@ export default function Mode() {
             );
           })}
         </div>
-        <button onClick={() => endSession()} className="text-xs text-muted-foreground hover:text-foreground" data-testid="mode-logout">{tr("Se déconnecter")}</button>
+        <button onClick={() => void leave()} className="text-xs text-muted-foreground hover:text-foreground" data-testid="mode-logout">{tr("Se déconnecter")}</button>
+        {early && <EarlyCloseDialog e={early} logout busy={leaving} onStay={() => setEarly(null)} onClose={() => { setLeaving(true); void endSession(); }} />}
       </div>
     </div>
   );

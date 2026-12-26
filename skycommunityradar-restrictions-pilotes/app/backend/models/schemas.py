@@ -21,7 +21,9 @@ class Access(BaseModel):
     pilot_lead: bool = False
     admin: bool = False
     creator: bool = False
-    instructor: bool = False  # profil « Pilote ATC (formation) » : fictif, jamais relié à Discord
+    ceo: bool = False  # CEO of a virtual company (lib/companies)
+    instructor_atc: bool = False  # Formation ATC (fictif : lib/training)
+    instructor_pilot: bool = False  # Formation Pilote (fictif : lib/training)
 
 
 class InactivityStatus(BaseModel):
@@ -45,6 +47,7 @@ class UserOut(BaseModel):
     avatar_url: str | None = None
     role: Role
     access: Access
+    roles: list[str] = []  # roles to display (lib/discord_roles.held_roles)
     atc_allowed: bool = False
     simbrief_id: str | None = None
     disabled: bool = False
@@ -100,6 +103,7 @@ class Gate(BaseModel):
     lon: float
     kind: Literal["stand", "gate"] = "stand"
     hdg: float | None = None  # aircraft heading when parked (from the OSM stand lead-in line)
+    auto: bool = False  # spot placed on a real apron, the airport having no stand in OpenStreetMap
 
 
 class Holding(BaseModel):
@@ -211,6 +215,8 @@ class ActionInfo(BaseModel):
     label: str
     confirm: bool
     blocked: str | None = None  # why the action cannot be used yet (e.g. taxi route not entered)
+    wait_until: datetime | None = None  # controller: the pilot confirms first, the controller may do it from then on
+    for_pilot: bool = False  # controller: this confirms the step in the pilot's place
 
 
 class FlightSummary(BaseModel):
@@ -238,13 +244,18 @@ class FlightSummary(BaseModel):
     dep_rwy: str | None = None
     arr_rwy: str | None = None
     vector: dict | None = None  # radar vector in progress (engine.vector_info)
+    ground_kt: int = 0  # ground speed in flight, 0 on the ground
+    pilot_fixed: dict | None = None  # for the responsible controller only: last move made by the pilot {at, nm}
+    atc_move: dict | None = None  # aircraft moved by its controller: {id, at, by, answer: None | ok | wrong, mine (seen by the pilot), ask (still to answer)}
 
 
 class FlightDetail(FlightSummary):
+    company: dict | None = None  # flight made for a company: name, colour, aircraft
     route: list[Waypoint]
     route_string: str | None
     full_route: str | None = None  # « LSGG/04 SID ... STAR LFPG/27R »
     can_delete: bool = False  # administrator / creator
+    abandon_at: datetime | None = None  # landed and not moving: cancelled at that time (pilot only, in the last 15 minutes)
     can_stop_taxi: bool = False  # « Stop / Reprendre » while taxiing (ATC if controlled, pilot otherwise)
     can_edit_dep_rwy: bool = False  # the controller may correct the runway (route re-planned)
     can_edit_arr_rwy: bool = False
@@ -268,6 +279,10 @@ class FlightDetail(FlightSummary):
     approach_note: str | None = None
     pushback_dir: str | None = None
     pushback_to: dict | None = None
+    push_plan: dict | None = None  # pushback given by the controller, started by the pilot
+    can_give_push: bool = False
+    can_nudge: bool = False
+    pilot_fix: dict | None = None  # controlled pilot: limits of their own moves (engine.pilot_fix_info)
     can_control: bool
     can_edit_taxi: bool
     can_edit_gates: bool
@@ -280,6 +295,7 @@ class FlightDetail(FlightSummary):
     can_edit_arr_gate: bool = False
     can_pick_holding: bool = False
     can_edit_profile: bool = False
+    resume_index: int | None = None  # placed by hand away from its route: point it goes to, direct, when it continues
     can_nav: bool = False  # direct / attente (controller in charge, or the pilot when uncontrolled)
     can_vector: bool = False  # radar vectors: the controller in charge only (and administrators), never the pilot
     holding: dict | None = None  # attente en cours / demandée (engine.holding_info)
@@ -344,6 +360,12 @@ class ActionIn(BaseModel):
     gate_ref: str | None = Field(default=None, max_length=40)
 
 
+class PushPlanIn(BaseModel):
+    version: int
+    pushback_dir: Literal["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+    pushback_to: LatLon
+
+
 class ControlIn(BaseModel):
     op: Literal["pause", "resume", "set_waypoint", "set_progress", "set_position", "clear_position", "direct_to"]
     version: int
@@ -378,6 +400,11 @@ class GatesIn(BaseModel):
     version: int
 
 
+class PositionAnswerIn(BaseModel):
+    id: str = Field(max_length=40)  # the move being answered: a newer one is never confirmed by mistake
+    ok: bool
+
+
 class TaxiStopIn(BaseModel):
     version: int
     stop: bool  # True = stop where it is, False = resume the taxi route
@@ -395,6 +422,7 @@ class StepIn(BaseModel):
 
 
 class SimbriefConfirmIn(BaseModel):
+    aircraft_id: str | None = Field(default=None, max_length=40)  # flight for the company, with this aircraft
     dep_gate: str = Field(min_length=1, max_length=20)  # mandatory: the aircraft starts at its stand
     arr_gate: str | None = Field(default=None, max_length=20)
 
@@ -413,6 +441,7 @@ class ForcePhaseIn(BaseModel):
 class SimbriefFetchIn(BaseModel):
     # SimBrief "Pilot ID" (numeric, shown in SimBrief > Account Settings).
     pilot_id: str = Field(pattern=r"^\s*\d{1,10}\s*$")
+    aircraft_id: str | None = Field(default=None, max_length=40)  # aircraft of the company: the plan must match it
 
 
 class AirportRef(BaseModel):
@@ -446,7 +475,8 @@ class SimbriefPreview(BaseModel):
 
 # ---------- leaderboard ----------
 class LeaderEntry(BaseModel):
-    rank: int
+    rank: int | None = None  # None = registered, but no hour yet: listed after the ranking
+    roles: list[str] = []
     user_id: str | None = None
     name: str
     avatar_url: str | None = None
@@ -458,6 +488,7 @@ class LeaderEntry(BaseModel):
     score: float = 0
     stars: int
     level: str | None = None
+    style: dict[str, str] = {}  # look bought in the shop
 
 
 class Leaderboard(BaseModel):
@@ -534,6 +565,15 @@ class PreopeningIn(AtcPositionIn):
     start_at: datetime
 
 
+class PreopeningStaff(BaseModel):
+    """Who holds, or will hold, one position of the airport around the time of a pre-opening."""
+    position: Literal["APP", "TWR", "GND"]
+    state: Literal["self", "open", "announced", "planned", "none"]
+    controller: str | None = None
+    user_id: str | None = None
+    at: str | None = None  # HH:MM UTC, when it starts later than the pre-opening
+
+
 class Preopening(BaseModel):
     id: str
     user_id: str
@@ -551,6 +591,8 @@ class Preopening(BaseModel):
     can_cancel: bool = False  # direct cancellation (Responsable ATC, administrators)
     can_request_cancel: bool = False  # the controller himself: request with a mandatory reason
     can_decide: bool = False  # accept / refuse a pending request
+    languages: str | None = None
+    staff: list[PreopeningStaff] = []  # list only; empty for a centre
 
 
 class FrequencyInfo(BaseModel):
@@ -561,6 +603,8 @@ class FrequencyInfo(BaseModel):
     name: str | None = None
     open_positions: list[str] = []
     missing_before: list[str] = []  # positions that must be open first (APP -> TWR -> GND)
+    big: bool = False  # big airport (lib/atc_levels)
+    level_block: str | None = None  # why the level of this controller does not allow it
 
 
 class Handover(BaseModel):
@@ -592,6 +636,7 @@ class AtcPosition(BaseModel):
     tracon_id: str | None
     opened_at: datetime
     last_seen: datetime
+    locked: bool = False  # voice channel closed to newcomers (lib/frequency_lock)
     training: bool = False  # position fictive d'instructeur (formation) : invisible des autres, aucun envoi à Discord
 
 
@@ -645,10 +690,23 @@ class Interaction(BaseModel):
     at: datetime
     snoozed: bool = False  # reminder paused (« plus tard »): the opinion can still be given
     deadline: datetime | None = None  # last moment to give it
+    in_flight: bool = False  # the controller closed the frequency, the flight goes on
 
 
 class ReviewDecisionIn(BaseModel):
     decision: Literal["accept", "reject"]
+
+
+class Badge(BaseModel):
+    key: str
+    side: Literal["pilote", "atc", "tous", "compagnie"]
+    name: str
+    what: str  # what to do to win it
+    goal: int
+    value: int  # how far the member is
+    at: datetime | None = None  # won on
+    reward: int = 0  # credits it brings, once
+    credit: int = 0  # how far the member is for these credits (flights with a controller)
 
 
 class PublicProfile(BaseModel):
@@ -673,6 +731,16 @@ class PublicProfile(BaseModel):
     is_admin: bool = False
     is_atc_lead: bool = False
     is_pilot: bool = True
+    roles: list[str] = []  # same list as in the administration
+    level_atc: str | None = None
+    atc_grade: dict | None = None  # level that opens the positions (lib/atc_levels)
+    # next title and the hours it takes (None = last one reached)
+    next_level: tuple[float, float, str] | None = None  # hours of the current title, hours of the next one, its name
+    next_level_atc: tuple[float, float, str] | None = None
+    badges: list[Badge] = []
+    company: dict | None = None  # company of the member right now
+    style: dict[str, str] = {}  # look bought in the shop (lib/shop)
+    wallet: int | None = None  # credits: only on one's own profile
     can_delete: bool = False  # the viewer (administrator / creator) may delete this profile
 
 

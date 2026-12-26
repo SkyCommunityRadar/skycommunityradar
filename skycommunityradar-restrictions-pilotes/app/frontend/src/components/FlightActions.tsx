@@ -1,20 +1,20 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   MoveRight,
-  ChevronLeft, ChevronRight, CircleX, Flag, Hand, Headset, Info, MoveDown, Navigation, Pause, PlaneLanding,
+  ChevronLeft, ChevronRight, CircleX, Clock, Flag, Hand, Headset, Info, MoveDown, Navigation, Pause, PlaneLanding,
   PlaneTakeoff, Play, Redo2, Route, ShieldCheck, SquareParking, Undo2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { apiPost } from "@/lib/api";
-import { useFlightMutation } from "@/lib/hooks";
+import { useFlightMutation, useIsTraining } from "@/lib/hooks";
 import type { FlightEditing } from "@/lib/useFlightEditing";
 import RejectedTakeoff from "@/components/RejectedTakeoff";
 import type { ActionInfo, FlightDetail } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-import { tr, trServer } from "@/lib/i18n";
+import { toward, tr, trServer } from "@/lib/i18n";
 import { PHASE_COLORS, PHASE_LABELS } from "@/lib/phases";
 const ACTIVE = new Set([
   "preparation", "repoussage", "roulage", "point_attente", "alignement", "decollage", "en_route", "approche",
@@ -54,6 +54,60 @@ function Notice({ tone, icon: Icon, children, testId }: { tone: "info" | "ok" | 
     >
       <Icon className="mt-0.5 h-4 w-4 shrink-0" />
       <span>{children}</span>
+    </div>
+  );
+}
+
+/** What the controller has to do (or what happens by itself) before the pilot can confirm this step. */
+const MISSING: Record<string, string> = {
+  roulage: "Tracez d'abord le roulage",
+  roulage_arrivee: "Tracez d'abord le roulage",
+  approche: "Automatique à l'entrée de la STAR",
+  atterrissage: "Automatique au seuil de piste",
+  decollage: "Déjà confirmé, l'avion s'aligne",
+};
+
+/** Controller: steps the PILOT has to confirm. After 2 minutes without an answer the controller may do it instead. */
+function PilotSteps({ actions, disabled, onConfirm }: { actions: ActionInfo[]; disabled: boolean; onConfirm: (a: ActionInfo) => void }) {
+  const training = useIsTraining(); // the trainer plays the pilot: the answer comes when they want
+  const [now, setNow] = useState(() => Date.now());
+  const waiting = actions.some((a) => a.wait_until);
+  useEffect(() => {
+    if (!waiting) return;
+    const t = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, [waiting]);
+  return (
+    <div className="overflow-hidden rounded-xl border border-border bg-background/40" data-testid="pilot-steps">
+      <p className="flex items-center gap-1.5 border-b border-border px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+        <Clock className="h-3.5 w-3.5" />{tr("En attente du pilote")}
+      </p>
+      <ul className="divide-y divide-border/70">
+        {actions.map((a) => {
+          const Icon = ICONS[a.code] ?? ChevronRight;
+          const left = a.wait_until ? Math.min(120, Math.max(0, Math.ceil((Date.parse(a.wait_until) - now) / 1000))) : 0;
+          return (
+            <li key={a.code} className="flex min-h-12 items-center gap-2.5 px-3 py-2" data-testid={`pilot-step-${a.code}`}>
+              <Icon className={cn("h-4 w-4 shrink-0", a.blocked && !a.wait_until ? "text-muted-foreground/60" : "text-[color:var(--sc-accent)]")} />
+              <span className="min-w-0 flex-1 leading-tight">
+                <span className={cn("block text-sm font-semibold", a.blocked && !a.wait_until && "text-muted-foreground")}>{tr(a.label)}</span>
+                {a.blocked && (
+                  <span className="block text-[11px] text-muted-foreground">
+                    {a.wait_until
+                      ? tr("Vous pourrez confirmer à sa place dans {0}", [`${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`])
+                      : MISSING[a.code] ? tr(MISSING[a.code]) : trServer(a.blocked)}
+                  </span>
+                )}
+              </span>
+              {!a.blocked && (
+                <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={() => onConfirm(a)} data-testid={`confirm-for-pilot-${a.code}`}>
+                  {training ? tr("Réponse du pilote") : tr("Confirmer à sa place")}
+                </Button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }
@@ -101,7 +155,8 @@ export default function FlightActions({ flight, ed, part }: { flight: FlightDeta
   const canStep = ACTIVE.has(flight.phase) && flight.phase !== "suspendu" && !locked;
   const progress = flight.allowed_actions.filter((a) => !DANGER.has(a.code));
   // after landing, taxiing to the gate is the normal next step: it comes first, before the go-around
-  const uniqProgress = progress.filter((a, i, arr) => arr.findIndex((x) => x.code === a.code) === i)
+  const pilotSteps = progress.filter((a) => a.for_pilot);
+  const uniqProgress = progress.filter((a) => !a.for_pilot).filter((a, i, arr) => arr.findIndex((x) => x.code === a.code) === i)
     .sort((x, y) => Number(GREEN_ACTIONS.has(y.code)) - Number(GREEN_ACTIONS.has(x.code)));
   const danger = flight.allowed_actions.filter((a) => DANGER.has(a.code));
   const notStarted = flight.position.distance_nm === 0; // waiting at the start of its route (exit after an interrupted take-off)
@@ -116,7 +171,7 @@ export default function FlightActions({ flight, ed, part }: { flight: FlightDeta
   const click = (a: ActionInfo) =>
     a.code === "interrompre_decollage" || a.code === "retour_parking"
       ? setReject(a.code)
-      : a.code === "repoussage"
+      : a.code === "repoussage" && !flight.push_plan // otherwise already given by the controller
       ? setAskPush(true)
       : a.code === "go_around"
       ? (setCircuit(String(flight.arr_rwy ?? "").toUpperCase().endsWith("R") ? "right" : "left"),
@@ -201,7 +256,7 @@ export default function FlightActions({ flight, ed, part }: { flight: FlightDeta
       {flight.controlled && !flight.is_controller && (
         <Notice tone="info" icon={Headset} testId="controlled-notice">
           {flight.is_owner
-            ? tr("Vol contrôlé par {0} ({1}) : suivez ses instructions, il fait évoluer le vol.", [flight.controller_name, flight.controller_callsign])
+            ? tr("Vol contrôlé par {0} ({1}) : il vous donne les instructions, vous confirmez chaque étape.", [flight.controller_name, flight.controller_callsign])
             : tr("Ce vol relève de {0} ({1}) : consultation seulement.", [flight.controller_callsign, flight.controller_name])}
         </Notice>
       )}
@@ -235,8 +290,8 @@ export default function FlightActions({ flight, ed, part }: { flight: FlightDeta
             className="space-y-2 rounded-xl border border-[color:var(--sc-accent)]/50 bg-[color:var(--sc-accent)]/8 p-4"
             data-testid="pushback-click"
           >
-            <p className="text-sm font-semibold">{tr("Repoussage, nez vers le {0}", [ed.pushLabel?.toLowerCase()])}</p>
-            <p className="text-xs text-muted-foreground">{tr("2. Cliquez sur la carte l'endroit où l'avion doit s'arrêter (entre 10 et 400 m du poste). Le repoussage démarre aussitôt.")}</p>
+            <p className="text-sm font-semibold">{tr("Repoussage, nez vers {0}", [toward(ed.pushLabel ?? "")])}</p>
+            <p className="text-xs text-muted-foreground">{tr("2. Cliquez sur la carte l'endroit où l'avion doit s'arrêter (entre 10 et 400 m du poste).")}{" "}{flight.can_give_push ? tr("Le pilote le démarre ensuite.") : tr("Le repoussage démarre aussitôt.")}</p>
             <div className="flex gap-2">
               <Button size="sm" variant="outline" onClick={() => { ed.setMode("view"); setAskPush(true); }}>{tr("Changer de direction")}</Button>
               <Button size="sm" variant="ghost" onClick={() => ed.setMode("view")} data-testid="pushback-click-cancel">{tr("Annuler")}</Button>
@@ -310,8 +365,17 @@ export default function FlightActions({ flight, ed, part }: { flight: FlightDeta
             {flight.phase === "decollage" && progress.some((a) => a.code === "interrompre_decollage") && (
               <p className="text-xs text-muted-foreground" data-testid="rejected-takeoff-note">{tr("Décollage interrompu ? Choisissez de revenir au point d'attente pour redécoller, ou de rentrer au parking.")}</p>
             )}
-            {progress.length > 0 && (
-              <div className={cn("grid gap-2", progress.length > 1 ? "grid-cols-2" : "grid-cols-1")} data-testid="flight-actions">
+            {flight.can_give_push && (
+              <button type="button" disabled={m.isPending} onClick={() => setAskPush(true)}
+                className={cn("flex min-h-12 w-full items-center justify-center gap-2 rounded-xl px-3 text-sm font-semibold transition-colors disabled:opacity-50",
+                  flight.push_plan ? "border border-border bg-background/40 text-foreground hover:bg-secondary" : "bg-[color:var(--sc-primary)] text-white hover:bg-[color:var(--sc-primary-hover)]")}
+                data-testid="give-pushback">
+                <MoveDown className="h-5 w-5" /> {flight.push_plan ? tr("Modifier le repoussage donné") : tr("Donner le repoussage")}
+              </button>
+            )}
+            {pilotSteps.length > 0 && <PilotSteps actions={pilotSteps} disabled={m.isPending} onConfirm={click} />}
+            {uniqProgress.length > 0 && (
+              <div className={cn("grid gap-2", uniqProgress.length > 1 ? "grid-cols-2" : "grid-cols-1")} data-testid="flight-actions">
                 {uniqProgress.map((a, i) => {
                   const Icon = ICONS[a.code] ?? ChevronRight;
                   return (
@@ -330,7 +394,7 @@ export default function FlightActions({ flight, ed, part }: { flight: FlightDeta
                           : i === 0
                           ? "bg-[color:var(--sc-primary)] text-white shadow-[color:var(--sc-primary)]/30 hover:bg-[color:var(--sc-primary-hover)]"
                           : "border border-[color:var(--sc-primary)]/50 bg-[color:var(--sc-primary)]/10 text-[color:var(--sc-accent-softer)] hover:bg-[color:var(--sc-primary)]/20",
-                        progress.length % 2 === 1 && i === 0 && progress.length > 1 && "col-span-2",
+                        uniqProgress.length % 2 === 1 && i === 0 && uniqProgress.length > 1 && "col-span-2",
                       )}
                       data-testid={`action-${a.code}`}
                     >
@@ -340,7 +404,7 @@ export default function FlightActions({ flight, ed, part }: { flight: FlightDeta
                 })}
               </div>
             )}
-            {progress.filter((a) => a.blocked).map((a) => (
+            {uniqProgress.filter((a) => a.blocked).map((a) => (
               <Notice key={`b-${a.code}`} tone="info" icon={Hand} testId={`blocked-${a.code}`}>
                 {trServer(a.blocked!)}
               </Notice>

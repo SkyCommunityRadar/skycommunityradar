@@ -5,20 +5,21 @@ Service needed by a flight depends on its phase (sol = GND, tour = TWR, approche
 Delegation on an airport:
   - APP alone handles APP + TWR + GND;  APP + TWR: TWR also handles GND;  APP + TWR + GND: each its own service.
   - No airport position open: the CTR whose sector contains the airport handles the three services.
-En route: an APP covers the aircraft within its radius around its airport, otherwise the CTR whose sector contains it.
+En route: the APP whose zone contains the aircraft (approach_for), otherwise the CTR whose sector contains it.
 """
 
 from datetime import datetime, timedelta
 from functools import lru_cache
+from math import cos, radians
 
 from lib import airspace
 from lib.db import db
-from lib.engine import compute_position
+from lib.engine import arrival_taxi_open, compute_position, current_distance, track_length
 from lib.geo import haversine_nm
 
 ONLINE_S = 600  # a position without heartbeat (radar polling every 2 s) for 10 min has lost its connection (tolerates hidden/throttled tabs)
 AIRPORT_ORDER = ("APP", "TWR", "GND")  # mandatory opening order
-APP_RADIUS_NM = 30.0
+APP_RADIUS_NM = 30.0  # airports without a real approach boundary
 # Positions able to provide each airport service, best first.
 CHAIN = {"GND": ("GND", "TWR", "APP"), "TWR": ("TWR", "APP"), "APP": ("APP",)}
 
@@ -32,15 +33,9 @@ PHASE_SERVICE = {
 
 
 async def online_positions(now: datetime, user: dict | None = None) -> list[dict]:
-    """Positions ATC réelles. En mode formation (instructeur), on y ajoute ses positions fictives
-    pour qu'il puisse s'entraîner au contrôle — elles restent hors Discord / classement."""
+    """Positions ATC ouvertes : les vraies, ou celles de l'espace fictif du formateur (lib/training)."""
     since = now - timedelta(seconds=ONLINE_S)
-    docs = await db.atc_positions.find({"last_seen": {"$gte": since}}, {"_id": 0}).to_list(500)
-    if user and user.get("role") == "instructeur":
-        train = await db.atc_training_positions.find({"user_id": user["id"]}, {"_id": 0}).to_list(20)
-        # Positions de formation : visibles uniquement pour le contexte de cet instructeur
-        docs = list(docs) + train
-    return docs
+    return await db.atc_positions.find({"last_seen": {"$gte": since}}, {"_id": 0}).to_list(500)
 
 
 # ---------- geometry ----------
@@ -61,13 +56,29 @@ def _in_polygon(lat: float, lon: float, poly: list) -> bool:
     return bool(poly) and _in_ring(lat, lon, poly[0]) and not any(_in_ring(lat, lon, h) for h in poly[1:])
 
 
-@lru_cache(maxsize=1)
-def _fir_by_id() -> dict[str, dict]:
-    return {f["properties"]["id"]: f for f in airspace.features("fir")}
+@lru_cache(maxsize=2)
+def _by_id(kind: str) -> dict[str, dict]:
+    return {f["properties"]["id"]: f for f in airspace.features(kind)}
 
 
 def fir_contains(fir_id: str | None, lat: float, lon: float) -> bool:
-    f = _fir_by_id().get(fir_id or "")
+    return zone_contains("fir", fir_id, lat, lon)
+
+
+@lru_cache(maxsize=2000)
+def tracon_area(tracon_id: str) -> float:
+    """Relative size of an approach zone."""
+    f = _by_id("tracon")[tracon_id]
+    g = f["geometry"]
+    total = 0.0
+    for poly in [g["coordinates"]] if g["type"] == "Polygon" else g["coordinates"]:
+        r = poly[0]
+        total += abs(sum(r[i - 1][0] * r[i][1] - r[i][0] * r[i - 1][1] for i in range(len(r)))) / 2
+    return total * cos(radians((f["bbox"][0] + f["bbox"][2]) / 2))
+
+
+def zone_contains(kind: str, zone_id: str | None, lat: float, lon: float) -> bool:
+    f = _by_id(kind).get(zone_id or "")
     if not f:
         return False
     s, w, n, e = f["bbox"]
@@ -109,6 +120,36 @@ def service_of(f: dict) -> tuple[str | None, str]:
     return icao, service
 
 
+def approach_for(f: dict, positions: list[dict], lat: float, lon: float, now: datetime) -> dict | None:
+    """The approach in charge of an aircraft en route. The real boundaries are flat and a large one can cover a smaller
+    one entirely (Orly inside Roissy), so where several open zones cover the aircraft:
+      1. it stays with the approach of its own airport: departure in the first half of the flight, then arrival;
+      2. an aircraft only passing through goes to the smallest zone; the larger one keeps the rest, and all of it when
+         it is open alone (the map always shows the whole zones);
+      3. an airport without a boundary (30 NM circle) comes after every real zone.
+    The order in which the frequencies were opened never matters."""
+    zones, circles = [], []
+    for p in positions:
+        if p["type"] != "APP" or p.get("lat") is None:
+            continue
+        dist = haversine_nm(lat, lon, p["lat"], p["lon"])
+        if p.get("tracon_id") in _by_id("tracon"):
+            if zone_contains("tracon", p["tracon_id"], lat, lon):
+                zones.append(((tracon_area(p["tracon_id"]), dist, p["callsign"]), p))
+        elif dist <= APP_RADIUS_NM:
+            circles.append(((dist, p["callsign"]), p))
+    if not zones and not circles:
+        return None
+    ends = [f["departure"], f["arrival"]]
+    if current_distance(f, now) > track_length(f, "air") / 2:
+        ends.reverse()
+    for icao in ends:
+        for _, p in zones + circles:
+            if p.get("airport") == icao:
+                return p
+    return min(zones or circles, key=lambda x: x[0])[1]
+
+
 def responsible(f: dict, positions: list[dict], now: datetime) -> dict | None:
     """The one position responsible for this flight right now, or None (uncontrolled)."""
     if f["phase"] in ("termine", "annule") or not positions:
@@ -118,9 +159,8 @@ def responsible(f: dict, positions: list[dict], now: datetime) -> dict | None:
         return airport_controller(positions, icao, service)
     pos = compute_position(f, now)
     lat, lon = pos["lat"], pos["lon"]
-    for p in positions:  # an approach covers the aircraft near its airport
-        if p["type"] == "APP" and p.get("lat") is not None and haversine_nm(lat, lon, p["lat"], p["lon"]) <= APP_RADIUS_NM:
-            return p
+    if app := approach_for(f, positions, lat, lon, now):
+        return app
     for p in positions:
         if p["type"] == "CTR" and fir_contains(p.get("fir_id"), lat, lon):
             return p
@@ -182,7 +222,9 @@ class Ctx:
         return not self.responsible(f) and not covers_airport(self.positions, f["arrival"])
 
     def can_taxi(self, f: dict, kind: str) -> bool:
-        """Taxi routes: the controller providing the ground service of that airport (or admin)."""
+        """Taxi routes: the controller providing the ground service of that airport (or admin). At the arrival, from the landing on."""
+        if kind == "taxi_in" and not arrival_taxi_open(f):
+            return False
         if self.is_admin:
             return True
         if self.user.get("role") in ("pilote", "formation_pilote"):  # vol non contrôlé : le pilote saisit son taxi
@@ -205,13 +247,46 @@ async def ctx_for(user: dict, now: datetime) -> Ctx:
     return Ctx(await online_positions(now, user), user, now)
 
 
+# Time under control: what earns credits (lib/money, lib/badges). Nothing at the stand (preparation, parking) nor while
+# the flight is suspended; in the air only while the aircraft moves (never frozen by hand or paused); on the ground at
+# most GROUND_MAX_S for the whole flight, so waiting on a taxiway brings nothing more.
+AIRBORNE = {"decollage", "en_route", "approche"}
+ON_GROUND = {"repoussage", "roulage", "point_attente", "alignement", "atterrissage", "roulage_arrivee"}
+GROUND_MAX_S = 20 * 60
+CONTROL_EVERY_S = 10.0
+_counted_at: datetime | None = None
+
+
+def _control_step(now: datetime) -> float:
+    """Seconds to add to the flights under control, once every CONTROL_EVERY_S (0 in between). A stop of the server
+    adds nothing for the time it lasted."""
+    global _counted_at
+    before = _counted_at
+    if before is not None and 0 <= (now - before).total_seconds() < CONTROL_EVERY_S:
+        return 0.0
+    _counted_at = now
+    return 0.0 if before is None else min(max(0.0, (now - before).total_seconds()), 3 * CONTROL_EVERY_S)
+
+
 async def record_controllers(now: datetime) -> None:
-    """Engine tick: remembers every controller who was responsible for a flight (profile « vols contrôlés »)."""
-    from lib.engine import ACTIVE
+    """Engine tick: remembers every controller who was responsible for a flight (profile « vols contrôlés »), and for
+    how long each flight was under control. Nobody controls their own flight."""
+    from lib.engine import ACTIVE, is_moving
+    step = _control_step(now)
     positions = await online_positions(now)
     if not positions:
         return
     async for f in db.flights.find({"phase": {"$in": ACTIVE}}, {"_id": 0}):
         r = responsible(f, positions, now)
-        if r and r["user_id"] not in (f.get("controllers") or []):
+        if not r:
+            continue
+        if r["user_id"] != f["pilot_id"] and all(t["id"] != f["id"] for t in r.get("traffic") or []):  # lib/early_close
+            await db.atc_positions.update_one({"id": r["id"]}, {"$addToSet": {"traffic": {"id": f["id"], "callsign": f["callsign"]}}})
+        if r["user_id"] not in (f.get("controllers") or []):
             await db.flights.update_one({"id": f["id"]}, {"$addToSet": {"controllers": r["user_id"]}})
+        if not step or r["user_id"] == f["pilot_id"]:
+            continue
+        if f["phase"] in AIRBORNE and is_moving(f):
+            await db.flights.update_one({"id": f["id"]}, {"$inc": {"control_s": step}})
+        elif f["phase"] in ON_GROUND and (more := min(step, GROUND_MAX_S - float(f.get("control_ground_s") or 0))) > 0:
+            await db.flights.update_one({"id": f["id"]}, {"$inc": {"control_s": more, "control_ground_s": more}})

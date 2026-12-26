@@ -7,7 +7,7 @@ import { apiPost } from "@/lib/api";
 import { errMsg, useFlightEvents } from "@/lib/hooks";
 import { ROLE_LABELS, fmtDateTime } from "@/lib/phases";
 
-import { tr } from "@/lib/i18n";
+import { tr, trServer } from "@/lib/i18n";
 export default function EventTimeline({ flightId, canNote }: { flightId: string; canNote: boolean }) {
   const ev = useFlightEvents(flightId);
   const qc = useQueryClient();
@@ -46,11 +46,11 @@ export default function EventTimeline({ flightId, canNote }: { flightId: string;
         {(ev.data ?? []).map((e) => (
           <li key={e.id} className="border-l-2 border-sky-700/60 pl-2.5 text-xs" data-testid="event-item">
             <div className="flex justify-between gap-2">
-              <span className="text-foreground">{e.label}</span>
+              <span className="text-foreground">{trServer(e.label)}</span>
               <span className="font-mono text-[10px] text-muted-foreground shrink-0">{fmtDateTime(e.at)}</span>
             </div>
             <div className="text-[11px] text-muted-foreground">
-              {e.actor_name} ({ROLE_LABELS[e.actor_role] ?? e.actor_role}){e.details ? ` — ${e.details}` : ""}
+              {e.actor_name} ({ROLE_LABELS[e.actor_role] ?? e.actor_role}){e.details ? ` — ${trServer(e.details)}` : ""}
             </div>
           </li>
         ))}

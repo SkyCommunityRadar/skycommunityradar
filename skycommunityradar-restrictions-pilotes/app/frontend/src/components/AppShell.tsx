@@ -1,22 +1,28 @@
-import { useEffect, useState, type ReactNode } from "react";
-import LangSwitch from "@/components/LangSwitch";
+import { EarlyCloseDialog, useEarlyCheck, type Early } from "@/components/EarlyClose";
+import Notepad, { NotepadButton } from "@/components/Notepad";
+import TrainingBar from "@/components/TrainingBar";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import TopSearch from "@/components/TopSearch";
 import { Link, NavLink, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { motion } from "motion/react";
 import HandoverNotice from "@/components/HandoverNotice";
-import { Bell, Megaphone, LogOut, Radar, RadioTower, Star, X, PlusCircle, History, UserRound, ShieldCheck, Trophy, PanelLeftClose, PanelLeftOpen, Lock, CalendarDays, Activity, AlertTriangle, Heart, ChevronDown } from "lucide-react";
+import { CircleX, Award, Bell, Building2, Megaphone, LogOut, Radar, RadioTower, Star, X, PlusCircle, History, UserRound, ShieldCheck, Trophy, PanelLeftClose, PanelLeftOpen, Lock, CalendarDays, Activity, AlertTriangle, Heart, Menu, PartyPopper, ShoppingBag } from "lucide-react";
 import { ApiError, apiGet, apiPost, getModeLock } from "@/lib/api";
-import { errMsg, useMe } from "@/lib/hooks";
+import { canTrain, errMsg, useMe } from "@/lib/hooks";
 import { endSession } from "@/lib/session";
-import type { User } from "@/lib/types";
+import type { Notif, User } from "@/lib/types";
+import { BadgeParty } from "@/components/Achievements";
 import { cn } from "@/lib/utils";
 import { isPhone, phoneAtcMsg } from "@/lib/device";
 
 import { labels, locale, tr, trServer } from "@/lib/i18n";
 import { DONATE_URL } from "@/lib/siteConfig";
-import { ThemeGarland, ThemeHat, ThemeScene } from "@/components/ThemeDecor";
+import VersionBadge from "@/components/VersionBadge";
+import { ThemeGarland, ThemeHat, ThemeScene, useLogoSrc } from "@/components/ThemeDecor";
 import { ReviewPrompt, reviewKey } from "@/components/Reviews";
+import PartnerBar from "@/components/PartnerBar";
 import AtisBanner from "@/components/AtisBanner";
 export const DISCORD_INVITE = "https://discord.gg/xjhTqW3N7d";
 const SIDEBAR_KEY = "sc.sidebar.collapsed";
@@ -44,12 +50,13 @@ function UtcClock() {
   }, []);
   const online = q.isSuccess;
   return (
-    <div className="flex h-9 items-center gap-1.5 rounded-md border border-border bg-background/60 px-1.5 font-mono text-xs sm:gap-2 sm:px-2.5 sm:text-sm" data-testid="utc-clock" title="UTC">
+    <div className="sc-chip ml-auto flex shrink-0 items-center gap-1.5 px-2 font-mono text-xs min-[430px]:gap-2 min-[430px]:px-3 sm:px-3.5 sm:text-sm" data-testid="utc-clock" title="UTC">
       <span className={cn("h-2 w-2 rounded-full sync-dot", online ? "bg-emerald-400" : "bg-red-400")} data-testid="sync-status" data-online={online} title={online ? tr("Synchronisé") : tr("Hors ligne — reconnexion…")} />
       <span className="tabular-nums tracking-wider" data-testid="server-time">
-        {new Date(now + offset).toISOString().slice(11, 19)}
+        {new Date(now + offset).toISOString().slice(11, 16)}
+        <span className="hidden min-[430px]:inline">{new Date(now + offset).toISOString().slice(16, 19)}</span>
       </span>
-      <span className="hidden text-[10px] text-muted-foreground sm:inline sm:text-[11px]">{tr("UTC")}</span>
+      <span className="hidden text-[10px] text-muted-foreground min-[375px]:inline sm:text-[11px]">{tr("UTC")}</span>
     </div>
   );
 }
@@ -76,25 +83,24 @@ export function useUiMode(user: User | undefined): UiMode {
   return user.role === "atc" ? "atc" : "pilote";
 }
 
-/** True in Formation ATC (fictive positions panel). */
+/** True in the two training profiles: everything shown is fictive (see TrainingBar). */
 export function useIsFormation(user: User | undefined): boolean {
-  return user?.role === "instructeur";
+  return user?.role === "instructeur" || user?.role === "formation_pilote";
 }
 
-function ModeSwitch({ user, mode }: { user: User; mode: UiMode }) {
+/** Role in use (Pilote, ATC, formations): chosen after login, then changed from the profile page. */
+export function ModeSwitch({ user, mode }: { user: User; mode: UiMode }) {
   const qc = useQueryClient();
   const nav = useNavigate();
   const [busy, setBusy] = useState(false);
   const isFullAdmin = user.role === "admin";
-  const canTrain = user.access.admin || user.access.instructor || isFullAdmin || user.role === "instructeur";
   const suspended = (m: UiMode) => !user.access.admin && user.role !== "admin" && user.inactivity?.[m]?.state === "suspendu";
   const canAtc = isFullAdmin || user.access.admin || (user.access.atc && !suspended("atc"));
   const canPilot = isFullAdmin || user.access.admin || (user.access.pilote && !suspended("pilote"));
-  // Highlight: formation ATC, formation pilote (role pilote + came from training — we only know instructeur for sure), or normal mode
+  // Highlight: the member's own training (whatever the side shown in it), or the normal mode
+  const trainings = (["instructeur", "formation_pilote"] as const).filter((m) => canTrain(user, m));
   const current: UiMode | TrainMode =
-    user.role === "instructeur" ? "instructeur"
-    : user.role === "formation_pilote" ? "formation_pilote"
-    : mode;
+    user.role === "instructeur" || user.role === "formation_pilote" ? trainings.find((m) => m === user.role) ?? trainings[0] ?? user.role : mode;
   const pick = async (m: UiMode | TrainMode) => {
     if (busy) return;
     if (m === current) return;
@@ -161,112 +167,66 @@ function ModeSwitch({ user, mode }: { user: User; mode: UiMode }) {
   const options: (UiMode | TrainMode)[] = [
     "pilote",
     "atc",
-    ...(canTrain ? (["instructeur", "formation_pilote"] as const) : []),
+    ...trainings,
   ];
   const labelOf = (m: UiMode | TrainMode) =>
     m === "pilote" ? tr("Pilote")
     : m === "atc" ? "ATC"
-    : m === "instructeur" ? tr("Form. ATC")
-    : tr("Form. Pilote");
-  const [open, setOpen] = useState(false);
-  // Ferme le menu mobile au clic extérieur / Escape
-  useEffect(() => {
-    if (!open) return;
-    const onDoc = (e: MouseEvent | TouchEvent) => {
-      const t = e.target as HTMLElement | null;
-      if (t && !t.closest("[data-testid=mode-switch]")) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
-    document.addEventListener("mousedown", onDoc);
-    document.addEventListener("touchstart", onDoc);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDoc);
-      document.removeEventListener("touchstart", onDoc);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
+    : m === "instructeur" ? tr("Formation ATC")
+    : tr("Formation Pilote");
   return (
-    <div className="relative z-[80]" data-testid="mode-switch">
-      {/* Mobile / tablette : menu déroulant bien tappable (évite le bug sur le radar) */}
-      <div className="relative xl:hidden">
+    <div className="grid grid-cols-2 gap-1 rounded-lg border border-border bg-background/60 p-1 text-sm" role="radiogroup" aria-label={tr("Rôle utilisé")} data-testid="mode-switch">
+      {options.map((m) => (
         <button
+          key={m}
           type="button"
+          role="radio"
+          aria-checked={current === m}
+          onClick={() => pick(m)}
           disabled={busy}
-          onClick={() => setOpen((o) => !o)}
-          aria-haspopup="listbox"
-          aria-expanded={open}
-          className="flex h-9 items-center gap-1.5 rounded-lg border border-border bg-background/90 px-2.5 py-1.5 text-sm font-semibold text-foreground shadow-sm backdrop-blur"
-          data-testid="mode-switch-mobile-trigger"
+          className={cn(
+            "sc-press relative z-10 flex h-10 items-center justify-center gap-1.5 rounded-md px-2 font-semibold transition-colors duration-200",
+            current === m ? "text-white" : "text-muted-foreground hover:text-foreground",
+          )}
+          data-testid={`mode-switch-${m}`}
         >
-          <span className="max-w-[7.5rem] truncate">{labelOf(current)}</span>
-          <ChevronDown className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
+          {current === m && (
+            <motion.span layoutId="mode-pill" className="absolute inset-0 -z-10 rounded-md bg-[color:var(--sc-primary)]" transition={{ type: "spring", stiffness: 500, damping: 38 }} />
+          )}
+          <span className="truncate">{labelOf(m)}</span>
+          {((m === "atc" && !canAtc) || (m === "pilote" && !canPilot)) && <Lock className="h-3 w-3 shrink-0" />}
         </button>
-        {open && (
-          <div
-            role="listbox"
-            className="absolute right-0 z-[90] mt-1.5 min-w-[11rem] overflow-hidden rounded-xl border border-border bg-[color:var(--sc-panel)] py-1 shadow-2xl"
-            data-testid="mode-switch-mobile-menu"
-          >
-            {options.map((m) => (
-              <button
-                key={m}
-                type="button"
-                role="option"
-                aria-selected={current === m}
-                disabled={busy}
-                onClick={() => { setOpen(false); pick(m); }}
-                className={cn(
-                  "flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm font-semibold transition-colors",
-                  current === m ? "bg-[color:var(--sc-primary)] text-white" : "text-foreground hover:bg-secondary",
-                )}
-                data-testid={`mode-switch-${m}`}
-              >
-                {labelOf(m)}
-                {((m === "atc" && !canAtc) || (m === "pilote" && !canPilot)) && <Lock className="ml-auto h-3.5 w-3.5 opacity-70" />}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-      {/* Desktop : pastilles horizontales */}
-      <div className="relative hidden h-9 grid-flow-col auto-cols-fr rounded-lg border border-border bg-background/60 p-0.5 text-sm xl:grid" role="radiogroup">
-        {options.map((m) => (
-          <button
-            key={m}
-            role="radio"
-            aria-checked={current === m}
-            onClick={() => pick(m)}
-            disabled={busy}
-            className={cn(
-              "relative z-10 flex items-center justify-center gap-1 whitespace-nowrap rounded-md px-2 font-semibold transition-colors duration-200 sm:px-3",
-              current === m ? "text-white" : "text-muted-foreground hover:text-foreground",
-            )}
-            data-testid={`mode-switch-${m}`}
-          >
-            {current === m && (
-              <motion.span layoutId="mode-pill" className="absolute inset-0 -z-10 rounded-md bg-[color:var(--sc-primary)]" transition={{ type: "spring", stiffness: 500, damping: 38 }} />
-            )}
-            {labelOf(m)}
-            {((m === "atc" && !canAtc) || (m === "pilote" && !canPilot)) && <Lock className="h-3 w-3" />}
-          </button>
-        ))}
-      </div>
+      ))}
     </div>
   );
 }
 
 function LogoutButton() {
   const [confirm, setConfirm] = useState(false);
+  const check = useEarlyCheck();
+  const [early, setEarly] = useState<Early | null>(null);
+  const [leaving, setLeaving] = useState(false);
+  // logging out closes my frequency: same warning as « Fermer » when it is too early
+  const ask = async () => {
+    const e = (await check.mutateAsync().catch(() => []))[0];
+    if (e) setEarly(e);
+    else setConfirm(true);
+  };
   useEffect(() => {
     if (!confirm) return;
     const t = window.setTimeout(() => setConfirm(false), 4000);
     return () => window.clearTimeout(t);
   }, [confirm]);
+  if (early) return (
+    <>
+      <span className="sc-round opacity-60"><LogOut className="h-[18px] w-[18px]" /></span>
+      <EarlyCloseDialog e={early} logout busy={leaving} onStay={() => setEarly(null)} onClose={() => { setLeaving(true); void endSession(); }} />
+    </>
+  );
   return confirm ? (
     <button
       onClick={() => endSession()}
-      className="h-9 whitespace-nowrap rounded-md bg-red-500/90 px-2.5 text-xs font-semibold text-white transition-colors duration-150 hover:bg-red-500"
+      className="sc-press h-10 shrink-0 whitespace-nowrap rounded-[8px] bg-red-500/90 px-3.5 text-xs font-semibold text-white transition-colors duration-150 hover:bg-red-500"
       data-testid="logout-confirm-button"
     >
       <span className="hidden sm:inline">{tr("Confirmer la déconnexion")}</span>
@@ -274,20 +234,26 @@ function LogoutButton() {
     </button>
   ) : (
     <button
-      onClick={() => setConfirm(true)}
-      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 hover:bg-secondary hover:text-foreground"
+      onClick={() => void ask()}
+      disabled={check.isPending}
+      className="sc-round hover:!border-red-400/60 hover:!text-red-300"
       title={tr("Se déconnecter")}
       data-testid="logout-button"
     >
-      <LogOut className="h-5 w-5" />
+      <LogOut className="h-[18px] w-[18px]" />
     </button>
   );
 }
 
 
-type Notif = { id: string; kind: string; title: string; body: string; unread?: boolean; flight_id?: string; target_id?: string };
+/** Notifications that open a page, and what the link says. */
+const NOTIF_LINK: Record<string, string> = { review_received: "Voir mes avis", badge: "Voir mes badges", company: "Voir la compagnie", cancelled: "Voir le vol" };
+const notifBody = (it: Notif) => {
+  const b = it.badges ?? [];
+  return b.length > 1 ? b.map((x) => trServer(x.name)).join(" · ") : b.length ? `${trServer(b[0].name)} — ${trServer(b[0].what)}` : trServer(it.body);
+};
 
-const NOTIF_ICON: Record<string, typeof Bell> = { review: Star, frequency: RadioTower, announcement: Megaphone };
+const NOTIF_ICON: Record<string, typeof Bell> = { review: Star, review_received: Star, badge: Award, company: Building2, event: PartyPopper, frequency: RadioTower, announcement: Megaphone, cancelled: CircleX };
 
 /** On arrival on the site, the new notifications (the ones behind the red badge) are shown in large for one minute,
  * then the panel goes away by itself (the timer pauses while the mouse is over it). Once per browser tab. */
@@ -304,7 +270,7 @@ function NotifSplash({ user }: { user: User }) {
     const key = `sc.notif.splash.${user.id}`;
     let done = false;
     try { done = sessionStorage.getItem(key) === "1"; sessionStorage.setItem(key, "1"); } catch { /* storage blocked: show it */ }
-    setItems(done ? [] : q.data.items.filter((i) => i.unread));
+    setItems(done ? [] : q.data.items.filter((i) => i.unread && i.kind !== "badge"));
   }, [q.data, items, user.id]);
   if (!items?.length) return null;
   const close = (seen: boolean) => {
@@ -312,7 +278,7 @@ function NotifSplash({ user }: { user: User }) {
     if (seen) apiPost("/notifications/seen", {}).then(() => qc.invalidateQueries({ queryKey: ["notifications"] })).catch(() => undefined);
   };
   return (
-    <div className="fixed inset-x-3 top-16 z-[750] md:inset-x-auto md:right-5 md:w-[480px]" role="dialog" aria-label={tr("Nouvelles notifications")} data-testid="notif-splash">
+    <div className="fixed inset-x-3 top-[calc(4rem+var(--sc-safe-top))] z-[750] md:inset-x-auto md:right-5 md:w-[480px]" role="dialog" aria-label={tr("Nouvelles notifications")} data-testid="notif-splash">
       <div className="notif-splash overflow-hidden rounded-2xl border border-[color:var(--sc-accent)]/50 bg-[color:var(--sc-panel)]/95 shadow-[0_18px_60px_-12px_rgba(0,0,0,0.8)] backdrop-blur">
         <div className="flex items-center gap-3 border-b border-border px-4 py-3">
           <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[color:var(--sc-primary)]/25 text-[color:var(--sc-accent-soft)]">
@@ -331,19 +297,25 @@ function NotifSplash({ user }: { user: User }) {
           {items.map((it) => {
             const Icon = NOTIF_ICON[it.kind] ?? AlertTriangle;
             const review = it.kind === "review" && it.flight_id && it.target_id;
+            const received = (it.kind === "review_received" || it.kind === "event") && it.href;
             const body = (
               <>
-                <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", it.kind === "announcement" ? "bg-amber-500/20 text-amber-300" : it.kind === "review" ? "bg-amber-400/15 text-amber-300" : it.kind === "frequency" ? "bg-emerald-500/15 text-emerald-300" : "bg-red-500/15 text-red-300")}>
+                <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", it.kind === "announcement" ? "bg-amber-500/20 text-amber-300" : it.kind === "review" || it.kind === "review_received" ? "bg-amber-400/15 text-amber-300" : it.kind === "frequency" ? "bg-emerald-500/15 text-emerald-300" : ["event", "badge", "company"].includes(it.kind) ? "bg-[color:var(--sc-primary)]/25 text-[color:var(--sc-accent)]" : "bg-red-500/15 text-red-300")}>
                   <Icon className="h-5 w-5" />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[15px] font-semibold leading-snug">{it.title}</span>
-                  <span className="mt-0.5 block whitespace-pre-line text-sm text-muted-foreground">{it.body}</span>
+                  <span className="block text-[15px] font-semibold leading-snug">{trServer(it.title)}</span>
+                  <span className="mt-0.5 block whitespace-pre-line text-sm text-muted-foreground">{trServer(it.body)}</span>
                   {review && <span className="mt-1 block text-xs font-semibold text-[color:var(--sc-accent)]">{tr("Cliquer pour donner l'avis")}</span>}
+                  {received && <span className="mt-1 block text-xs font-semibold text-[color:var(--sc-accent)]">{it.kind === "event" ? tr("Voir l'événement") : tr("Voir mes avis")}</span>}
                 </span>
               </>
             );
-            return review ? (
+            return received ? (
+              <Link key={it.id} to={it.href!} onClick={() => close(true)} className="flex w-full gap-3 rounded-xl border border-border bg-background/40 p-3 text-left transition-colors hover:border-[color:var(--sc-accent)]/60" data-testid="notif-splash-item">
+                {body}
+              </Link>
+            ) : review ? (
               <button
                 key={it.id}
                 type="button"
@@ -382,6 +354,21 @@ function NotifBell({ user }: { user: User }) {
   const [open, setOpen] = useState(false);
   const count = q.data?.count ?? 0;
   const unread = q.data?.unread ?? 0; // red badge, like on a phone: what arrived since the bell was last opened
+  // a review that arrives while the member is on the site is announced at once (the others wait behind the badge)
+  const nav = useNavigate();
+  const known = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!q.data) return;
+    const first = known.current === null;
+    const ids = (known.current ??= new Set());
+    for (const it of q.data.items) {
+      if (ids.has(it.id)) continue;
+      ids.add(it.id);
+      if (first || it.kind !== "review_received" || !it.unread) continue;
+      const to = it.href;
+      toast.info(trServer(it.title), { id: it.id, description: trServer(it.body), duration: 12_000, action: to ? { label: tr("Voir"), onClick: () => nav(to) } : undefined });
+    }
+  }, [q.data, nav]);
   const toggle = () => {
     const next = !open;
     setOpen(next);
@@ -394,10 +381,10 @@ function NotifBell({ user }: { user: User }) {
       <button
         type="button"
         onClick={toggle}
-        className="relative flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+        className="sc-round relative"
         title={unread > 0 ? tr("{0} nouvelle(s) notification(s)", [unread]) : tr("Notifications")}
       >
-        <Bell className="h-5 w-5" />
+        <Bell className={cn("h-[18px] w-[18px]", unread > 0 && "sc-ring")} />
         {unread > 0 && (
           <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white ring-2 ring-[color:var(--sc-topbar)]" data-testid="notif-unread">
             {unread > 9 ? "9+" : unread}
@@ -405,7 +392,7 @@ function NotifBell({ user }: { user: User }) {
         )}
       </button>
       {open && (
-        <div className="absolute right-0 z-50 mt-2 max-h-[70dvh] w-80 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-lg border border-border bg-[color:var(--sc-panel)] p-2 shadow-xl">
+        <div className="absolute right-0 z-50 mt-2 max-h-[70dvh] w-80 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-lg border border-border bg-[color:var(--sc-panel)] p-2 shadow-2xl sc-pop">
           {count === 0 ? (
             <p className="p-2 text-xs text-muted-foreground">{tr("Aucune notification")}</p>
           ) : (
@@ -413,10 +400,10 @@ function NotifBell({ user }: { user: User }) {
               it.kind === "announcement" ? (
                 <div key={it.id} className="my-1 rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-xs" data-testid="notif-announcement">
                   <p className="flex items-center gap-1.5 font-semibold text-amber-200">
-                    <Megaphone className="h-3.5 w-3.5 shrink-0" /> {it.title}
+                    <Megaphone className="h-3.5 w-3.5 shrink-0" /> {trServer(it.title)}
                     {it.unread && <span className="ml-auto h-2 w-2 shrink-0 rounded-full bg-red-500" />}
                   </p>
-                  <p className="mt-0.5 whitespace-pre-line text-amber-50/90">{it.body}</p>
+                  <p className="mt-0.5 whitespace-pre-line text-amber-50/90">{trServer(it.body)}</p>
                 </div>
               ) : (
                 it.kind === "review" && it.flight_id && it.target_id ? (
@@ -431,19 +418,28 @@ function NotifBell({ user }: { user: User }) {
                     data-testid="notif-review"
                   >
                     <p className="flex items-center gap-1.5 font-semibold text-[color:var(--sc-accent-softer)]">
-                      {it.title}
+                      {trServer(it.title)}
                       {it.unread && <span className="ml-auto h-2 w-2 shrink-0 rounded-full bg-red-500" />}
                     </p>
-                    <p className="text-muted-foreground">{it.body}</p>
+                    <p className="text-muted-foreground">{trServer(it.body)}</p>
                     <p className="mt-0.5 text-[11px] font-semibold text-[color:var(--sc-accent)]">{tr("Cliquer pour donner l'avis")}</p>
                   </button>
+                ) : NOTIF_LINK[it.kind] && it.href ? (
+                  <Link key={it.id} to={it.href} onClick={() => setOpen(false)} className="block border-b border-border/50 px-2 py-1.5 text-xs last:border-0 hover:bg-secondary/60" data-testid={it.kind === "badge" ? "notif-badge" : "notif-review-received"}>
+                    <p className="flex items-center gap-1.5 font-semibold text-[color:var(--sc-accent-softer)]">
+                      {it.kind === "badge" ? <Award className="h-3.5 w-3.5 shrink-0" /> : it.kind === "company" ? <Building2 className="h-3.5 w-3.5 shrink-0" /> : it.kind === "event" ? <PartyPopper className="h-3.5 w-3.5 shrink-0" /> : <Star className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-400" />} {trServer(it.title)}
+                      {it.unread && <span className="ml-auto h-2 w-2 shrink-0 rounded-full bg-red-500" />}
+                    </p>
+                    <p className="text-muted-foreground">{notifBody(it)}</p>
+                    <p className="mt-0.5 text-[11px] font-semibold text-[color:var(--sc-accent)]">{tr(NOTIF_LINK[it.kind])}</p>
+                  </Link>
                 ) : (
                 <div key={it.id} className="border-b border-border/50 px-2 py-1.5 text-xs last:border-0">
                   <p className="flex items-center gap-1.5 font-semibold text-[color:var(--sc-accent-softer)]">
-                    {it.title}
+                    {trServer(it.title)}
                     {it.unread && <span className="ml-auto h-2 w-2 shrink-0 rounded-full bg-red-500" />}
                   </p>
-                  <p className="text-muted-foreground">{it.body}</p>
+                  <p className="text-muted-foreground">{trServer(it.body)}</p>
                 </div>
                 )
               ),
@@ -455,52 +451,54 @@ function NotifBell({ user }: { user: User }) {
   );
 }
 
-function TopBar({ user, mode }: { user: User | undefined; mode: UiMode }) {
+function TopBar({ user }: { user: User | undefined }) {
+  const logo = useLogoSrc();
   return (
-    <header className="relative z-[70] flex h-14 shrink-0 items-center gap-2 border-b border-border bg-[color:var(--sc-topbar)]/95 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] pt-[env(safe-area-inset-top)] backdrop-blur-md sm:gap-3" data-testid="top-bar">
-      <Link to="/" className="flex shrink-0 items-center gap-2.5" data-testid="brand-link">
-        <span className="relative inline-flex">
+    <header className="sc-topbar relative z-[70] flex shrink-0 items-center gap-1 min-[400px]:gap-1.5 border-b border-border pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] pt-[var(--sc-safe-top)] sm:gap-2" data-testid="top-bar">
+      <Link to="/" className="group flex h-16 shrink-0 items-center gap-2.5" data-testid="brand-link">
+        <span className="relative inline-flex transition-transform duration-300 ease-out group-hover:scale-105">
           <ThemeHat />
-          <img src="/logo.png" alt={tr("SkyCommunity")} className="relative z-[1] h-8 w-8 rounded-full bg-white ring-2 ring-[color:var(--sc-accent)]/40 sm:h-9 sm:w-9" data-testid="logo-slot" />
+          <img src={logo} alt={tr("SkyCommunity")} className="relative z-[1] h-9 w-9 rounded-full bg-white ring-2 ring-[color:var(--sc-accent)]/40" data-testid="logo-slot" />
         </span>
-        <span className="hidden whitespace-nowrap text-base font-bold tracking-tight sm:inline">{tr("SkyCommunity")}{" "}<span className="text-[color:var(--sc-accent)]">{tr("Radar")}</span>
-        </span>
+        <span className="hidden whitespace-nowrap text-lg font-bold tracking-tight md:inline">Sky<span className="text-[color:var(--sc-accent)]">Radar</span></span>
+        <VersionBadge className="hidden md:inline" testId="app-version" />
       </Link>
-      <div className="ml-auto flex min-w-0 items-center gap-1 sm:gap-2 lg:gap-3">
-        <UtcClock />
-        <LangSwitch className="hidden sm:flex" />
-        {user && <ModeSwitch user={user} mode={mode} />}
+      <UtcClock />
+      {user && <TopSearch />}
+      <div className="flex shrink-0 items-center gap-1 min-[400px]:gap-1.5 sm:gap-2">
         <a
           href={DONATE_URL}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 rounded-md bg-gradient-to-r from-pink-600 to-rose-500 text-xs font-semibold text-white shadow-sm transition-[transform,filter] duration-150 hover:-translate-y-0.5 hover:brightness-110 lg:w-auto lg:px-3 lg:text-sm"
+          className="sc-press sc-shine inline-flex h-10 w-10 max-[349px]:hidden shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-[8px] border border-border bg-gradient-to-r from-pink-600 to-rose-500 bg-clip-padding text-sm font-semibold text-white min-[840px]:w-auto min-[840px]:px-3.5 xl:px-4"
           title={tr("Soutenir le projet")}
           aria-label={tr("Soutenir le projet")}
           data-testid="header-donate-link"
         >
           <Heart className="h-4 w-4 fill-white/90" />
-          <span className="hidden lg:inline">{tr("Soutenir le projet")}</span>
+          <span className="hidden min-[840px]:inline">{tr("Soutenir")}</span>
         </a>
         <a
           href={DISCORD_INVITE}
           target="_blank"
           rel="noopener noreferrer"
-          className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-md bg-[#5865F2] text-white transition-[background-color,transform] duration-150 hover:-translate-y-0.5 hover:bg-[#4752C4] sm:flex"
+          className="sc-press hidden h-10 w-10 shrink-0 items-center justify-center rounded-[8px] border border-border bg-[#5865F2] bg-clip-padding text-white hover:bg-[#6B77F5] sm:flex"
           title={tr("Serveur Discord SkyCommunity")}
+          aria-label={tr("Serveur Discord SkyCommunity")}
           data-testid="header-discord-link"
         >
           <DiscordIcon className="h-5 w-5" />
         </a>
         {user && (
-          <Link to="/profile" className="hidden items-center gap-2 lg:flex" title={tr("Mon profil")} data-testid="current-user">
+          <Link to="/profile" className="sc-press hidden shrink-0 rounded-full sm:block" title={tr("Mon profil")} aria-label={tr("Mon profil")} data-testid="current-user">
             {user.avatar_url ? (
-              <img src={user.avatar_url} alt="" className="h-9 w-9 rounded-full ring-1 ring-border" />
+              <img src={user.avatar_url} alt="" className="h-10 w-10 rounded-full ring-2 ring-[color:var(--sc-accent)]/50" />
             ) : (
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-secondary text-sm font-bold">{user.display_name.slice(0, 1).toUpperCase()}</span>
+              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-secondary text-sm font-bold ring-2 ring-[color:var(--sc-accent)]/50">{user.display_name.slice(0, 1).toUpperCase()}</span>
             )}
           </Link>
         )}
+        {user && <NotepadButton />}
         {user && <NotifBell user={user} />}
         <LogoutButton />
       </div>
@@ -517,20 +515,28 @@ function navItems(user: User, mode: UiMode) {
           { to: "/", label: tr("Radar"), icon: Radar, id: "radar" },
           ...(formationAtc ? [{ to: "/flights/new", label: tr("Nouveau vol"), icon: PlusCircle, id: "new-flight" }] : []),
           { to: "/history", label: tr("Historique des vols"), icon: History, id: "history" },
-          { to: "/signalements", label: tr("Signalements"), icon: AlertTriangle, id: "signalements" },
           { to: "/planning", label: tr("Planning ATC"), icon: CalendarDays, id: "planning" },
           { to: "/classement", label: tr("Classement"), icon: Trophy, id: "ranking" },
+          { to: "/signalements", label: tr("Signalements"), icon: AlertTriangle, id: "signalements" },
           { to: "/profile", label: tr("Profil"), icon: UserRound, id: "profile" },
         ]
       : [
           { to: "/", label: tr("Radar"), icon: Radar, id: "radar" },
           { to: "/flights/new", label: tr("Nouveau vol"), icon: PlusCircle, id: "new-flight" },
-          { to: "/signalements", label: tr("Signalements"), icon: AlertTriangle, id: "signalements" },
+          { to: "/history", label: tr("Historique des vols"), icon: History, id: "history" },
           { to: "/planning", label: tr("Planning ATC"), icon: CalendarDays, id: "planning" },
           { to: "/classement", label: tr("Classement"), icon: Trophy, id: "ranking" },
+          { to: "/signalements", label: tr("Signalements"), icon: AlertTriangle, id: "signalements" },
           { to: "/profile", label: tr("Profil"), icon: UserRound, id: "profile" },
         ];
-  if (isLead(user)) items.push({ to: "/suivi", label: tr("Suivi des membres"), icon: Activity, id: "suivi" });
+  const training = formationAtc || user.role === "formation_pilote";
+  if (!training) {
+    items.splice(items.findIndex((i) => i.id === "planning"), 0, { to: "/evenements", label: tr("Événements"), icon: PartyPopper, id: "events" });
+    const extra = [{ to: "/boutique", label: tr("Boutique"), icon: ShoppingBag, id: "shop" }];
+    if (mode !== "atc" || user.access.ceo || user.role === "admin") extra.unshift({ to: "/compagnie", label: tr("Compagnies"), icon: Building2, id: "company" });
+    items.splice(items.findIndex((i) => i.id === "signalements"), 0, ...extra);
+  }
+  if (isLead(user)) items.push({ to: "/suivi", label: tr("Activité"), icon: Activity, id: "suivi" });
   if (user.role === "admin") items.push({ to: "/admin", label: tr("Administration"), icon: ShieldCheck, id: "admin" });
   return items;
 }
@@ -596,13 +602,13 @@ function Sidebar({ user, mode }: { user: User; mode: UiMode }) {
   return (
     <motion.nav
       initial={false}
-      animate={{ width: collapsed ? 64 : 224 }}
+      animate={{ width: collapsed ? 64 : 236 }}
       transition={{ duration: 0.22, ease: [0.4, 0, 0.2, 1] }}
       className="relative z-30 hidden shrink-0 flex-col border-r border-border bg-[color:var(--sc-sidebar)] md:flex"
       data-testid="sidebar"
       data-collapsed={collapsed}
     >
-      <div className="flex-1 space-y-1 p-2.5">
+      <div className="min-h-0 flex-1 space-y-1 overflow-y-auto overflow-x-hidden p-2.5">
         {navItems(user, mode).map(({ to, label, icon: Icon, id }) => (
           <NavLink
             key={to}
@@ -658,35 +664,49 @@ function Sidebar({ user, mode }: { user: User; mode: UiMode }) {
   );
 }
 
-/** Mobile: bottom tab bar with the same entries (short labels; leaves room for the iPhone home bar). */
-const SHORT: Record<string, string> = labels({ radar: "Radar", "new-flight": "Nouveau", history: "Historique", signalements: "Signaler", planning: "Planning", ranking: "Podium", profile: "Profil", admin: "Admin", suivi: "Suivi" });
+/** Mobile: bottom bar with the pages used most, and « Plus » for all the others (leaves room for the iPhone home bar). */
+const SHORT: Record<string, string> = labels({ radar: "Radar", "new-flight": "Nouveau", history: "Historique", events: "Événements", planning: "Planning", profile: "Profil" });
+const FIRST = new Set(["radar", "new-flight", "history", "events", "planning", "profile"]);
 function MobileNav({ user, mode }: { user: User; mode: UiMode }) {
   const items = navItems(user, mode);
-  const pending = usePlanningPending(user);
-  const suivi = useActivityPending(user);
+  const pending: Record<string, number> = { planning: usePlanningPending(user), suivi: useActivityPending(user) };
+  const [open, setOpen] = useState(false);
+  const { pathname } = useLocation();
+  useEffect(() => setOpen(false), [pathname]);
+  // a trainer has both « Nouveau vol » and « Historique »: the second one goes under « Plus »
+  const both = items.some((i) => i.id === "new-flight") && items.some((i) => i.id === "history");
+  const first = items.filter((i) => FIRST.has(i.id) && !(both && i.id === "history")), more = items.filter((i) => !first.includes(i));
+  const tab = (on: boolean) => cn("relative flex min-w-0 flex-1 flex-col items-center gap-0.5 py-2 text-[10px] leading-tight tracking-tight", on ? "text-[color:var(--sc-accent)]" : "text-muted-foreground");
+  const waiting = more.reduce((n, i) => n + (pending[i.id] ?? 0), 0);
+  const dot = (n: number, cls: string) => n > 0 && <span className={cn("rounded-full bg-amber-500 px-1 font-mono text-[9px] font-bold text-black", cls)}>{n}</span>;
   return (
-    <nav className="flex shrink-0 justify-around border-t border-border bg-[color:var(--sc-sidebar)] pb-[env(safe-area-inset-bottom)] md:hidden" data-testid="mobile-nav">
-      {items.map(({ to, label, icon: Icon, id }) => (
-        <NavLink
-          key={to}
-          to={to}
-          end={to === "/"}
-          data-testid={`mobile-nav-${id}`}
-          className={({ isActive }) =>
-            cn("relative flex min-w-0 flex-1 flex-col items-center gap-0.5 py-2 leading-tight tracking-tight", items.length > 6 ? "text-[9px]" : "text-[10px]", isActive ? "text-[color:var(--sc-accent)]" : "text-muted-foreground")
-          }
-        >
-          <Icon className="h-5 w-5" />
-          <span className="max-w-full truncate px-0.5">{SHORT[id] ?? label.split(" ")[0]}</span>
-          {id === "planning" && pending > 0 && (
-            <span className="absolute right-[18%] top-1 rounded-full bg-amber-500 px-1 font-mono text-[9px] font-bold text-black">{pending}</span>
-          )}
-          {id === "suivi" && suivi > 0 && (
-            <span className="absolute right-[18%] top-1 rounded-full bg-amber-500 px-1 font-mono text-[9px] font-bold text-black">{suivi}</span>
-          )}
-        </NavLink>
-      ))}
-    </nav>
+    <div className={cn("relative shrink-0 md:hidden", open && "z-[80]")}>
+      {open && (
+        <>
+          <button type="button" className="fixed inset-0 bg-black/60" aria-label={tr("Fermer")} onClick={() => setOpen(false)} />
+          <nav className="absolute inset-x-0 bottom-full grid max-h-[60dvh] grid-cols-2 gap-2 overflow-y-auto border-t border-border bg-[color:var(--sc-sidebar)] p-3" data-testid="mobile-more">
+            {more.map(({ to, label, icon: Icon, id }) => (
+              <NavLink key={to} to={to} onClick={() => setOpen(false)} data-testid={`mobile-nav-${id}`}
+                className={({ isActive }) => cn("flex min-h-12 items-center gap-2.5 rounded-lg border px-3 text-sm font-semibold", isActive ? "border-[color:var(--sc-accent)] bg-[color:var(--sc-primary)]/20 text-[color:var(--sc-accent)]" : "border-border bg-card")}>
+                <Icon className="h-5 w-5 shrink-0" /><span className="min-w-0 leading-tight">{label}</span>{dot(pending[id] ?? 0, "ml-auto")}
+              </NavLink>
+            ))}
+          </nav>
+        </>
+      )}
+      <nav className="relative flex justify-around border-t border-border bg-[color:var(--sc-sidebar)] pb-[var(--sc-safe-bottom)]" data-testid="mobile-nav">
+        {first.map(({ to, label, icon: Icon, id }) => (
+          <NavLink key={to} to={to} end={to === "/"} onClick={() => setOpen(false)} data-testid={`mobile-nav-${id}`} className={({ isActive }) => tab(isActive)}>
+            <Icon className="h-5 w-5" /><span className="max-w-full truncate">{SHORT[id] ?? label}</span>{dot(pending[id] ?? 0, "absolute right-[18%] top-1")}
+          </NavLink>
+        ))}
+        {more.length > 0 && (
+          <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} data-testid="mobile-nav-more" className={tab(open || more.some((i) => pathname.startsWith(i.to)))}>
+            {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}<span>{tr("Plus")}</span>{dot(waiting, "absolute right-[18%] top-1")}
+          </button>
+        )}
+      </nav>
+    </div>
   );
 }
 
@@ -695,6 +715,7 @@ export default function AppShell({ children }: { children: (user: User, mode: Ui
   const me = useMe();
   const loc = useLocation();
   const mode = useUiMode(me.data);
+  const training = useIsFormation(me.data);
   if (me.error instanceof ApiError && me.error.status === 401) {
     return <Navigate to="/login" replace state={{ from: loc.pathname + loc.search }} />;
   }
@@ -703,14 +724,17 @@ export default function AppShell({ children }: { children: (user: User, mode: Ui
   if ((me.data?.role === "atc" || me.data?.role === "instructeur") && isPhone()) return <Navigate to="/mode" replace />;
   return (
     <div className="flex h-dvh flex-col overflow-hidden">
-      <TopBar user={me.data} mode={mode} />
+      <TopBar user={me.data} />
+      {me.data && !training && loc.pathname === "/" && <PartnerBar />}
+      {me.data && training && <TrainingBar user={me.data} />}
       {me.data && mode === "atc" && ["atc", "admin", "instructeur"].includes(me.data.role) && <AtisBanner />}{/* ATIS des aéroports contrôlés */}
       {/* seasonal garland: its own thin strip under the top bar and the ATIS, never drawn over information */}
       <ThemeGarland className="h-[18px] shrink-0" />
-      <div className="flex min-h-0 flex-1">
+      {/* phone held sideways: nothing under the notch */}
+      <div className="flex min-h-0 flex-1 pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
         {me.data && <Sidebar user={me.data} mode={mode} />}
         <motion.main key={loc.pathname} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18 }} className="isolate min-h-0 min-w-0 flex-1 overflow-y-auto">{/* isolate: nothing on a page (map search, banners) can cover the top bar and its menus */}
-          {me.data && <InactivityBanner user={me.data} mode={mode} />}
+          {me.data && !training && <InactivityBanner user={me.data} mode={mode} />}
           {me.data ? (
             children(me.data, mode)
           ) : (
@@ -723,7 +747,9 @@ export default function AppShell({ children }: { children: (user: User, mode: Ui
       {me.data && <div className="md:hidden" aria-hidden><div className="theme-stripe" /></div>}
       {me.data && <MobileNav user={me.data} mode={mode} />}
       {(me.data?.role === "atc" || me.data?.role === "admin") && <HandoverNotice />}
+      {me.data && <Notepad key={`${me.data.id}${training}`} userId={me.data.id} training={training} atc={mode === "atc"} />}
       {me.data && <NotifSplash user={me.data} />}
+      {me.data && <BadgeParty />}
       {me.data && <ReviewPrompt />}{/* role « aucun » was already sent to /mode above */}
     </div>
   );

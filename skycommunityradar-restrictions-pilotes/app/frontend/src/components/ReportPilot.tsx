@@ -22,20 +22,21 @@ function ReportPilotForm({ flight: f }: { flight: FlightDetail }) {
   const [comment, setComment] = useState("");
   const m = useMutation({
     mutationFn: () =>
-      apiPost("/reports", {
+      apiPost<{ status: string }>("/reports", {
         flight_id: f.id,
         target_id: f.pilot_id,
         kind: "pilote",
         category: cat,
         comment: comment.trim(),
       }),
-    onSuccess: () => {
-      toast.success(tr("Signalement envoyé"));
+    onSuccess: (r) => {
+      toast.success(r.status === "closed" ? tr("Signalement validé") : tr("Signalement envoyé"));
       setOpen(false);
       setCat("hrp");
       setComment("");
       // the « Signalements » page would otherwise keep showing its cached list
       qc.invalidateQueries({ queryKey: ["reports"] });
+      qc.invalidateQueries({ queryKey: ["notifications"] });
     },
     onError: (e) => toast.error(errMsg(e)),
   });
@@ -117,12 +118,13 @@ function ReportControllerForm({ flight: f, controllers }: { flight: FlightDetail
   const [cat, setCat] = useState<string>("non_respect_procedures");
   const [comment, setComment] = useState("");
   const m = useMutation({
-    mutationFn: () => apiPost("/reports", { flight_id: f.id, target_id: target, kind: "atc", category: cat, comment: comment.trim() }),
-    onSuccess: () => {
-      toast.success(tr("Signalement envoyé au Responsable ATC"));
+    mutationFn: () => apiPost<{ status: string }>("/reports", { flight_id: f.id, target_id: target, kind: "atc", category: cat, comment: comment.trim() }),
+    onSuccess: (r) => {
+      toast.success(r.status === "closed" ? tr("Signalement validé") : tr("Signalement envoyé au Responsable ATC"));
       setOpen(false);
       setComment("");
       qc.invalidateQueries({ queryKey: ["reports"] });
+      qc.invalidateQueries({ queryKey: ["notifications"] });
     },
     onError: (e) => toast.error(errMsg(e)),
   });

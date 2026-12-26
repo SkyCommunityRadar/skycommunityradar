@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, LocateFixed, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import AppShell from "@/components/AppShell";
+import AtcMoves from "@/components/AtcMoves";
 import FlightPanel from "@/components/FlightPanel";
-import RadarMap from "@/components/RadarMap";
+import RadarMap, { flightGates } from "@/components/RadarMap";
 import { useFlight, useGround } from "@/lib/hooks";
 import type { User } from "@/lib/types";
 import { useFlightEditing } from "@/lib/useFlightEditing";
@@ -18,6 +19,7 @@ function DetailView({ id }: { id: string; user: User }) {
   const dep = useGround(q.data?.departure);
   const arr = useGround(q.data?.arrival);
   const f = q.data;
+  const one = useMemo(() => (f ? [f] : undefined), [f]);
   const ed = useFlightEditing(f, dep.data, params.get("pick") === "holding" ? "holding" : "view", () => {
     if (params.has("pick")) setParams({}, { replace: true });
   }, arr.data);
@@ -60,7 +62,7 @@ function DetailView({ id }: { id: string; user: User }) {
           lineupPath={f.lineup ?? undefined}
           taxis={ed.taxis}
           grounds={grounds}
-          highlightGates={ed.gateHighlight ?? [f.dep_gate?.ref, f.arr_gate?.ref].filter((r): r is string => !!r)}
+          highlightGates={ed.gateHighlight ?? flightGates(f)}
           draftPoints={ed.draftPoints}
           onMapClick={ed.onMapClick}
           onHoldingClick={ed.onHoldingClick}
@@ -68,7 +70,7 @@ function DetailView({ id }: { id: string; user: User }) {
           onGateClick={ed.onGateClick}
           selectedHolding={ed.editingKind === "taxi_out" || ed.mode === "reject_hold" ? ed.destination : f.holding_point}
           crosshair={ed.crosshair}
-          pushHint={ed.pushHint}
+          pushHint={ed.pushHint} aim={ed.aim} place={ed.place}
           center={ed.focusAt ?? [f.position.lat, f.position.lon]}
           zoom={ed.focusAt || f.position.on_ground ? 16 : 9}
           focusKey={`${ed.focusKey}-${f.position.on_ground ? "sol" : "air"}`}
@@ -85,6 +87,7 @@ function DetailView({ id }: { id: string; user: User }) {
           <LocateFixed className="h-3.5 w-3.5" />
           {follow ? tr("Suivi de l'avion") : tr("Centrer sur l'avion")}
         </button>
+        <AtcMoves flights={one} />
         {ed.banner && (
           <div className="absolute right-3 top-3 z-[500] rounded-lg border border-[color:var(--sc-accent)]/50 bg-background/90 px-3 py-1.5 text-xs text-[color:var(--sc-accent-soft)]" data-testid="map-mode-banner">
             {ed.banner}

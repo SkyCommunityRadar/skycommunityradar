@@ -6,7 +6,7 @@ import { apiPost, apiPut } from "@/lib/api";
 import { useFlightMutation } from "@/lib/hooks";
 import type { FlightDetail, Ground, Holding } from "@/lib/types";
 
-import { tr } from "@/lib/i18n";
+import { toward, tr } from "@/lib/i18n";
 type HoldingDest = { ref: string | null; lat: number; lon: number };
 
 /** The aircraft is already taxiing on this route: a change starts from where it is. */
@@ -26,6 +26,22 @@ function nearGround(g: Ground, lat: number, lon: number, maxM = 60): boolean {
     }
   }
   return false;
+}
+
+/** Heading (1 to 360) to fly from a to b. */
+/** What the aircraft follows right now: its hold, its route or its taxi route. */
+export function trackPath(f: FlightDetail): number[][] | null {
+  const t = f.position.track;
+  const path = t === "air" ? (f.holding?.entered ? f.holding.path : f.route.map((w) => [w.lat, w.lon]))
+    : t === "taxi_out" ? f.taxi_out?.path : t === "taxi_in" ? f.taxi_in?.path : t === "taxi_back" ? f.taxi_back?.path : t === "lineup" ? f.lineup : null;
+  return path && path.length > 1 ? path : null;
+}
+
+export function headingTo(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
+  const r = Math.PI / 180, dl = (b.lon - a.lon) * r;
+  const y = Math.sin(dl) * Math.cos(b.lat * r);
+  const x = Math.cos(a.lat * r) * Math.sin(b.lat * r) - Math.sin(a.lat * r) * Math.cos(b.lat * r) * Math.cos(dl);
+  return Math.round(((Math.atan2(y, x) / r) + 360) % 360) || 360;
 }
 
 /** Closest item within `maxM` metres of a click, or null. */
@@ -62,6 +78,14 @@ export interface FlightEditing {
   /** pushback: the nose direction is chosen, now the end point is clicked on the map */
   startPushback: (dir: string, label: string) => void;
   pushLabel: string | null;
+  /** radar vector being prepared: heading shown on the map until it is given (null = none) */
+  vectorHdg: number | null;
+  setVectorHdg: (h: number | null) => void;
+  aim: { lat: number; lon: number; heading: number; kt: number; to: number | null } | null;
+  /** aircraft placed by hand away from its route: point where it joins it again */
+  resumeTo: number | null;
+  setResumeTo: (i: number) => void;
+  place: PlacePick | null;
   /** map props */
   taxis: MapTaxi[];
   draftPoints?: number[][];
@@ -76,6 +100,16 @@ export interface FlightEditing {
   banner: string | null;
 }
 
+/** Aircraft being placed on the map. With a `path`, it only slides along it; `at` = its distance there, NM. */
+export interface PlacePick {
+  path: number[][] | null;
+  from: [number, number];
+  heading: number;
+  /** direct drawn from an aircraft placed by hand to the point where it joins its route again */
+  resume?: { lat: number; lon: number; label: string } | null;
+  onMiss: () => void;
+}
+
 /** Map interactions on one flight (taxi entry, holding point, position correction) — shared by the radar side
  * panel and the full flight page so both behave exactly the same. The server decides what is allowed. */
 export function useFlightEditing(f: FlightDetail | null | undefined, dep?: Ground, initialMode: MapMode = "view", onHoldingSaved?: () => void, arr?: Ground): FlightEditing {
@@ -87,8 +121,14 @@ export function useFlightEditing(f: FlightDetail | null | undefined, dep?: Groun
   const [push, setPush] = useState<{ dir: string; label: string } | null>(null);
   const [destination, setDestination] = useState<HoldingDest | null>(null);
   const [destGate, setDestGate] = useState<string | null>(null);
+  const [vectorHdg, setVectorHdg] = useState<number | null>(null);
+  const [resumePick, setResumePick] = useState<number | null>(null);
+  const resumeTo = f?.resume_index == null ? null : Math.max(f.resume_index, resumePick ?? 0);
+  const manualAt = f?.position.kind === "manuelle" ? `${f.position.lat},${f.position.lon}` : null;
+  useEffect(() => setResumePick(null), [manualAt]);
   const id = f?.id;
   useEffect(() => {
+    setVectorHdg(null);
     // another flight selected: leave any edition in progress
     setMode((cur) => (cur === initialMode ? cur : "view"));
     setPoints([]);
@@ -230,10 +270,8 @@ export function useFlightEditing(f: FlightDetail | null | undefined, dep?: Groun
     if (!f) return;
     if (mode === "vector") {
       // radar vector: the heading from the aircraft to the clicked point goes into the vector panel
-      const r = Math.PI / 180, a = f.position, dl = (lon - a.lon) * r;
-      const y = Math.sin(dl) * Math.cos(lat * r);
-      const x = Math.cos(a.lat * r) * Math.sin(lat * r) - Math.sin(a.lat * r) * Math.cos(lat * r) * Math.cos(dl);
-      const heading = Math.round(((Math.atan2(y, x) / r) + 360) % 360) || 360;
+      const heading = headingTo(f.position, { lat, lon });
+      setVectorHdg(heading);
       window.dispatchEvent(new CustomEvent("sc-vector-pick", { detail: { id: f.id, heading } }));
       setMode("view");
       return;
@@ -262,11 +300,12 @@ export function useFlightEditing(f: FlightDetail | null | undefined, dep?: Groun
       const p = push;
       m.mutate(
         {
-          fn: () => apiPost<FlightDetail>(`/flights/${cur.id}/actions`, {
-            action: "repoussage", version: cur.version, pushback_dir: p.dir,
-            pushback_to: { lat: Number(lat.toFixed(7)), lon: Number(lon.toFixed(7)) },
-          }),
-          success: tr("Repoussage, nez vers le {0}", [p.label.toLowerCase()]),
+          fn: () => {
+            const to = { version: cur.version, pushback_dir: p.dir, pushback_to: { lat: Number(lat.toFixed(7)), lon: Number(lon.toFixed(7)) } };
+            // controlled flight: the controller gives the pushback, the pilot starts it
+            return cur.can_give_push ? apiPut<FlightDetail>(`/flights/${cur.id}/push-plan`, to) : apiPost<FlightDetail>(`/flights/${cur.id}/actions`, { action: "repoussage", ...to });
+          },
+          success: cur.can_give_push ? tr("Repoussage donné au pilote") : tr("Repoussage, nez vers {0}", [toward(p.label)]),
         },
         { onSuccess: () => { setMode("view"); setPush(null); } },
       );
@@ -276,7 +315,7 @@ export function useFlightEditing(f: FlightDetail | null | undefined, dep?: Groun
     const cur = f;
     m.mutate({
       fn: () => apiPost<FlightDetail>(`/flights/${cur.id}/control`, { op: "set_position", lat, lon, mode, version: cur.version }),
-      success: mode === "snap" ? tr("Position recalée sur la trajectoire") : tr("Position manuelle appliquée"),
+      success: mode === "snap" ? tr("Avion replacé sur sa route") : tr("Avion placé : il attend « Continuer »"),
     });
     setMode("view");
   };
@@ -289,11 +328,25 @@ export function useFlightEditing(f: FlightDetail | null | undefined, dep?: Groun
       ? { lat: f.dep_gate.lat, lon: f.dep_gate.lon, hdg: PUSH_HDG[push.dir] ?? 0, label: push.label }
       : f?.phase === "repoussage" && f.dep_gate && f.pushback_dir && !pushDone
         ? { lat: f.position.lat, lon: f.position.lon, hdg: PUSH_HDG[f.pushback_dir] ?? 0, label: tr("Repoussage") }
-        : null;
+        : f?.push_plan && mode === "view"
+          ? { ...f.push_plan.to, hdg: PUSH_HDG[f.push_plan.dir] ?? 0, label: tr("Repoussage prévu") }
+          : null;
 
   return {
     mode, setMode, points, setPoints, setDraftPath, editingKind, startEdit, togglePickHolding, startGatePick, startReject, stopReject,
-    startPushback, destination, destGate,
+    startPushback, destination, destGate, vectorHdg, setVectorHdg,
+    aim: f && f.can_vector && (mode === "vector" || vectorHdg != null)
+      ? { lat: f.position.lat, lon: f.position.lon, heading: Number(f.position.heading) || 0, kt: f.ground_kt ?? 0, to: mode === "vector" ? null : vectorHdg }
+      : null,
+    resumeTo, setResumeTo: setResumePick,
+    place: f && (mode === "snap" || mode === "free" || (mode === "view" && resumeTo != null))
+      ? {
+          path: mode === "snap" ? trackPath(f) : null,
+          from: [f.position.lat, f.position.lon], heading: Number(f.position.heading) || 0,
+          resume: mode === "view" && resumeTo != null && f.route[resumeTo] ? { lat: f.route[resumeTo].lat, lon: f.route[resumeTo].lon, label: f.route[resumeTo].ident } : null,
+          onMiss: () => toast.info(tr("Cliquez sur la route de l'avion. Pour le mettre ailleurs, utilisez « Placer librement »."), { id: "place-miss" }),
+        }
+      : null,
     gateHighlight: editingKind === "taxi_in" || mode === "reject_gate" ? (destGate ? [destGate] : []) : null,
     pushLabel: mode === "pushback" ? push?.label ?? null : null, taxis,
     draftPoints: drawing ? points : undefined,
@@ -345,7 +398,7 @@ export function useFlightEditing(f: FlightDetail | null | undefined, dep?: Groun
         : mode === "holding"
           ? tr("Choisissez le point d'attente : cliquez un cercle orange")
           : mode === "pushback"
-            ? tr("Repoussage (nez vers le {0}) : cliquez où l'avion doit s'arrêter", [push?.label.toLowerCase() ?? "…"])
+            ? tr("Repoussage (nez vers {0}) : cliquez où l'avion doit s'arrêter", [push ? toward(push.label) : "…"])
           : gateMode
             ? tr("Cliquez sur le poste de stationnement, directement sur la carte")
           : editingKind === "taxi_in" || rejecting
@@ -356,6 +409,8 @@ export function useFlightEditing(f: FlightDetail | null | undefined, dep?: Groun
                 : tr("Cliquez les voies suivantes, puis le poste d'arrivée")
             : editingKind
             ? tr("Tracé du roulage : cliquez les voies dans l'ordre, point par point")
-            : tr("Cliquez sur la carte pour positionner l'avion"),
+            : mode === "snap"
+              ? tr("Cliquez sur la route, là où l'avion doit être")
+              : tr("Cliquez n'importe où : l'avion s'y arrête"),
   };
 }

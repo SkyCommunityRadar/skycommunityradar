@@ -6,15 +6,16 @@ from datetime import datetime, timedelta
 from fastapi import HTTPException
 
 from lib.auth import PERMS
-from lib.db import db
+from lib.db import db, world
+from lib.training import MAX_FLIGHTS
 from lib.security import security_settings
-from lib.discord_roles import access_fields, access_of, has_any_access
+from lib.discord_roles import access_fields, access_of, has_any_access, held_roles
 from lib.events import log_event
 from lib.conflicts import ensure_not_controlling
 from lib.control import Ctx, ctx_for
-from lib.engine import REJECT_WINDOW_S, ACTIONS, ACTIVE, step_for, TAXI_PHASES, aware, holding_info, vector_info, VECTOR_PHASES, allowed_actions, compute_position, procedures, rebase, snap_distance, utcnow
+from lib.engine import abandon_at, REJECT_WINDOW_S, ACTIONS, ACTIVE, step_for, TAXI_PHASES, aware, holding_info, vector_info, route_speed_kt, VECTOR_PHASES, allowed_actions, compute_position, procedures, rebase, snap_distance, utcnow
 from lib.runways import change_runways, find as find_runway, runway_idents
-from lib.engine import pilot_moves_left
+from lib.engine import resume_point, PILOT_CONFIRMS, pilot_may, pilot_fix_info, confirm_block, controller_may_confirm_at, pilot_moves_left
 from lib.tracks import can_replay
 from models.schemas import Access, FlightDetail, FlightSummary, Position, TaxiRoute, UserOut
 
@@ -30,7 +31,7 @@ def avatar_url(u: dict) -> str | None:
 def user_out(u: dict) -> UserOut:
     a = access_of(u)
     return UserOut(id=u["id"], email=u.get("email"), display_name=u["display_name"],
-                   discord_id=u.get("discord_id"), avatar_url=avatar_url(u), role=u.get("role", "aucun"),
+                   discord_id=u.get("discord_id"), avatar_url=avatar_url(u), role=u.get("role", "aucun"), roles=held_roles(u),
                    access=Access(**a), atc_allowed=a["atc"] or a["admin"], simbrief_id=u.get("simbrief_id"),
                    disabled=bool(u.get("disabled")), banned_until=aware(u.get("banned_until")),
                    ban_reason=u.get("ban_reason"), roles_synced_at=aware(u.get("roles_synced_at")),
@@ -60,20 +61,48 @@ async def upsert_discord_user(discord_id: str, profile: dict, roles: list[str]) 
     return user
 
 
+ATC_MOVE_S = 15 * 60  # a move made by the controller can be answered (and its answer is shown) for this long
+
+
+def mark_atc_move(f: dict, user: dict, ctx: Ctx, now: datetime) -> None:
+    """The controller moves the aircraft by hand: its pilot is asked whether the place is right. Never blocks anything."""
+    if user["role"] not in ("atc", "instructeur", "admin") or (f["pilot_id"] == user["id"] and not world()):
+        return
+    r = ctx.responsible(f)
+    f["atc_move"] = {"id": uuid.uuid4().hex, "at": now, "user_id": user["id"], "answer": None,
+                     "by": r["callsign"] if r and r["user_id"] == user["id"] else user["display_name"]}
+
+
+def atc_move_view(f: dict, user: dict, r: dict | None, now: datetime) -> dict | None:
+    """Seen by the pilot of the flight, by whoever moved it and by the controller in charge; nobody else."""
+    m = f.get("atc_move")
+    if not m or f["phase"] not in ACTIVE or (now - aware(m["at"])).total_seconds() > ATC_MOVE_S:
+        return None
+    pilot = f["pilot_id"] == user["id"] and (user["role"] in ("pilote", "formation_pilote") or m["user_id"] != user["id"])
+    if not pilot and user["id"] != m["user_id"] and not (r and r["user_id"] == user["id"]):
+        return None
+    return {**{k: m[k] for k in ("id", "by", "answer")}, "at": aware(m["at"]), "mine": pilot, "ask": pilot and m["answer"] is None}
+
+
 def summary(f: dict, now: datetime, ctx: Ctx | None = None) -> FlightSummary:
     r = ctx.responsible(f) if ctx else None
+    pos, vector = compute_position(f, now), vector_info(f, now)
+    speed = 0 if pos["on_ground"] or not f.get("route") else vector["speed_kt"] if vector else route_speed_kt(f, pos["distance_nm"])
     return FlightSummary(
         controller_callsign=r["callsign"] if r else None,
         id=f["id"], callsign=f["callsign"], pilot_id=f["pilot_id"], pilot_name=f["pilot_name"],
         returned_to_stand=bool(f.get("returned_to_stand")),
         aircraft_type=f["aircraft_type"], departure=f["departure"], arrival=f["arrival"], phase=f["phase"],
         prev_phase=f.get("prev_phase"), source="simbrief", version=f["version"],
-        hold=bool(f["progress"].get("hold")), position=Position(**compute_position(f, now)),
+        hold=bool(f["progress"].get("hold")), position=Position(**pos),
         dep_gate=f.get("dep_gate"), arr_gate=f.get("arr_gate"),
         arr_gate_by=f.get("arr_gate_by") or ("pilote" if f.get("arr_gate") else None),
         created_at=aware(f["created_at"]), updated_at=aware(f["updated_at"]),
         flight_time_s=int((f.get("route") or [{}])[-1].get("cum_s") or 0),
-        vector=vector_info(f, now),
+        vector=vector, ground_kt=round(speed),
+        pilot_fixed={"at": aware(f["pilot_fix"]["at"]), "nm": f["pilot_fix"]["nm"]}
+        if r and f.get("pilot_fix") and r["user_id"] == ctx.user["id"] and f["pilot_id"] != ctx.user["id"] else None,
+        atc_move=atc_move_view(f, ctx.user, r, now) if ctx else None,
         **{k: v for k, v in plan_info(f).items() if k in ("dep_rwy", "arr_rwy")},
     )
 
@@ -187,9 +216,57 @@ def plan_info(f: dict, with_strip: bool = True) -> dict:
     strip = (f.get("strip") or {}) if with_strip else {}
     return {k: strip.get(k) or v for k, v in out.items()}
 
+
+def pilot_confirms_first(f: dict, user: dict, r: dict | None) -> bool:
+    """Is this user the controller of somebody else's flight? Then the pilot confirms the steps, the controller only
+    after a delay. An administrator who is not controlling the flight keeps the direct buttons."""
+    # training: the trainer is both the pilot and the controller, and sees what a real controller sees
+    return bool(r) and (f["pilot_id"] != user["id"] or user["role"] == "instructeur") and (
+        user["role"] in ("atc", "instructeur") or (user["role"] == "admin" and r["user_id"] == user["id"]))
+
+
+def controller_block(f: dict, code: str, now: datetime) -> tuple[str | None, datetime | None]:
+    """(why the controller cannot confirm this step yet, from when they can)."""
+    if (why := confirm_block(f, code, now)):
+        return why, None
+    if world():
+        return None, None  # training: the pilot's answer is played by the trainer, whenever they want
+    at = controller_may_confirm_at(f, code, now)
+    return ("C'est au pilote de confirmer cette étape.", at) if now < at else (None, None)
+
+
+def flight_actions(f: dict, user: dict, owner: bool, may_act: bool, r: dict | None, now: datetime) -> list[dict]:
+    if may_act:
+        acts = allowed_actions(f, user["role"], owner, bool(r))
+        if not pilot_confirms_first(f, user, r):
+            return acts
+        out = []
+        for a in acts:
+            if a["code"] in PILOT_CONFIRMS:
+                if a["code"] == "repoussage" and not f.get("push_plan"):
+                    continue  # « Donner le repoussage » is shown instead
+                a["for_pilot"] = True
+                a["blocked"], a["wait_until"] = controller_block(f, a["code"], now)
+            out.append(a)
+        return out
+    if owner and r and user["role"] in ("pilote", "formation_pilote"):
+        return [{**a, "blocked": confirm_block(f, a["code"], now) if a["code"] in PILOT_CONFIRMS else a["blocked"]}
+                for a in allowed_actions(f, user["role"], owner, True) if pilot_may(f, a["code"])]
+    return []
+
+
+def _company(f: dict, owner: bool, user: dict) -> dict | None:
+    """Company of the flight; what it paid is only for its pilot and the administrators."""
+    c = f.get("company")
+    if c and owner and f["phase"] != "annule":
+        c = {**c, "controlled_min": int(float(f.get("control_s") or 0) // 60)}
+    return c if not c or owner or user["role"] == "admin" else {k: v for k, v in c.items() if k != "pay"}
+
+
 def detail(f: dict, user: dict, now: datetime, ctx: Ctx) -> FlightDetail:
     perms = PERMS.get(user["role"], set())
     owner = f["pilot_id"] == user["id"]
+    controls = bool(ctx.responsible(f) and ctx.responsible(f)["user_id"] == user["id"])
     s = summary(f, now, ctx)
     active = f["phase"] in ACTIVE
     r = ctx.responsible(f)
@@ -202,15 +279,24 @@ def detail(f: dict, user: dict, now: datetime, ctx: Ctx) -> FlightDetail:
     meta = f.get("plan_meta") or {}
     pi = plan_info(f)
     sid, star = pi["sid"], pi["star"]
-    taxi_out, taxi_in = active and ctx.can_taxi(f, "taxi_out"), active and ctx.can_taxi(f, "taxi_in")
+    # the departure taxi route is over once the aircraft took off (or when it is back from an interrupted take-off)
+    before_takeoff = (f.get("prev_phase") if f["phase"] == "suspendu" else f["phase"]) in (
+        "preparation", "repoussage", "roulage", "point_attente")
+    taxi_out, taxi_in = active and before_takeoff and ctx.can_taxi(f, "taxi_out"), active and ctx.can_taxi(f, "taxi_in")
     dep_gate = active and (ctx.can_gate(f, "dep") if user["role"] not in ("pilote", "formation_pilote") else owner and not r)
     arr_gate = active and (ctx.can_gate(f, "arr") if user["role"] not in ("pilote", "formation_pilote") else owner and not r)
-    acts = allowed_actions(f, user["role"], owner, bool(r)) if may_act else []
+    acts = flight_actions(f, user, owner, may_act, r, now)
+    wait_pilot = may_act and pilot_confirms_first(f, user, r)
     return FlightDetail(
         controller_name=r["controller"] if r else None, controller_callsign=r["callsign"] if r else None,
-        is_controller=bool(r and r["user_id"] == user["id"]), sid=sid, star=star,
+        # training: the trainer is both; each side must look exactly like what a real pilot or a real controller sees
+        is_controller=controls and user["role"] != "formation_pilote", sid=sid, star=star,
         approach_note=f.get("approach_note"), pushback_dir=f.get("pushback_dir"), pushback_to=f.get("pushback_to"),
-        **s.model_dump(exclude={"controller_callsign", "dep_rwy", "arr_rwy"}), route=f["route"], route_string=f.get("route_string"),
+        push_plan={k: f["push_plan"][k] for k in ("dir", "to")} if f.get("push_plan") and f["phase"] == "preparation" else None,
+        can_give_push=active and wait_pilot and f["phase"] == "preparation", can_nudge=active and may_act,
+        pilot_fix=pilot_fix_info(f, now) if owner and r and user["role"] in ("pilote", "formation_pilote")
+        and f["phase"] in ("en_route", "approche") else None,
+        **s.model_dump(exclude={"controller_callsign", "dep_rwy", "arr_rwy"}), company=_company(f, owner, user), route=f["route"], route_string=f.get("route_string"),
         full_route=full_route(f, pi), can_delete=user["role"] == "admin",
         can_stop_taxi=active and may_act and f["phase"] in TAXI_PHASES,
         cruise_alt_ft=f.get("cruise_alt_ft"),
@@ -223,20 +309,21 @@ def detail(f: dict, user: dict, now: datetime, ctx: Ctx) -> FlightDetail:
             prv if (prv := step_for(f["phase"], "prev", user["role"]) if active and may_act else None)
             and not any(ACTIONS[a["code"]]["to"] == prv for a in acts) else None
         ),
-        step_next=None if f.get("returned_to_stand") else (
+        step_next=None if f.get("returned_to_stand") or wait_pilot else (
             nxt if (nxt := step_for(f["phase"], "next", user["role"]) if active and may_act else None)
             and not any(ACTIONS[a["code"]]["to"] == nxt for a in acts) else None
         ),
-        pilot_moves_left=pilot_moves_left(f, now)[0] if user["role"] == "pilote" and owner else None,
-        pilot_moves_wait_min=pilot_moves_left(f, now)[1] if user["role"] == "pilote" and owner else 0,
+        pilot_moves_left=pilot_moves_left(f, now)[0] if user["role"] in ("pilote", "formation_pilote") and owner else None,
+        pilot_moves_wait_min=pilot_moves_left(f, now)[1] if user["role"] in ("pilote", "formation_pilote") and owner else 0,
         allowed_actions=acts,
         can_control="flight:control" in perms and active and may_act,
+        abandon_at=gone if owner and active and (gone := abandon_at(f)) and gone - now <= timedelta(minutes=15) else None,
         can_edit_taxi=taxi_out or taxi_in,
         can_edit_gates=dep_gate or arr_gate,
-        is_owner=owner, controlled=bool(r),
+        is_owner=owner and not (user["role"] == "instructeur" and controls), controlled=bool(r),
         can_edit_taxi_out=taxi_out, can_edit_taxi_in=taxi_in, can_edit_dep_gate=dep_gate, can_edit_arr_gate=arr_gate,
         can_pick_holding=active and may_act and f["phase"] in ("preparation", "repoussage"),
-        holding=holding_info(f, now),
+        holding=holding_info(f, now), resume_index=resume_point(f, now) if may_act else None,
         can_nav=active and (may_act or user["role"] == "admin") and f["phase"] in ("en_route", "approche"),
         can_vector=active and may_act and user["role"] in ("atc", "instructeur", "admin") and f["phase"] in VECTOR_PHASES
         and f["progress"].get("track") == "air",
@@ -305,6 +392,10 @@ async def save(f: dict, expected_version: int) -> None:
 async def one_active_flight(user: dict) -> None:
     """Server-side rule: a pilot may only have one active flight at a time, and never while on an ATC position."""
     await ensure_not_controlling(user)
+    if world():  # training: several fictive flights, to have some traffic to control
+        if await db.flights.count_documents({"phase": {"$in": ACTIVE}}) >= MAX_FLIGHTS:
+            raise HTTPException(409, f"{MAX_FLIGHTS} vols fictifs au maximum en même temps : terminez-en un d'abord.")
+        return
     f = await db.flights.find_one({"pilot_id": user["id"], "phase": {"$in": ACTIVE}}, {"_id": 0, "callsign": 1})
     if f:
         raise HTTPException(409, f"Vous avez déjà un vol actif ({f['callsign']}). Terminez-le ou annulez-le avant "
@@ -318,7 +409,7 @@ async def unique_callsign(callsign: str) -> None:
 
 def new_flight_doc(user: dict, *, callsign: str, aircraft_type: str, route: list[dict], route_string: str | None,
                    cruise_alt_ft: int | None, plan_meta: dict | None, dep_gate: dict | None,
-                   arr_gate: dict | None) -> dict:
+                   arr_gate: dict | None, company: dict | None = None) -> dict:
     now = utcnow()
     # Vols créés en mode formation : hors Discord, hors activité, hors classement
     training = user.get("role") in ("instructeur", "formation_pilote")
@@ -329,5 +420,6 @@ def new_flight_doc(user: dict, *, callsign: str, aircraft_type: str, route: list
         cruise_alt_ft=cruise_alt_ft, plan_meta=plan_meta or {}, taxi_out=None, taxi_in=None, manual_position=None,
         dep_gate=dep_gate, arr_gate=arr_gate,
         progress=dict(track=None, anchor_dist=0.0, anchor_at=now, hold=False), last_wp_index=0,
-        created_at=now, updated_at=now, training=training,
+        created_at=now, updated_at=now, training=training, control_s=0.0,
+        **({"company_id": company["id"], "company": company} if company else {}),
     )

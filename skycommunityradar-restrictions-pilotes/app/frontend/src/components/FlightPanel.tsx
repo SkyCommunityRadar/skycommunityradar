@@ -12,7 +12,9 @@ import ProfileMarkers from "@/components/ProfileMarkers";
 import NavPanel, { VectorStatus } from "@/components/NavPanel";
 import RouteTab from "@/components/RouteTab";
 import TaxiTab from "@/components/TaxiTab";
+import StillHere from "@/components/StillHere";
 import ReportPilot, { ReportController } from "@/components/ReportPilot";
+import { Money } from "@/components/Style";
 import { Button } from "@/components/ui/button";
 import type { FlightDetail } from "@/lib/types";
 import type { FlightEditing } from "@/lib/useFlightEditing";
@@ -69,6 +71,25 @@ export default function FlightPanel({
   return (
     <div className="flex min-h-full flex-col" data-testid="selected-flight-panel">
       <div className="space-y-3 p-4 pb-0">
+        {f.company && (
+          <div className="flex items-center gap-2 rounded-md bg-secondary/60 px-2.5 py-1.5 text-xs" style={{ borderLeft: `3px solid ${f.company.color}` }} data-testid="flight-company">
+            <span className="truncate font-semibold">{f.company.name}</span>
+            <span className="ml-auto shrink-0 font-mono text-muted-foreground">{f.company.model} · {f.company.reg}</span>
+          </div>
+        )}
+        {f.company?.pay && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-2 text-sm" data-testid="flight-pay">
+            <span className="font-semibold">{tr("Salaire de ce vol")}</span><span className="text-xs text-muted-foreground">{trServer(f.company.pay.grade)}</span>
+            <Money n={f.company.pay.salary} className="ml-auto text-emerald-300" />
+            <span className="w-full text-xs text-muted-foreground">{f.company.pay.income ? tr("{0} min avec un contrôleur", [f.company.pay.minutes ?? 0]) : f.company.pay.short ? tr("Vol trop court par rapport au plan : pas de crédits.") : tr("Vol sans contrôleur : les heures comptent, mais pas de crédits.")}</span>
+          </div>
+        )}
+        {f.company && !f.company.pay && f.company.controlled_min != null && f.phase !== "termine" && (
+          <p className="flex items-center justify-between gap-3 rounded-md bg-secondary/60 px-2.5 py-1.5 text-xs text-muted-foreground" data-testid="flight-controlled"><span>{tr("Temps avec un contrôleur, payé quand le vol est terminé")}</span><span className="shrink-0 font-mono font-semibold text-foreground">{tr("{0} min", [f.company.controlled_min])}</span></p>
+        )}
+        {f.is_owner && f.phase === "parking" && !f.returned_to_stand && (
+          <p className="rounded-md border border-sky-500/40 bg-sky-500/10 px-2.5 py-2 text-xs text-sky-100" data-testid="flight-finish-hint">{tr("Touchez « Terminer le vol » : c'est là que vos heures sont comptées.")}</p>
+        )}
         <div className="flex items-center justify-between gap-2">
           <Link to={`/pilotes/${f.pilot_id}`} className="text-sm text-muted-foreground hover:text-[color:var(--sc-accent)]" data-testid="selected-pilot-link">{tr("Pilote :")}{" "}<span className="font-semibold text-foreground underline-offset-2 hover:underline">{f.pilot_name}</span>
           </Link>
@@ -123,12 +144,13 @@ export default function FlightPanel({
               // proposed up front: on an unknown airport the pilot would otherwise not think of the « Roulage » tab
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs" data-testid="holding-reminder">
                 <span className="min-w-0 flex-1 text-amber-100">
-                  <b>{tr("Avant de rouler :")}</b>{" "}{tr("choisissez votre point d'attente à {0}. Le chemin de roulage depuis votre poste sera tracé automatiquement.", [f.departure])}</span>
+                  <b>{tr("Avant de rouler :")}</b>{" "}{f.is_controller && !f.is_owner ? tr("choisissez le point d'attente de ce vol à {0}. Le roulage sera tracé automatiquement.", [f.departure]) : tr("choisissez votre point d'attente à {0}. Le chemin de roulage depuis votre poste sera tracé automatiquement.", [f.departure])}</span>
                 <Button size="sm" onClick={() => { setTab("taxi"); if (ed.mode !== "holding") ed.togglePickHolding(); }} data-testid="holding-reminder-pick">
                   <MapPin className="h-3.5 w-3.5" />{" "}{tr("Choisir sur la carte")}</Button>
               </div>
             )}
-            {f.can_edit_taxi_in && !f.taxi_in && ["en_route", "approche", "atterrissage"].includes(f.phase) && ed.mode !== "taxi_in" && ed.mode !== "gate_arr" && (
+            {f.abandon_at && f.is_owner && <StillHere f={f} />}
+            {f.can_edit_taxi_in && !f.taxi_in && f.phase === "atterrissage" && ed.mode !== "taxi_in" && ed.mode !== "gate_arr" && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs" data-testid="arrival-taxi-reminder">
                 <span className="min-w-0 flex-1 text-amber-100">
                   <b>{tr("Roulage à l'arrivée :")}</b>{" "}{tr("à {0}, cliquez le taxiway de sortie, puis les voies suivantes jusqu'à la porte.", [f.arrival])}</span>
@@ -143,10 +165,10 @@ export default function FlightPanel({
             </Card>
             <ReportPilot flight={f} />
             <ReportController flight={f} />
-            {((f.allowed_actions.length > 0 || f.can_control) && !!f.position.track && f.position.total_nm > 0 || f.can_control) && (
+            {((f.can_nudge || f.pilot_fix) && !!f.position.track && f.position.total_nm > 0 || f.can_control) && (
               <Card icon={Crosshair} title={tr("Position de l'avion")} testId="card-position">
-                {(f.allowed_actions.length > 0 || f.can_control) && <PositionNudge flight={f} />}
-                {f.can_control && <AtcControls flight={f} mode={ed.mode} setMode={ed.setMode} />}
+                {(f.can_nudge || f.pilot_fix) && <PositionNudge flight={f} />}
+                {f.can_control && <AtcControls flight={f} ed={ed} />}
               </Card>
             )}
             {f.can_nav && (

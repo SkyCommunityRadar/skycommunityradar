@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Building2, CalendarClock, Globe2, Lock, Radio, X } from "lucide-react";
+import { Building2, CalendarClock, Check, Globe2, Lock, LockOpen, Radio, X } from "lucide-react";
 import { Link } from "react-router-dom";
+import { duration, EarlyCloseDialog, useEarlyCheck, type Early } from "@/components/EarlyClose";
+import { LevelBlock, MyLevel } from "@/components/AtcLevel";
 import { Button } from "@/components/ui/button";
 import { apiDelete, apiGet, apiPost } from "@/lib/api";
 import { errMsg } from "@/lib/hooks";
@@ -58,6 +60,15 @@ function onlineFor(iso: string): string {
   if (min < 60) return tr("en ligne depuis {0} min", [min]);
   return tr("en ligne depuis {0} h {1}", [Math.floor(min / 60), String(min % 60).padStart(2, "0")]);
 }
+/** « dans 2 h 15 » before a pre-opening; it stays listed for 30 minutes after its time. */
+function startsIn(iso: string): { text: string; now: boolean } {
+  const min = Math.ceil((new Date(iso).getTime() - Date.now()) / 60_000);
+  if (min <= 0) return { text: tr("C'est l'heure"), now: true };
+  if (min < 60) return { text: tr("Dans {0} min", [min]), now: false };
+  if (min < 24 * 60) return { text: tr("Dans {0} h {1}", [Math.floor(min / 60), String(min % 60).padStart(2, "0")]), now: false };
+  return { text: tr("Dans {0} j", [Math.floor(min / 1440)]), now: false };
+}
+const STAFF_LABEL = { self: "Pré-ouverte", open: "Déjà ouverte", announced: "Pré-ouverte", planned: "Au planning", none: "Personne" } as const;
 function ControllerAvatar({ p }: { p: AtcPosition }) {
   const initials = p.controller.trim().slice(0, 2).toUpperCase();
   return p.avatar_url ? (
@@ -125,14 +136,25 @@ export function OpenForm({ onDone, training = false }: { onDone: () => void; tra
   const later = !training && when === "later"; // pas de pré-ouverture en formation (rien n'est annoncé)
   const missing = info.data?.missing_before ?? [];
   const blocked = !training && !later && kind === "airport" && missing.length > 0; // the opening order is checked at the real opening
+  const levelBlock = training ? null : info.data?.level_block; // for a pre-opening the server also looks at who announced the approach
   const freqOk = training ? !freq || FREQ_RE.test(freq) : FREQ_RE.test(freq); // fictif : fréquence facultative
   const startIso = `${start.date}T${start.time}:00Z`;
   const tooSoon = later && (Number.isNaN(Date.parse(startIso)) || Date.parse(startIso) < Date.now() + 60 * 60_000);
+  // a tower or a ground is only announced under somebody: open, pre-opened or on the planning at that time (server rule)
+  const above = useQuery<NonNullable<Preopening["staff"]>>({
+    queryKey: ["atc-preopenings", "above", code, pos, startIso],
+    queryFn: () => apiGet(`/atc/preopenings/above?icao=${code}&position=${pos}&start_at=${encodeURIComponent(startIso)}`),
+    enabled: later && kind === "airport" && position !== "APP" && !!info.data && !tooSoon,
+    refetchInterval: 30_000,
+  });
+  const alone = above.isSuccess ? above.data.filter((s) => s.state === "none").map((s) => s.position) : [];
+  const under = later && kind === "airport" && position !== "APP" && !tooSoon;
   const body = { kind, icao: code, ...(kind === "airport" ? { position } : {}), ...(freq ? { frequency: freq } : {}), languages };
   const submit = () => (later ? pre.mutate({ ...body, start_at: startIso }) : open.mutate(body));
 
   return (
     <div className="space-y-3 rounded-lg border border-border bg-background/40 p-3" data-testid="atc-open-form">
+      {!training && <MyLevel />}
       <div className="grid grid-cols-2 gap-1 rounded-md bg-background/60 p-1 text-xs" role="tablist">
         {([
           ["airport", "Aéroport", Building2],
@@ -217,7 +239,7 @@ export function OpenForm({ onDone, training = false }: { onDone: () => void; tra
                   data-testid={`atc-position-${p}`}
                 >
                   {p}
-                  <span className="block text-[10px] font-normal">{isOpen ? tr("déjà ouverte") : TYPE_LABEL[p]}</span>
+                  <span className="block text-[10px] font-normal">{isOpen ? tr("Déjà ouverte") : TYPE_LABEL[p]}</span>
                 </button>
               );
             })}
@@ -234,7 +256,8 @@ export function OpenForm({ onDone, training = false }: { onDone: () => void; tra
             <span className="font-mono font-semibold text-[color:var(--sc-accent)]">{info.data.icao}_{pos}</span>
             <span className="truncate text-muted-foreground">{info.data.name}</span>
           </div>
-          {blocked && (
+          {levelBlock && <LevelBlock why={levelBlock} />}
+          {blocked && !levelBlock && (
             <p className="flex items-center gap-1 text-amber-300" data-testid="atc-order-warning">
               <Lock className="h-3 w-3" />{" "}{tr("Ouvrez d'abord")}{" "}{missing.map((m) => `${info.data!.icao}_${m}`).join(" puis ")}.
             </p>
@@ -281,10 +304,28 @@ export function OpenForm({ onDone, training = false }: { onDone: () => void; tra
         </div>
       )}
 
+      {under && alone.length > 0 && (
+        <div className="space-y-2 rounded-lg border border-amber-400/40 bg-amber-400/10 p-3 text-xs" data-testid="atc-preopen-alone">
+          <p className="font-semibold text-amber-200">{tr("Personne n'est prévu au-dessus")}</p>
+          <p className="leading-relaxed text-foreground/90">{tr("À {0} UTC, il manque à {2} : {1}. Sans cela, votre position ne pourra pas ouvrir.", [start.time, alone.map((p) => TYPE_LABEL[p]).join(" + "), code])}</p>
+          <Button size="sm" className="w-full" onClick={() => setPosition(alone[0])} data-testid="atc-preopen-instead">{tr("Pré-ouvrir plutôt {0}", [`${code}_${alone[0]}`])}</Button>
+          <p className="text-[11px] text-muted-foreground">{tr("Cette position gère aussi celles du dessous.")}</p>
+        </div>
+      )}
+      {under && above.isSuccess && alone.length === 0 && (
+        <ul className="space-y-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs" data-testid="atc-preopen-above">
+          {above.data.map((s) => (
+            <li key={s.position} className="flex items-center gap-2"><Check className="h-3.5 w-3.5 shrink-0 text-emerald-300" /><b className="font-mono">{s.position}</b><span className="truncate">{s.controller}</span><span className="ml-auto shrink-0 text-muted-foreground">{tr(STAFF_LABEL[s.state])}{s.at ? ` ${s.at}` : ""}</span></li>
+          ))}
+        </ul>
+      )}
+      {!training && (
+        <p className="text-[11px] leading-relaxed text-muted-foreground" data-testid="atc-minimum">{tr("Temps minimum d'ouverture : {0}, ou {1} dès qu'il y a du trafic.", [duration(30), duration(60)])}</p>
+      )}
       <Button
         className="w-full"
         onClick={submit}
-        disabled={open.isPending || pre.isPending || !info.data || blocked || !freqOk || tooSoon}
+        disabled={open.isPending || pre.isPending || !info.data || blocked || (!!levelBlock && !(later && (pos === "TWR" || pos === "GND"))) || !freqOk || tooSoon || (under && alone.length > 0)}
         data-testid="atc-open-position"
       >
         {later ? <CalendarClock className="h-4 w-4" /> : <Radio className="h-4 w-4" />}
@@ -303,9 +344,9 @@ export function PreopeningItem({ p, user, showReason = false }: { p: Preopening;
   const [text, setText] = useState("");
   const m = useMutation({
     mutationFn: ({ url, body }: { url: string; body: Record<string, string> }) => apiPost<Preopening>(url, body),
-    onSuccess: (_d, v) => {
+    onSuccess: (d, v) => {
       const msg: Record<string, string> = {
-        "cancel-request": "Demande d'annulation envoyée au Responsable ATC",
+        "cancel-request": d.status === "annulee" ? "Pré-ouverture annulée" : "Demande d'annulation envoyée au Responsable ATC",
         cancel: "Pré-ouverture annulée",
         accept: "Annulation acceptée",
         refuse: "Demande d'annulation refusée",
@@ -323,6 +364,9 @@ export function PreopeningItem({ p, user, showReason = false }: { p: Preopening;
   });
   const base = `/atc/preopenings/${p.id}`;
   const own = p.user_id === user.id;
+  const color = TYPE_COLOR[p.type] ?? "#94A3B8";
+  const day = new Date(p.start_at).toLocaleDateString(locale(), { weekday: "short", day: "2-digit", month: "short", timeZone: "UTC" });
+  const soon = startsIn(p.start_at);
   const valid = text.trim().length >= 3;
   const submit = () => {
     if (form === "request") m.mutate({ url: `${base}/cancel-request`, body: { reason: text.trim() } });
@@ -330,22 +374,50 @@ export function PreopeningItem({ p, user, showReason = false }: { p: Preopening;
     if (form === "refuse") m.mutate({ url: `${base}/cancel-request/decision`, body: { decision: "refuse", ...(text.trim() ? { comment: text.trim() } : {}) } });
   };
   return (
-    <li className="space-y-1 rounded bg-background/60 px-2 py-1 text-xs" data-testid={`atc-preopening-${p.callsign}`}>
-      <div className="flex items-center justify-between gap-2 font-mono">
-        <span className="min-w-0 truncate">
-          <b className="text-[color:var(--sc-accent)]">{p.callsign}</b> <span className="text-amber-200">{p.frequency}</span>
-          <span className="ml-1 font-sans text-[10px] text-muted-foreground">{p.controller}</span>
-        </span>
-        <span className="flex shrink-0 items-center gap-1.5 font-sans text-[11px]">
-          {fmtWhen(p.start_at)}
-          {p.can_cancel && !p.cancel_request_at && (
-            <button onClick={() => setForm(form === "cancel" ? null : "cancel")} title={tr("Annuler la pré-ouverture")}
-              className="rounded p-0.5 text-muted-foreground hover:bg-red-500/20 hover:text-red-300" data-testid={`atc-preopening-cancel-${p.callsign}`}>
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </span>
+    <li className={cn("space-y-2.5 rounded-xl border border-l-[3px] border-border bg-background/40 p-3 text-xs", own && "bg-[color:var(--sc-primary)]/10")} style={{ borderLeftColor: color }} data-testid={`atc-preopening-${p.callsign}`}>
+      <div className="flex items-start gap-3">
+        <div className="w-[4.5rem] shrink-0 rounded-lg border border-border bg-background/70 py-1.5 text-center" title={fmtWhen(p.start_at)}>
+          <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{day}</div>
+          <div className="font-mono text-lg font-bold leading-tight text-foreground">{p.start_at.slice(11, 16)}</div>
+          <div className="text-[9.5px] text-muted-foreground">UTC</div>
+        </div>
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex items-center gap-1.5">
+            <span className="font-mono text-sm font-bold tracking-[0.1em] text-foreground">{p.icao}</span>
+            <span className="rounded px-1.5 py-px text-[10px] font-bold uppercase tracking-wide" style={{ color, background: `color-mix(in srgb, ${color} 18%, transparent)` }}>{TYPE_LABEL[p.type] ?? p.type}</span>
+            {langFlags(p.languages) && <span className="text-sm leading-none" title={p.languages ?? undefined}>{langFlags(p.languages)}</span>}
+            {p.can_cancel && !p.cancel_request_at && (
+              <button onClick={() => setForm(form === "cancel" ? null : "cancel")} title={tr("Annuler la pré-ouverture")}
+                className="ml-auto rounded p-0.5 text-muted-foreground hover:bg-red-500/20 hover:text-red-300" data-testid={`atc-preopening-cancel-${p.callsign}`}>
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+          {p.name && <p className="truncate text-[11px] text-muted-foreground" title={p.name}>{p.name}</p>}
+          <Link to={`/pilotes/${p.user_id}`} className="block w-fit max-w-full truncate text-sm font-semibold text-foreground underline-offset-2 hover:text-[color:var(--sc-accent-soft)] hover:underline" title={tr("Voir le profil de {0}", [p.controller])}>{p.controller}</Link>
+        </div>
       </div>
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-mono text-base font-bold leading-none text-amber-200">{p.frequency}</span>
+        <span className={cn("rounded-md px-2 py-1 text-[11px] font-semibold", soon.now ? "bg-emerald-500/15 text-emerald-300" : "bg-secondary text-muted-foreground")} data-testid={`atc-preopening-soon-${p.callsign}`}>{soon.text}</span>
+      </div>
+      {!!p.staff?.length && (
+        <div className="grid grid-cols-3 gap-1.5" data-testid={`atc-preopening-staff-${p.callsign}`}>
+          {p.staff.map((s) => {
+            const c = TYPE_COLOR[s.position], on = s.state !== "none";
+            const what = tr(STAFF_LABEL[s.state]) + (s.at ? ` ${s.at}` : "");
+            return (
+              <div key={s.position} title={`${TYPE_LABEL[s.position]} : ${what}${s.controller ? ` (${s.controller})` : ""}`}
+                className={cn("min-w-0 rounded-md border px-2 py-1.5", on ? "border-border bg-background/70" : "border-dashed border-border/80")}
+                style={s.state === "self" ? { borderColor: c, background: `color-mix(in srgb, ${c} 14%, transparent)` } : undefined}>
+                <div className="flex items-center justify-between gap-1 text-[10px] font-bold uppercase" style={{ color: on ? c : undefined }}>{s.position}{on && s.state !== "planned" && <Check className="h-3 w-3" />}{s.state === "planned" && <CalendarClock className="h-3 w-3" />}</div>
+                <div className={cn("truncate text-[11px] font-medium", on ? "text-foreground" : "text-muted-foreground")}>{s.controller ?? tr("Personne")}</div>
+                <div className="truncate text-[10px] text-muted-foreground">{on ? what : tr("À prendre")}</div>
+              </div>
+            );
+          })}
+        </div>
+      )}
       {p.cancel_request_at && (own || p.can_decide || showReason) && (
         <p className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-amber-100" data-testid={`atc-preopening-request-${p.callsign}`}>
           {own ? tr("Annulation demandée, en attente du Responsable ATC") : tr("Annulation demandée par {0}", [p.controller])}{" "}{tr("— motif : «")}{" "}{p.cancel_reason} »
@@ -354,7 +426,7 @@ export function PreopeningItem({ p, user, showReason = false }: { p: Preopening;
       {(p.can_request_cancel || p.can_decide) && !form && (
         <div className="flex flex-wrap gap-1">
           {p.can_request_cancel && (
-            <Button size="xs" variant="outline" onClick={() => setForm("request")} data-testid={`atc-preopening-ask-${p.callsign}`}>{tr("Demander l'annulation")}</Button>
+            <Button size="xs" variant="outline" onClick={() => setForm("request")} data-testid={`atc-preopening-ask-${p.callsign}`}>{user.access.creator ? tr("Annuler la pré-ouverture") : tr("Demander l'annulation")}</Button>
           )}
           {p.can_decide && (
             <>
@@ -389,12 +461,42 @@ export function PreopeningItem({ p, user, showReason = false }: { p: Preopening;
   );
 }
 
+const ACTION = "flex h-9 min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-md border px-2 text-xs font-semibold transition-colors duration-150 disabled:opacity-60";
+
+/** Closes the frequency in two clicks: it sits next to « Verrouiller », and closing cannot be undone. */
+function CloseButton({ callsign, busy, ask, onClose }: { callsign: string; busy: boolean; ask: () => Promise<boolean>; onClose: () => void }) {
+  const [asked, setAsked] = useState(0); // when the first click was made, 0: not asked
+  useEffect(() => {
+    if (!asked) return;
+    const t = window.setTimeout(() => setAsked(0), 5000);
+    return () => window.clearTimeout(t);
+  }, [asked]);
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        if (!asked) void ask().then((ok) => ok && setAsked(Date.now())); // false: closing too early, the warning is on screen
+        else if (Date.now() - asked > 400) { setAsked(0); onClose(); } // a double click is not a confirmation
+      }}
+      disabled={busy}
+      title={tr("Fermer {0}", [callsign])}
+      className={cn(ACTION, asked ? "border-red-500 bg-red-600 text-white hover:bg-red-500" : "border-red-400/50 bg-red-500/10 text-red-200 hover:bg-red-500/20")}
+      data-testid={`atc-close-${callsign}`}
+    >
+      <X className="h-3.5 w-3.5" />
+      {asked ? tr("Confirmer la fermeture") : tr("Fermer")}
+    </button>
+  );
+}
+
 /** Open SkyCommunity ATC positions + (for controllers) open / close your own positions. */
-export default function AtcPositionPanel({ user, canOpen: allowed = true }: { user: User; canOpen?: boolean }) {
+export default function AtcPositionPanel({ user, canOpen: allowed = true, training = false }: { user: User; canOpen?: boolean; training?: boolean }) {
   const qc = useQueryClient();
   const q = useAtcPositions();
   const mine = (q.data ?? []).filter((p) => p.controller === user.display_name);
-  const canOpen = allowed && (user.role === "atc" || user.role === "admin"); // l'instructeur n'ouvre rien de réel ici (TrainingPanel)
+  // training: same panel, on the fictive frequencies of the trainer (server: lib/training), from both sides
+  const canOpen = training || (allowed && (user.role === "atc" || user.role === "admin"));
+  const base = training ? "/atc/training/positions" : "/atc/positions";
   const done = () => {
     qc.invalidateQueries({ queryKey: ["atc-positions"] });
     qc.invalidateQueries({ queryKey: ["atc-atis-me"] });
@@ -405,16 +507,31 @@ export default function AtcPositionPanel({ user, canOpen: allowed = true }: { us
   };
   const preq = usePreopenings();
   const close = useMutation({
-    mutationFn: (callsign?: string) => apiDelete<{ ok: boolean }>(callsign ? `/atc/positions/${callsign}` : "/atc/positions/me"),
-    onSuccess: (_r, cs) => toast.success(cs ? tr("Position {0} fermée", [cs]) : tr("Positions fermées")),
+    mutationFn: ({ cs, warned = false }: { cs?: string; warned?: boolean }) => apiDelete<{ ok: boolean }>(`${base}/${cs ?? "me"}${warned ? "?warned=true" : ""}`),
+    onSuccess: (_r, { cs }) => toast.success(cs ? tr("Position {0} fermée", [cs]) : tr("Positions fermées")),
     onError: (e) => toast.error(errMsg(e)),
     onSettled: done,
+  });
+  const check = useEarlyCheck();
+  const [early, setEarly] = useState<{ e: Early; cs?: string } | null>(null);
+  /** True when the frequency (or all of mine) may close without a warning. Silent server: the closing itself will tell. */
+  const mayClose = async (cs?: string) => {
+    if (training) return true;
+    const e = (await check.mutateAsync().catch(() => [])).find((x) => !cs || x.callsign === cs);
+    if (e) setEarly({ e, cs });
+    return !e;
+  };
+  const lock = useMutation<AtcPosition, unknown, AtcPosition>({
+    mutationFn: (p) => apiPost<AtcPosition>(`/atc/positions/${p.callsign}/lock`, { locked: !p.locked }),
+    onSuccess: (p) => toast.success(p.locked ? tr("Fréquence verrouillée : plus personne ne peut rejoindre le salon") : tr("Fréquence déverrouillée")),
+    onError: (e) => toast.error(errMsg(e)),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["atc-positions"] }),
   });
   return (
     <div className="space-y-3 text-sm" data-testid="atc-position-panel">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-          <Radio className="h-3.5 w-3.5" />{" "}{tr("Fréquences ouvertes")}
+          <Radio className="h-3.5 w-3.5" />{" "}{training ? tr("Fréquences fictives") : tr("Fréquences ouvertes")}
         </div>
         <span className={cn("flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold", (q.data?.length ?? 0) > 0 ? "bg-emerald-500/15 text-emerald-300" : "bg-secondary text-muted-foreground")} data-testid="atc-online-count">
           <span className={cn("h-1.5 w-1.5 rounded-full", (q.data?.length ?? 0) > 0 ? "bg-emerald-400 sync-dot" : "bg-muted-foreground/60")} />
@@ -424,7 +541,7 @@ export default function AtcPositionPanel({ user, canOpen: allowed = true }: { us
       {q.data?.length === 0 && (
         <div className="flex items-center gap-3 rounded-xl border border-dashed border-border bg-background/30 px-3 py-4" data-testid="atc-positions-empty">
           <Radio className="h-5 w-5 shrink-0 text-muted-foreground/60" />
-          <p className="text-muted-foreground">{tr("Aucun contrôleur en ligne : vols non contrôlés.")}</p>
+          <p className="text-muted-foreground">{training ? tr("Aucune fréquence fictive : vos vols sont non contrôlés. Ouvrez-en une pour montrer un vol contrôlé.") : tr("Aucun contrôleur en ligne : vols non contrôlés.")}</p>
         </div>
       )}
       <div className="space-y-2.5">
@@ -447,7 +564,7 @@ export default function AtcPositionPanel({ user, canOpen: allowed = true }: { us
                 return (
                   <li
                     key={p.id}
-                    className={cn("flex items-center gap-3 border-l-[3px] px-3 py-2.5", own && "bg-[color:var(--sc-primary)]/10")}
+                    className={cn("flex flex-wrap items-center gap-3 border-l-[3px] px-3 py-2.5", own && "bg-[color:var(--sc-primary)]/10")}
                     style={{ borderLeftColor: color }}
                     data-testid={`atc-online-${p.callsign}`}
                   >
@@ -470,16 +587,27 @@ export default function AtcPositionPanel({ user, canOpen: allowed = true }: { us
                       <div className="font-mono text-base font-bold leading-tight text-amber-200">{p.frequency}</div>
                       <div className="text-[10px] text-muted-foreground">{onlineFor(p.opened_at)}</div>
                     </div>
+                    {p.locked && (
+                      <p className="flex w-full items-center gap-1.5 text-xs font-semibold text-amber-200" data-testid={`atc-locked-${p.callsign}`}><Lock className="h-3.5 w-3.5" /> {own ? tr("Fréquence verrouillée") : tr("Fréquence verrouillée par le contrôleur")}</p>
+                    )}
                     {own && canOpen && (
-                      <button
-                        onClick={() => close.mutate(p.callsign)}
-                        disabled={close.isPending}
-                        className="shrink-0 rounded-md p-1 text-muted-foreground hover:bg-red-500/20 hover:text-red-300"
-                        title={tr("Fermer {0}", [p.callsign])}
-                        data-testid={`atc-close-${p.callsign}`}
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
+                      <div className="flex w-full gap-2">
+                        {!training && (
+                          <button
+                            type="button"
+                            onClick={() => lock.mutate(p)}
+                            disabled={lock.isPending}
+                            aria-pressed={!!p.locked}
+                            title={p.locked ? tr("Rouvrir le salon vocal à tout le monde") : tr("Plus personne ne pourra rejoindre le salon vocal. Ceux qui y sont déjà restent.")}
+                            className={cn(ACTION, p.locked ? "border-amber-400/60 bg-amber-400/15 text-amber-200 hover:bg-amber-400/25" : "border-border text-foreground hover:bg-secondary")}
+                            data-testid={`atc-lock-${p.callsign}`}
+                          >
+                            {p.locked ? <Lock className="h-3.5 w-3.5" /> : <LockOpen className="h-3.5 w-3.5" />}
+                            {lock.isPending ? tr("Un instant…") : p.locked ? tr("Déverrouiller") : tr("Verrouiller")}
+                          </button>
+                        )}
+                        <CloseButton callsign={p.callsign} busy={close.isPending || check.isPending} ask={() => mayClose(p.callsign)} onClose={() => close.mutate({ cs: p.callsign })} />
+                      </div>
                     )}
                   </li>
                 );
@@ -489,10 +617,14 @@ export default function AtcPositionPanel({ user, canOpen: allowed = true }: { us
         ))}
       </div>
       {(preq.data?.length ?? 0) > 0 && (
-        <div className="space-y-1" data-testid="atc-preopenings">
-          <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-muted-foreground">
-            <CalendarClock className="h-3 w-3" />{" "}{tr("Pré-ouvertures annoncées")}</div>
-          <ul className="space-y-1">
+        <div className="space-y-2.5 pt-1" data-testid="atc-preopenings">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              <CalendarClock className="h-3.5 w-3.5" /> {tr("Pré-ouvertures")}
+            </div>
+            <span className="rounded-md bg-secondary px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">{tr("{0} à venir", [preq.data!.length])}</span>
+          </div>
+          <ul className="space-y-2.5">
             {preq.data!.map((p) => (
               <PreopeningItem key={p.id} p={p} user={user} />
             ))}
@@ -500,9 +632,13 @@ export default function AtcPositionPanel({ user, canOpen: allowed = true }: { us
         </div>
       )}
       {canOpen && mine.length > 1 && (
-        <Button size="xs" variant="outline" onClick={() => close.mutate(undefined)} disabled={close.isPending} data-testid="atc-close-position">{tr("Fermer toutes mes positions")}</Button>
+        <Button size="xs" variant="outline" onClick={() => void mayClose().then((ok) => ok && close.mutate({}))} disabled={close.isPending || check.isPending} data-testid="atc-close-position">{tr("Fermer toutes mes positions")}</Button>
       )}
-      {canOpen && <OpenForm onDone={done} />}
+      {canOpen && <OpenForm training={training} onDone={done} />}
+      {early && (
+        <EarlyCloseDialog e={early.e} busy={close.isPending} onStay={() => setEarly(null)}
+          onClose={() => close.mutate({ cs: early.cs, warned: true }, { onSettled: () => setEarly(null) })} />
+      )}
     </div>
   );
 }

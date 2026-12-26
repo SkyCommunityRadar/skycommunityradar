@@ -1,17 +1,20 @@
 import os
 import re
+import unicodedata
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from lib.auth import blocked_reason, clear_session, revoke_request_tokens, current_user, effective_role, set_session
-from lib.conflicts import PHONE_ATC_MSG, ensure_not_controlling, ensure_not_flying, ensure_not_phone, is_phone, mode_lock
-from lib.db import db
+from lib.conflicts import open_positions_of, PHONE_ATC_MSG, ensure_not_controlling, ensure_not_flying, ensure_not_phone, is_phone, mode_lock
+from lib.db import db, set_world
+from lib.training import TRAINING_ROLES, is_training, leave_training
 from lib import discord_roles
-from lib.discord_roles import NO_ACCESS_MSG, ROLE_ADMIN, ROLE_ATC, ROLE_ATC_LEAD, ROLE_PILOTE, access_of, has_any_access
+from lib.discord_roles import NO_ACCESS_MSG, ROLE_ADMIN, ROLE_ATC, ROLE_ATC_LEAD, ROLE_PILOTE, access_of, can_enter_training, has_any_access
 from lib.engine import utcnow
 from lib.events import log_event
+from lib import early_close
 from lib.handover import close_positions
 from lib.security import client_ip, is_local_ip, is_new_account, security_settings
 from models.schemas import ModeIn, ProfileIn, UserOut
@@ -23,7 +26,7 @@ RESERVED_NAMES = {"admin", "administrateur", "administrator", "staff", "modérat
 class TestLoginIn(BaseModel):
     discord_id: str = Field(pattern=r"^[0-9]{5,25}$")
     display_name: str = Field(min_length=2, max_length=40, pattern=r"^[^<>]+$")
-    roles: list[Literal["pilote", "atc", "atc_lead", "pilot_lead", "admin"]] = []
+    roles: list[Literal["pilote", "atc", "atc_lead", "pilot_lead", "admin", "ceo", "instructor_atc", "instructor_pilot"]] = []
 
 
 def test_login_enabled() -> bool:
@@ -39,7 +42,8 @@ async def test_login(body: TestLoginIn, response: Response, request: Request):
         # local tests only: even if ALLOW_TEST_LOGIN were left on by mistake, the public site never accepts it
         raise HTTPException(404, "Not Found")
     role_ids = {"pilote": ROLE_PILOTE, "atc": ROLE_ATC, "atc_lead": ROLE_ATC_LEAD, "admin": ROLE_ADMIN,
-                "pilot_lead": discord_roles.ROLE_PILOT_LEAD}
+                "pilot_lead": discord_roles.ROLE_PILOT_LEAD, "ceo": discord_roles.ROLE_CEO,
+                "instructor_atc": discord_roles.ROLE_INSTRUCTOR_ATC, "instructor_pilot": discord_roles.ROLE_INSTRUCTOR_PILOT}
     user = await upsert_discord_user(body.discord_id, {"display_name": body.display_name,
                                                        "discord_username": body.display_name},
                                      [role_ids[r] for r in body.roles])
@@ -69,13 +73,24 @@ async def get_mode_lock(request: Request, user: dict = Depends(current_user)):
 async def choose_mode(body: ModeIn, response: Response, request: Request, user: dict = Depends(current_user)):
     a = access_of(user)
     is_admin = a["admin"]
-    can_train = a["instructor"] or is_admin
+    was_training = is_training(user)
+    set_world(None)  # what follows concerns the real site
+    if body.mode in TRAINING_ROLES:
+        if not was_training and not can_enter_training(a, body.mode):
+            raise HTTPException(403, "La Formation ATC nécessite le rôle Instructeur ATC sur le serveur Discord SkyCommunity."
+                                if body.mode == "instructeur" else
+                                "La Formation Pilote nécessite le rôle Instructeur Pilote sur le serveur Discord SkyCommunity.")
+        if body.mode == "instructeur":
+            ensure_not_phone(request)
+        pos = await open_positions_of(user["id"])
+        if pos:  # nobody would answer the real pilots any more
+            raise HTTPException(409, "Fermez d'abord votre fréquence réelle (" + ", ".join(p["callsign"] for p in pos)
+                                + ") : en formation, vous ne voyez plus le vrai trafic.")
+        if not was_training:
+            await leave_training(user["id"])  # arrives in an empty space; kept when changing side (pilote <-> ATC)
 
     # --- Formation ATC (positions fictives) : admin ou instructeur Discord ---
     if body.mode == "instructeur":
-        if not can_train:
-            raise HTTPException(403, "Ce profil est réservé aux instructeurs de formation SkyCommunity.")
-        ensure_not_phone(request)
         user["role"] = effective_role(user, body.mode)
         set_session(response, user, request, body.mode)
         # volontairement aucun log_event : le profil de formation reste hors des journaux d'activité
@@ -83,11 +98,12 @@ async def choose_mode(body: ModeIn, response: Response, request: Request, user: 
 
     # --- Formation Pilote : même droits qu'un pilote, sans pouvoirs admin ---
     if body.mode == "formation_pilote":
-        if not can_train:
-            raise HTTPException(403, "Ce profil est réservé aux instructeurs de formation SkyCommunity.")
         user["role"] = effective_role(user, body.mode)
         set_session(response, user, request, body.mode)
         return user_out(user)
+
+    if was_training:
+        await leave_training(user["id"])
 
     # --- Admin qui quitte la formation : revenir en admin plein (mode session effacé) ---
     if is_admin and body.mode in ("pilote", "atc"):
@@ -122,9 +138,13 @@ async def choose_mode(body: ModeIn, response: Response, request: Request, user: 
 async def logout(response: Response, request: Request):
     try:
         u = await current_user(request)
+        set_world(None)
         docs = await db.atc_positions.find({"user_id": u["id"]}, {"_id": 0}).to_list(10)
+        short = [(d, e) for d in docs if (e := await early_close.early(d))]  # the site warns before logging out
         await close_positions(docs, "fermeture", u)  # freed at once, handover to the position below
-        await db.atc_training_positions.delete_many({"user_id": u["id"]})  # positions fictives : simple nettoyage
+        for d, e in short:
+            await early_close.report(d, e, u)
+        await leave_training(u["id"])  # espace de formation : simple nettoyage
     except HTTPException:
         pass
     await revoke_request_tokens(request)
@@ -141,7 +161,10 @@ async def me(user: dict = Depends(current_user)):
 async def update_me(body: ProfileIn, user: dict = Depends(current_user)):
     if user.get("role") != "admin" and (await security_settings())["lockdown"] and is_new_account(user):
         raise HTTPException(403, "Mode anti-raid actif : les comptes créés il y a moins de 24 h sont en lecture seule pour le moment.")
-    name = body.display_name.strip()
+    # invisible characters would allow a copy of somebody else's name, or an empty one
+    name = " ".join("".join(c for c in unicodedata.normalize("NFC", body.display_name) if unicodedata.category(c) not in ("Cc", "Cf", "Co", "Cs", "Zl", "Zp") and c not in "\u115f\u1160\u2800\u3164\uffa0").split())
+    if len(name) < 2:
+        raise HTTPException(422, "Choisissez un nom d'au moins 2 caractères visibles.")
     if name != user.get("display_name"):
         if name.casefold() in RESERVED_NAMES:
             raise HTTPException(422, "Ce nom est réservé : choisissez-en un autre.")

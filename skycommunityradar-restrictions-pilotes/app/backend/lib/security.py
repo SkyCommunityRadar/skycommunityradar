@@ -24,6 +24,7 @@ RULES: list[tuple[str, str | None, callable, int, int]] = [
     ("simbrief", "write", lambda p: p == "/api/simbrief/fetch", 10, 60),
     ("ground", "GET", lambda p: p.startswith("/api/airports/") and p.endswith("/ground"), 40, 60),
     ("reviews", "write", lambda p: p == "/api/reviews", 15, 3600),
+    ("reports", "POST", lambda p: p == "/api/reports", 10, 3600),
     ("notes", "write", lambda p: p.startswith("/api/flights/") and p.endswith("/notes"), 20, 600),
     ("planning", "write", lambda p: p.startswith("/api/planning"), 30, 600),
 ]

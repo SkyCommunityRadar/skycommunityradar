@@ -1,3 +1,4 @@
+import type { Look } from "@/components/Style";
 // Hand-written mirrors of backend/models/schemas.py — keep in sync.
 export type Role = "pilote" | "atc" | "instructeur" | "formation_pilote" | "admin" | "aucun"; // "aucun" = mode not chosen yet
 
@@ -9,6 +10,7 @@ export interface User {
   avatar_url: string | null;
   role: Role;
   access: Access;
+  roles?: string[]; // roles to display, highest first
   atc_allowed: boolean;
   simbrief_id: string | null;
   disabled: boolean;
@@ -41,6 +43,7 @@ export interface MemberActivity {
   flights_total: number;
   flights_30d: number;
   atc_hours: number;
+  level?: AtcLevel | null;
   request_message: string | null;
   exempt_reason: string | null;
 }
@@ -99,6 +102,9 @@ export interface Preopening {
   can_cancel: boolean;
   can_request_cancel: boolean;
   can_decide: boolean;
+  languages?: string | null;
+  /** The three positions of the airport at that time (empty for a centre). */
+  staff?: { position: "APP" | "TWR" | "GND"; state: "self" | "open" | "announced" | "planned" | "none"; controller: string | null; at: string | null }[];
 }
 
 /** Rights computed server-side from the Discord roles — mirrors backend models/schemas.py Access. */
@@ -109,8 +115,12 @@ export interface Access {
   pilot_lead: boolean;
   admin: boolean;
   creator: boolean;
-  /** Instructeur de formation : donne accès au profil fictif « Pilote ATC (formation) » */
-  instructor: boolean;
+  /** CEO of a virtual company */
+  ceo?: boolean;
+  /** Instructeur ATC : ouvre la Formation ATC */
+  instructor_atc: boolean;
+  /** Instructeur Pilote : ouvre la Formation Pilote */
+  instructor_pilot: boolean;
 }
 
 export interface Gate {
@@ -118,6 +128,7 @@ export interface Gate {
   lat: number;
   lon: number;
   kind: "stand" | "gate";
+  auto?: boolean;
 }
 
 export interface Holding {
@@ -230,9 +241,14 @@ export interface ActionInfo {
   confirm: boolean;
   to?: string | null;
   blocked?: string | null; // why it cannot be used yet (taxi route not entered…)
+  wait_until?: string | null; // controller: the pilot confirms first, the controller may from then on
+  for_pilot?: boolean; // controller: confirms the step in the pilot's place
 }
 
 export interface FlightSummary {
+  /** aircraft moved by its controller; `ask`: this pilot has not said yet whether the place is right */
+  atc_move?: { id: string; at: string; by: string; answer: "ok" | "wrong" | null; mine: boolean; ask: boolean } | null;
+  pilot_fixed?: { at: string; nm: number } | null; // responsible controller: last move made by the pilot
   returned_to_stand?: boolean;
   id: string;
   callsign: string;
@@ -257,6 +273,7 @@ export interface FlightSummary {
   dep_rwy?: string | null;
   arr_rwy?: string | null;
   vector?: VectorInfo | null; // radar vector in progress
+  ground_kt?: number; // ground speed, 0 on the ground
 }
 
 /** Radar vector given by the controller in charge (server: engine.vector_info). */
@@ -278,11 +295,16 @@ export interface VectorInfo {
 }
 
 export interface FlightDetail extends FlightSummary {
+  company?: { id: string; name: string; code: string; color: string; aircraft_id: string; reg: string; model: string; controlled_min?: number; pay?: { income: number; salary: number; grade: string; hours: number; minutes?: number; short?: boolean; promoted: string | null } } | null;
   route: Waypoint[];
   route_string: string | null;
   full_route?: string | null; // « LSGG/04 SIRO1N … TINI9W LFPG/27R »
   can_delete?: boolean; // administrator / creator: delete the flight for good
   can_edit_dep_rwy?: boolean; // controller: correct the runway (the route is re-planned)
+  push_plan?: { dir: string; to: { lat: number; lon: number } } | null; // given by the controller, started by the pilot
+  can_give_push?: boolean;
+  can_nudge?: boolean;
+  pilot_fix?: { max_nm: number; forward_left: number; wait_until: string | null; blocked: string | null } | null; // controlled pilot: own moves, within limits
   can_stop_taxi?: boolean; // « Stop / Reprendre » while taxiing (ATC if controlled, pilot otherwise)
   can_edit_arr_rwy?: boolean;
   dep_runways?: string[];
@@ -313,10 +335,13 @@ export interface FlightDetail extends FlightSummary {
   controlled: boolean;
   can_edit_taxi_out: boolean;
   can_edit_taxi_in: boolean;
+  abandon_at?: string | null; // landed and not moving: cancelled at that time
   can_edit_dep_gate: boolean;
   can_edit_arr_gate: boolean;
   can_pick_holding: boolean;
   can_edit_profile?: boolean;
+  /** placed by hand away from its route: point it goes to, direct, when it continues */
+  resume_index?: number | null;
   can_nav?: boolean;
   can_vector?: boolean; // controller in charge (or administrator) only
   holding?: Holding_ | null;
@@ -446,6 +471,29 @@ export interface FrequencyInfo {
   name: string | null;
   open_positions: string[];
   missing_before: string[];
+  big?: boolean;
+  level_block?: string | null;
+}
+
+/** Level of a controller: what it may open (lib/atc_levels on the server). */
+export interface AtcLevel {
+  level: 1 | 2 | 3;
+  name: string;
+  auto: 1 | 2 | 3;
+  manual: 1 | 2 | 3 | null;
+  free: boolean;
+  controlled: number;
+  rating: number | null;
+  next: { name: string; flights: number; missing: number; rating: number | null } | null;
+}
+
+export interface AtcLevelSettings {
+  confirme: number;
+  expert: number;
+  rating: number;
+  by: string | null;
+  at: string | null;
+  big: { icao: string; name: string }[];
 }
 
 export interface Handover {
@@ -466,6 +514,7 @@ export interface AtcPosition {
   training?: boolean;
   callsign: string;
   type: string;
+  locked?: boolean; // voice channel closed to newcomers
   languages?: string | null; // « 🇫🇷 FR », « 🇬🇧 EN », « 🇫🇷🇬🇧 FR / EN »
   frequency: string;
   controller: string;
@@ -537,6 +586,165 @@ export interface Interaction {
   at: string;
   snoozed?: boolean;
   deadline?: string | null;
+  in_flight?: boolean; // the controller closed the frequency, the flight goes on
+}
+
+/** Badge of a member (server: lib/badges). */
+export interface Badge {
+  key: string;
+  side: "pilote" | "atc" | "tous" | "compagnie";
+  name: string;
+  what: string;
+  goal: number;
+  value: number;
+  at: string | null; // won on
+  reward?: number; // credits it brings, once
+  credit?: number; // how far the member is for these credits (flights with a controller)
+}
+
+/** One line of the bell. */
+export interface Notif {
+  id: string;
+  kind: string;
+  title: string;
+  body: string;
+  unread?: boolean;
+  href?: string | null;
+  flight_id?: string;
+  target_id?: string;
+  badges?: Pick<Badge, "key" | "side" | "name" | "what" | "reward">[];
+  fresh?: boolean; // badge not shown yet on any device
+}
+
+/** Virtual companies — mirrors backend routers/companies.py. */
+export interface CompanyCard {
+  id: string;
+  name: string;
+  code: string;
+  color: string;
+  logo_url: string | null;
+}
+export interface MyCompany {
+  available: boolean; // false while training
+  can_create: boolean;
+  company: CompanyCard | null;
+  ceo: boolean;
+  ceo_role: boolean;
+}
+/** A real airline, to fill the creation form. */
+export interface RealAirline {
+  code: string;
+  name: string;
+  color: string;
+  models: string[];
+}
+/** Member with the CEO role on Discord. */
+export interface CompanyCeo {
+  user_id: string;
+  name: string;
+  avatar_url: string | null;
+  discord_username?: string | null;
+  company_id: string | null;
+  company_name: string | null;
+  leads: boolean;
+}
+export interface CompanyListed extends CompanyCard {
+  admin?: { cash: number; hours_30d: number; flights_30d: number; models: number; ceo_avatar: string | null; ceo_role: boolean }; // administrators only
+  ceo_name: string | null;
+  pilots: number;
+  aircraft: number;
+}
+export interface CompanyTotals {
+  flights: number;
+  hours: number;
+  flights_30d: number;
+  hours_30d: number;
+  last_flight_at: string | null;
+}
+export interface CompanyPilot extends CompanyTotals {
+  grade: string;
+  style?: Look;
+  bonus_left: number | null; // only for the CEO, and never for oneself
+  user_id: string;
+  name: string;
+  avatar_url: string | null;
+  discord_username?: string | null;
+  ceo: boolean;
+  joined_at: string;
+}
+export interface CompanyAircraft {
+  id: string;
+  type: string;
+  model: string;
+  reg: string;
+  hours: number;
+  flights: number;
+  resale: number | null;
+  busy: { flight_id: string; callsign: string; pilot_name: string } | null;
+}
+export interface Company extends CompanyCard {
+  created_at: string;
+  can_manage: boolean; // CEO or administrator: pilots, aircraft, money
+  can_admin: boolean; // administrator: identity, logo, CEO, aircraft allowed
+  models: string[]; // what the company may buy
+  ceo_id: string | null;
+  is_member: boolean;
+  is_ceo: boolean;
+  ceo_name: string | null;
+  stats: CompanyTotals;
+  pilots: CompanyPilot[];
+  fleet: CompanyAircraft[];
+  badges: Badge[];
+  mine: { wallet: number; earned: number; grade: string; next_grade: { name: string; hours: number } | null; salary: number } | null;
+  finances: CompanyFinances | null;
+  recent: { id: string; callsign: string; pilot_id: string; pilot_name: string; departure: string; arrival: string; phase: string; reg: string; model: string; at: string; hours: number }[];
+}
+type Grade = "eleve" | "copilote" | "commandant";
+export interface CompanyFinances {
+  cash: number;
+  month: { income: number; salaries: number; bonuses: number; aircraft: number; badges: number };
+  rates: Record<"leger" | "regional" | "moyen" | "long" | "geant", number>; // credits per hour under control
+  salaries: Record<Grade, number>;
+  limits: { min: number; max: number; share: number }; // share: % of what the flight brings, at most
+  grades: { copilote: number; commandant: number }; // hours in the company
+  rows: { id: string; kind: "vol" | "prime" | "achat" | "vente" | "badge"; at: string; cash: number; pay: number | null; income: number | null; minutes: number | null; short: boolean; user_name: string | null; detail: string | null; flight_id: string | null }[];
+}
+/** Every figure of the credits, for the Créateur (server: lib/economy). */
+export type EconomyPart = "income" | "price" | "grades" | "pay" | "rules" | "badges" | "company_badges" | "shop";
+type EconomyValues = Record<EconomyPart, Record<string, number>>;
+export interface Economy {
+  values: EconomyValues;
+  defaults: EconomyValues;
+  by: string | null;
+  at: string | null;
+  badges: Pick<Badge, "key" | "side" | "name" | "what">[];
+  company_badges: Pick<Badge, "key" | "side" | "name" | "what">[];
+  shop: Pick<ShopItem, "key" | "kind" | "name">[];
+}
+export interface ShopItem {
+  key: string;
+  kind: "banner" | "frame" | "name";
+  name: string;
+  price: number;
+  owned: boolean;
+}
+export interface ShopPage {
+  wallet: number;
+  style: Look;
+  items: ShopItem[];
+  earned: { id: string; kind: "vol" | "prime" | "badge"; amount: number; detail: string | null; at: string }[];
+}
+export interface CompanyCandidate {
+  user_id: string;
+  name: string;
+  avatar_url: string | null;
+  discord_username?: string | null;
+  company_name?: string | null;
+}
+export interface AircraftModel {
+  type: string;
+  model: string;
+  price: number;
 }
 
 export interface PublicProfile {
@@ -560,7 +768,16 @@ export interface PublicProfile {
   is_admin?: boolean;
   is_atc_lead?: boolean;
   is_pilot?: boolean;
+  roles?: string[];
+  level_atc?: string | null;
+  atc_grade?: AtcLevel | null;
+  next_level?: [number, number, string] | null; // hours of the current title, of the next one, its name
+  next_level_atc?: [number, number, string] | null;
   can_delete?: boolean;
+  badges?: Badge[];
+  style?: Look;
+  wallet?: number | null; // own profile only
+  company?: (CompanyCard & { ceo: boolean; joined_at: string; hours: number; flights: number }) | null;
 }
 
 export interface HistoryEntry {
@@ -579,7 +796,8 @@ export interface HistoryEntry {
 }
 
 export interface LeaderEntry {
-  rank: number;
+  rank: number | null; // null = registered, no hour yet
+  roles: string[];
   user_id: string | null;
   name: string;
   avatar_url: string | null;
@@ -591,6 +809,7 @@ export interface LeaderEntry {
   score: number;
   stars: number;
   level: string | null;
+  style?: Look;
 }
 
 // ---------- ATC planning (backend routers/planning.py) ----------
@@ -678,8 +897,34 @@ export interface AtisInfo {
   elevation_ft?: number | null;
   iata?: string | null;
 }
-/** Replay of a flight (GET /flights/{id}/replay). samples: [time ms, lat, lon, alt ft, heading, phase, on ground] */
-export type ReplaySample = [number, number, number, number, number, string, boolean];
+/** Community events (« Événements »). */
+export interface EventCard {
+  id: string;
+  title: string;
+  start: string;
+  end: string;
+  airports: string[];
+  state: "soon" | "live" | "past" | "cancelled";
+  image_url: string | null;
+  pilots: number;
+  controllers: number;
+  posts: number; // positions to fill
+  mine: { side: "pilote" | "atc"; post: string | null } | null;
+}
+export interface EventMember { user_id: string; name: string; avatar_url: string | null; style?: { banner?: string; frame?: string; name?: string } }
+export interface EventPage extends EventCard {
+  description: string;
+  places: { icao: string; name: string }[];
+  author: string | null;
+  pilot_list: EventMember[];
+  post_list: { post: string; icao: string; type: "APP" | "TWR" | "GND"; by: EventMember | null }[];
+  can_manage: boolean;
+  can_pilot: boolean;
+  can_atc: boolean;
+}
+/** Replay of a flight (GET /flights/{id}/replay). samples: [time ms, lat, lon, alt ft, heading, phase, on ground,
+ * moved there by hand (the aircraft did not fly from the point before)] */
+export type ReplaySample = [number, number, number, number, number, string, boolean, boolean];
 export interface ReplayEvent {
   at: string;
   type: string;

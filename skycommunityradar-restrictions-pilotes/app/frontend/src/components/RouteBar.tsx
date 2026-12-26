@@ -38,7 +38,8 @@ export function flagsOf(f: FlightSummary): string[] {
   const phase = f.phase === "suspendu" ? f.prev_phase ?? f.phase : f.phase;
   return [
     f.hold && TAXIING_PHASES.has(phase) && tr("arrêté"),
-    f.hold && !TAXIING_PHASES.has(phase) && tr("pause ATC"),
+    // at the holding point the site itself stops the aircraft: nobody paused it
+    f.hold && !TAXIING_PHASES.has(phase) && phase !== "point_attente" && tr("mis en pause par l'ATC"),
     p.paused && MOVING_PHASES.has(f.phase) && !f.hold && tr("progression figée"),
     p.kind === "manuelle" && tr("position manuelle"),
   ].filter(Boolean).map((x) => cap(x as string));

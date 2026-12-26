@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 
 import { tr } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
 /** Two-step button for dangerous actions, shown inside the page (browser confirm() pop-ups can be blocked
  * silently, which made the button look broken). The confirmation disappears by itself after 10 s, and a too-quick
  * second click (accidental double-click) is ignored. */
 export default function ConfirmButton({
-  label, confirmLabel = "Confirmer", onConfirm, disabled, size = "sm", testId, className,
+  label, confirmLabel = "Confirmer", onConfirm, disabled, size = "sm", testId, className, field = false,
 }: {
   label: React.ReactNode;
   confirmLabel?: React.ReactNode;
@@ -15,6 +16,7 @@ export default function ConfirmButton({
   size?: "xs" | "sm" | "default";
   testId: string;
   className?: string;
+  field?: boolean; // next to a text field: same height
 }) {
   const [ask, setAsk] = useState(false);
   const armedAt = useRef(0);
@@ -26,7 +28,7 @@ export default function ConfirmButton({
   }, [ask]);
   if (!ask)
     return (
-      <Button size={size} variant="destructive" disabled={disabled} onClick={() => setAsk(true)} className={className} data-testid={testId}>
+      <Button size={size} variant="destructive" disabled={disabled} onClick={() => setAsk(true)} className={cn(field && "h-9", className)} data-testid={testId}>
         {label}
       </Button>
     );
@@ -41,12 +43,12 @@ export default function ConfirmButton({
           setAsk(false);
           onConfirm();
         }}
-        className="ring-2 ring-red-400/60"
+        className={cn("ring-2 ring-red-400/60", field && "h-9")}
         data-testid={`${testId}-yes`}
       >
         {confirmLabel}
       </Button>
-      <Button size={size} variant="ghost" onClick={() => setAsk(false)} data-testid={`${testId}-no`}>{tr("Annuler")}</Button>
+      <Button size={size} variant="ghost" className={cn(field && "h-9")} onClick={() => setAsk(false)} data-testid={`${testId}-no`}>{tr("Annuler")}</Button>
     </span>
   );
 }

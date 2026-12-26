@@ -1,71 +1,152 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Star } from "lucide-react";
-import AppShell from "@/components/AppShell";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ChevronRight, Info, Plane, RadioTower, Star, Trophy } from "lucide-react";
 import { Link } from "react-router-dom";
+import AppShell from "@/components/AppShell";
+import { Avatar, PageHead, RoleBadges, Segmented } from "@/components/Member";
+import { nameStyle } from "@/components/Style";
 import { apiGet } from "@/lib/api";
-import type { LeaderEntry } from "@/lib/types";
-
+import { errMsg } from "@/lib/hooks";
+import type { LeaderEntry, User } from "@/lib/types";
+import { cn } from "@/lib/utils";
 import { tr } from "@/lib/i18n";
+
 interface Leaderboard {
   pilots: LeaderEntry[];
   atc: LeaderEntry[];
 }
+type Kind = keyof Leaderboard;
 
-function Board({ rows, kind }: { rows: LeaderEntry[]; kind: string }) {
-  if (rows.length === 0)
-    return <p className="p-4 text-sm text-muted-foreground" data-testid={`leader-${kind}-empty`}>{tr("Aucune heure enregistrée pour le moment.")}</p>;
+const MEDAL = ["#F5C451", "#C3CEDD", "#D08B5B"];
+const PODIUM_ORDER = ["sm:order-2", "sm:order-1 sm:mt-6", "sm:order-3 sm:mt-10"];
+
+const flightsText = (n: number) => (n ? tr(n > 1 ? "{0} vols" : "{0} vol", [n]) : tr("Pas de vol"));
+const ratingText = (r: LeaderEntry) => (r.rating != null ? `★ ${r.rating.toFixed(1)} (${r.reviews})` : tr("Pas d'avis"));
+
+function Stars({ n }: { n: number }) {
   return (
-    <ol className="space-y-1.5" data-testid={`leader-${kind}`}>
-      {rows.map((r) => (
-        <li
-          key={`${r.rank}-${r.name}`}
-          className="flex items-center gap-2.5 rounded-lg border border-border bg-card px-3 py-2.5 transition-[border-color,transform] duration-150 hover:-translate-y-0.5 hover:border-[color:var(--sc-accent)]/50 sm:gap-3 sm:px-4 sm:py-3"
-          data-testid={`leader-${kind}-row-${r.rank}`}
-        >
-          <span className={`w-7 shrink-0 font-mono text-base font-bold sm:w-8 sm:text-lg ${r.rank <= 3 ? "text-[color:var(--sc-accent)]" : "text-muted-foreground"}`}>#{r.rank}</span>
-          <div className="min-w-0 flex-1">
-            <Link to={r.user_id ? `/pilotes/${r.user_id}` : "#"} className="flex min-w-0 items-center gap-2 text-[15px] font-semibold hover:text-[color:var(--sc-accent)] sm:text-base" data-testid={`leader-${kind}-name-${r.rank}`}>
-              {r.avatar_url && <img src={r.avatar_url} alt="" className="h-6 w-6 shrink-0 rounded-full" />}
-              <span className="truncate">{r.name}</span>
-            </Link>
-            <div className="flex flex-wrap items-center gap-0.5">
-              {Array.from({ length: 5 }).map((_, i) => (
-                <Star key={i} className={`h-3.5 w-3.5 ${i < r.stars ? "fill-[color:var(--sc-accent)] text-[color:var(--sc-accent)]" : "text-border"}`} />
-              ))}
-              {r.level && <span className="ml-1.5 whitespace-nowrap text-[10px] text-muted-foreground">{r.level}</span>}
-            </div>
-          </div>
-          <div className="shrink-0 text-right font-mono text-xs sm:text-sm">
-            <div className="whitespace-nowrap">{r.hours.toFixed(1)}{" "}{tr("h")}{kind === "pilots" ? tr(" · {0} vols", [r.flights]) : ""}</div>
-            <div className="whitespace-nowrap text-[11px] text-muted-foreground sm:text-xs">
-              {r.rating != null ? `★ ${r.rating.toFixed(1)} (${r.reviews})` : tr("pas d'avis")} · <span className="text-[color:var(--sc-accent)]" data-testid={`leader-${kind}-score-${r.rank}`}>{tr("{0} pts", [r.score])}</span>
-            </div>
-          </div>
+    <span className="inline-flex gap-0.5">
+      {Array.from({ length: 5 }).map((_, i) => (
+        <Star key={i} className={cn("h-3.5 w-3.5", i < n ? "fill-[color:var(--sc-accent)] text-[color:var(--sc-accent)]" : "text-border")} />
+      ))}
+    </span>
+  );
+}
+
+function Podium({ rows, kind, me }: { rows: LeaderEntry[]; kind: Kind; me: string }) {
+  return (
+    <ol className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:items-start" data-testid={`leader-${kind}-podium`}>
+      {rows.map((r, i) => (
+        <li key={r.user_id ?? r.name} className={PODIUM_ORDER[i]}>
+          <Link
+            to={`/pilotes/${r.user_id}`}
+            className={cn("group flex items-center gap-3 rounded-xl border bg-card p-4 transition-transform duration-150 hover:-translate-y-0.5 sm:flex-col sm:gap-2 sm:text-center", r.user_id === me ? "border-[color:var(--sc-accent)]" : "border-border")}
+            style={{ borderTop: `3px solid ${MEDAL[i]}` }}
+            data-testid={`leader-${kind}-row-${r.rank}`}
+          >
+            <span className="font-mono text-2xl font-bold" style={{ color: MEDAL[i] }}>{r.rank}</span>
+            <Avatar url={r.avatar_url} name={r.name} look={r.style} className="h-12 w-12 sm:h-16 sm:w-16" />
+            <span className="min-w-0 flex-1 sm:w-full">
+              <span className="block truncate font-semibold group-hover:text-[color:var(--sc-accent)]" style={nameStyle(r.style)}>{r.name}</span>
+              <span className="block text-xs text-muted-foreground">{r.level && tr(r.level)}</span>
+              <span className="mt-1 block"><Stars n={r.stars} /></span>
+            </span>
+            <span className="shrink-0 text-right font-mono text-xs text-muted-foreground sm:w-full sm:text-center">
+              <span className="block text-lg font-bold text-foreground">{tr("{0} pts", [r.score])}</span>
+              <span className="block">{r.hours.toFixed(1)} h{kind === "pilots" && ` · ${flightsText(r.flights)}`}</span>
+              <span className="block">{ratingText(r)}</span>
+            </span>
+          </Link>
         </li>
       ))}
     </ol>
   );
 }
 
-function View() {
-  const q = useQuery<Leaderboard>({ queryKey: ["leaderboard"], queryFn: () => apiGet<Leaderboard>("/leaderboard"), refetchInterval: 60000 });
+function Board({ rows, kind, me }: { rows: LeaderEntry[]; kind: Kind; me: string }) {
+  const ranked = rows.filter((r) => r.rank != null);
+  const others = rows.filter((r) => r.rank == null);
+  const tail = ranked.slice(3);
   return (
-    <div className="mx-auto h-full max-w-3xl overflow-y-auto p-4 sm:p-6 space-y-4">
-      <h1 className="text-2xl font-bold tracking-tight">{tr("Classement")}</h1>
-      <p className="text-sm text-muted-foreground">{tr("Score calculé par le serveur : heures (×10, plafonnées au temps prévu du vol + marge), vols réalisés (×4), jours actifs sur 30 jours (×3) et note moyenne des avis validés (pondérée par le nombre d'avis, plafonnée à 10 avis pour éviter les manipulations). Une étoile toutes les 10 h.")}</p>
-      <Tabs defaultValue="pilots">
-        <TabsList>
-          <TabsTrigger value="pilots" data-testid="leader-tab-pilots">{tr("Pilotes")}</TabsTrigger>
-          <TabsTrigger value="atc" data-testid="leader-tab-atc">{tr("ATC")}</TabsTrigger>
-        </TabsList>
-        <TabsContent value="pilots" className="pt-3"><Board rows={q.data?.pilots ?? []} kind="pilots" /></TabsContent>
-        <TabsContent value="atc" className="pt-3"><Board rows={q.data?.atc ?? []} kind="atc" /></TabsContent>
-      </Tabs>
+    <div className="space-y-6" data-testid={`leader-${kind}`}>
+      {ranked.length === 0 ? (
+        <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground" data-testid={`leader-${kind}-empty`}>{tr("Aucune heure enregistrée pour le moment.")}</p>
+      ) : (
+        <Podium rows={ranked.slice(0, 3)} kind={kind} me={me} />
+      )}
+      {tail.length > 0 && (
+        <ol className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+          {tail.map((r) => (
+            <li key={r.user_id ?? r.name} data-testid={`leader-${kind}-row-${r.rank}`}>
+              <Link to={`/pilotes/${r.user_id}`} className={cn("group flex items-center gap-3 px-3 py-2.5 transition-colors duration-150 hover:bg-secondary/60 sm:px-4", r.user_id === me && "bg-[color:var(--sc-primary)]/15")}>
+                <span className="w-8 shrink-0 font-mono text-base font-bold text-muted-foreground">{r.rank}</span>
+                <Avatar url={r.avatar_url} name={r.name} look={r.style} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold group-hover:text-[color:var(--sc-accent)]" style={nameStyle(r.style)}>{r.name}</span>
+                  <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground"><Stars n={r.stars} />{r.level && tr(r.level)}</span>
+                </span>
+                <span className="shrink-0 text-right font-mono text-xs text-muted-foreground">
+                  <span className="block text-sm font-semibold text-foreground">{tr("{0} pts", [r.score])}</span>
+                  <span className="block whitespace-nowrap">{r.hours.toFixed(1)} h{kind === "pilots" && ` · ${flightsText(r.flights)}`}</span>
+                  <span className="block whitespace-nowrap">{ratingText(r)}</span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ol>
+      )}
+      {others.length > 0 && (
+        <section className="space-y-3" data-testid={`leader-${kind}-unranked`}>
+          <h2 className="flex items-baseline gap-2 text-sm font-semibold">
+            {tr("Pas encore classés")} <span className="font-mono text-xs font-normal text-muted-foreground">{others.length}</span>
+            <span className="text-xs font-normal text-muted-foreground">· {kind === "pilots" ? tr("aucune heure de vol pour l'instant") : tr("aucune heure de contrôle pour l'instant")}</span>
+          </h2>
+          <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {others.map((r) => (
+              <li key={r.user_id ?? r.name}>
+                <Link to={`/pilotes/${r.user_id}`} className="group flex h-full items-center gap-3 rounded-lg border border-border bg-card/60 px-3 py-2.5 transition-colors duration-150 hover:border-[color:var(--sc-accent)]/50 hover:bg-card" data-testid={`leader-${kind}-unranked-${r.name}`}>
+                  <Avatar url={r.avatar_url} name={r.name} look={r.style} />
+                  <span className="min-w-0 flex-1 space-y-1">
+                    <span className="block truncate text-sm font-semibold group-hover:text-[color:var(--sc-accent)]" style={nameStyle(r.style)}>{r.name}</span>
+                    <RoleBadges roles={r.roles} small />
+                  </span>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}
+
+function View({ user }: { user: User }) {
+  const [kind, setKind] = useState<Kind>(user.role === "atc" ? "atc" : "pilots");
+  const q = useQuery<Leaderboard>({ queryKey: ["leaderboard"], queryFn: () => apiGet<Leaderboard>("/leaderboard"), refetchInterval: 60000 });
+  const mine = q.data?.[kind].find((r) => r.user_id === user.id);
+  return (
+    <div className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6">
+      <PageHead
+        icon={Trophy}
+        title={tr("Classement")}
+        text={mine?.rank != null ? tr("Vous êtes à la place {0} avec {1} points.", [mine.rank, mine.score]) : tr("Tous les membres de la communauté. Cliquez sur un nom pour voir son profil.")}
+      >
+        <Segmented<Kind> value={kind} onChange={setKind} testId="leader-tab" options={[
+          { id: "pilots", label: tr("Pilotes"), icon: Plane, count: q.data?.pilots.length },
+          { id: "atc", label: tr("ATC"), icon: RadioTower, count: q.data?.atc.length },
+        ]} />
+      </PageHead>
+      {q.isError && <p className="text-sm text-red-300">{errMsg(q.error)}</p>}
+      {q.data ? <Board key={kind} rows={q.data[kind]} kind={kind} me={user.id} /> : q.isLoading && <p className="text-sm text-muted-foreground">{tr("Chargement…")}</p>}
+      <details className="rounded-lg border border-border bg-card/60 px-4 py-3 text-sm">
+        <summary className="flex cursor-pointer items-center gap-2 font-semibold text-muted-foreground hover:text-foreground"><Info className="h-4 w-4" />{tr("Comment les points sont calculés")}</summary>
+        <p className="mt-2 text-muted-foreground">{tr("Score calculé par le serveur : heures (×10, plafonnées au temps prévu du vol + marge), vols réalisés (×4), jours actifs sur 30 jours (×3) et note moyenne des avis validés (pondérée par le nombre d'avis, plafonnée à 10 avis pour éviter les manipulations). Une étoile toutes les 10 h.")}</p>
+      </details>
     </div>
   );
 }
 
 export default function Ranking() {
-  return <AppShell>{() => <View />}</AppShell>;
+  return <AppShell>{(user) => <View user={user} />}</AppShell>;
 }

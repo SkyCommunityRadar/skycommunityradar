@@ -6,7 +6,8 @@ Qui voit et traite quoi :
   - le Responsable ATC : tous les signalements visant des contrôleurs ;
   - les administrateurs (et le Créateur) : tous ;
   - chaque membre : ceux qu'il a déposés et ceux qui le visent.
-Clôturer = marquer comme traité, avec un mot facultatif transmis à l'auteur et à la personne visée (notifications)."""
+Traiter = accepter (motif facultatif) ou refuser (motif obligatoire) ; il s'affiche dans « Traités »,
+et part en notification à l'auteur et à la personne visée seulement en cas de refus."""
 
 from __future__ import annotations
 
@@ -18,8 +19,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from lib.activity import can_manage
-from lib.auth import require
+from lib.auth import is_creator, require
 from lib.db import db
+from lib.early_close import CATEGORY
 from lib.engine import aware, utcnow
 from lib.events import log_event
 
@@ -32,6 +34,7 @@ CATEGORIES: dict[str, dict[str, str]] = {
     "atc": {"non_respect_procedures": "Non-respect des procédures", "phraseologie": "Phraséologie",
             "instructions": "Instructions erronées ou dangereuses", "comportement": "Comportement / HRP", "autre": "Autre"},
 }
+AUTO = {CATEGORY: "Fréquence fermée trop tôt"}  # written by the site itself, cannot be chosen (lib/early_close)
 KIND_FR = {"pilote": "pilote", "atc": "contrôleur"}
 
 
@@ -44,7 +47,8 @@ class ReportIn(BaseModel):
 
 
 class CloseIn(BaseModel):
-    comment: str = Field(default="", max_length=500)
+    decision: Literal["accept", "refuse"]
+    comment: str = Field(default="", max_length=500)  # the reason: required to refuse
 
 
 def _kind(d: dict) -> str:
@@ -80,11 +84,25 @@ async def flight_controllers(flight_id: str) -> dict[str, str]:
     return out
 
 
+def _label(d: dict) -> str | None:
+    c = d.get("category")
+    return AUTO.get(c) if d.get("auto") else CATEGORIES[_kind(d)].get(c, c)
+
+
+def _can_close(d: dict, user: dict) -> bool:
+    """Nobody handles a report they wrote or that is about them, even a responsable (the Créateur can)."""
+    if user["id"] in (d["target_id"], d.get("author_id")) and not is_creator(user):
+        return False
+    return can_manage(user, _kind(d))
+
+
 def _out(d: dict, user: dict) -> dict:
     kind = _kind(d)
-    return {**d, "kind": kind, "category_label": CATEGORIES[kind].get(d.get("category"), d.get("category")),
+    if a := d.get("auto"):
+        d = {**d, "auto": {**a, "since": aware(a["since"]), "closed_at": aware(a["closed_at"])}}
+    return {**d, "kind": kind, "category_label": _label(d),
             "created_at": aware(d.get("created_at")), "closed_at": aware(d.get("closed_at")),
-            "can_close": d.get("status") == "open" and can_manage(user, kind)}
+            "can_close": d.get("status") == "open" and _can_close(d, user)}
 
 
 @router.get("/targets")
@@ -121,12 +139,17 @@ async def create_report(body: ReportIn, user: dict = Depends(require("flight:rea
         if body.target_id not in controllers:
             raise HTTPException(422, "Ce contrôleur n'a pas géré ce vol.")
         target_name = controllers[body.target_id]
+    if await db.reports.find_one({"author_id": user["id"], "target_id": body.target_id, "flight_id": body.flight_id, "status": "open"}, {"_id": 1}):
+        raise HTTPException(409, "Vous avez déjà signalé ce membre pour ce vol : votre signalement est en cours de traitement.")
     doc = {
         "id": str(uuid.uuid4()), "kind": body.kind, "flight_id": body.flight_id, "callsign": f.get("callsign"),
         "author_id": user["id"], "author_name": user["display_name"], "target_id": body.target_id,
         "target_name": target_name, "category": body.category, "comment": (body.comment or "").strip(),
         "status": "open", "created_at": utcnow(), "closed_at": None, "closed_by": None, "close_comment": None,
     }
+    if is_creator(user):  # the Créateur's reports are valid at once: nobody has to handle them
+        doc |= {"status": "closed", "closed_at": doc["created_at"], "closed_by": user["display_name"],
+                "closed_by_id": user["id"], "direct": True, "decision": "accept"}
     await db.reports.insert_one(dict(doc))
     await log_event("signalement", f"Signalement d'un {KIND_FR[body.kind]} : {cats[body.category]}", user, f,
                     f"{target_name} — {doc['comment'] or 'sans commentaire'}")
@@ -153,36 +176,60 @@ async def close_report(report_id: str, body: CloseIn, user: dict = Depends(requi
     if not can_manage(user, kind):
         raise HTTPException(403, "Réservé au Responsable Pilotes (signalements de pilotes), au Responsable ATC "
                                  "(signalements de contrôleurs) et aux administrateurs.")
+    if not _can_close(d, user):
+        raise HTTPException(403, "Ce signalement vous concerne, ou vient de vous : un autre responsable doit le traiter.")
     if d.get("status") != "open":
-        raise HTTPException(409, "Ce signalement est déjà clôturé.")
-    upd = {"status": "closed", "closed_at": utcnow(), "closed_by": user["display_name"], "closed_by_id": user["id"],
-           "close_comment": (body.comment or "").strip() or None}
-    await db.reports.update_one({"id": report_id}, {"$set": upd})
-    await log_event("signalement", "Signalement clôturé", user, None,
+        raise HTTPException(409, "Ce signalement est déjà traité.")
+    ok, reason = body.decision == "accept", body.comment.strip()
+    if not ok and len(reason) < 3:
+        raise HTTPException(422, "Indiquez le motif du refus.")
+    upd = {"status": "closed", "decision": body.decision, "closed_at": utcnow(), "closed_by": user["display_name"], "closed_by_id": user["id"],
+           "close_comment": reason or None}
+    res = await db.reports.update_one({"id": report_id, "status": "open"}, {"$set": upd})
+    if not res.modified_count:
+        raise HTTPException(409, "Ce signalement est déjà traité.")
+    await log_event("signalement", "Signalement accepté" if ok else "Signalement refusé", user, None,
                     f"{d.get('author_name')} → {d.get('target_name')} ({d.get('callsign') or '—'})"
                     + (f" — {upd['close_comment']}" if upd["close_comment"] else ""))
     return _out({**d, **upd}, user)
 
 
+DONE = {"accept": "accepté", "refuse": "refusé"}  # no decision: reports handled before version 2.0
+
+
+def _notice(d: dict, author: bool) -> dict:
+    """What the author, or the member reported, reads in the bell: first that the report is being handled, then the
+    result as a NEW notification. The reason written by the responsable is sent only with a refusal."""
+    about = [d.get("target_name"), _label(d)] if author else [f"Raison : {_label(d)}"]
+    about.append(d.get("callsign"))
+    direct = d.get("direct") and not author  # the Créateur's own reports: received and accepted at the same time
+    if d.get("status") == "open" or direct:
+        title = "Signalement envoyé" if author else "Signalement reçu"
+        about.append("Accepté" if direct else "À traiter" if author else "En cours de traitement")
+        key, at = "sent" if author else "received", d.get("created_at")
+    else:
+        done = DONE.get(d.get("decision"), "traité")
+        title = f"Votre signalement a été {done}" if author else f"Le signalement contre vous a été {done}"
+        if d.get("close_comment") and d.get("decision") != "accept":
+            about.append(f"Motif : « {d['close_comment']} »")
+        key, at = "closed", d.get("closed_at")
+    return {"id": f"report-{key}-{d['id']}", "kind": "report", "title": title,
+            "body": " · ".join(x for x in about if x), "at": at, "href": "/signalements"}
+
+
 async def report_notifications(user: dict) -> list[dict]:
-    """Bell: reports received, reports closed (with the closing note) and, for responsables, reports to handle."""
+    """Bell: the reports this member wrote or received (being handled, then handled) and, for responsables, those to handle."""
     items: list[dict] = []
-    async for s in db.reports.find({"status": "open", "target_id": user["id"]}, {"_id": 0}).sort("created_at", -1).limit(20):
-        k = _kind(s)
-        items.append({"id": f"report-{s['id']}", "kind": "report", "title": "Signalement reçu",
-                      "body": f"{CATEGORIES[k].get(s.get('category'), s.get('category'))} · {s.get('callsign') or ''}",
-                      "at": s.get("created_at"), "href": "/signalements"})
+    mine = {"$or": [{"author_id": user["id"]}, {"target_id": user["id"]}]}
+    async for s in db.reports.find({"status": "open", **mine}, {"_id": 0}).sort("created_at", -1).limit(20):
+        items.append(_notice(s, s.get("author_id") == user["id"]))
     since = utcnow() - timedelta(days=7)
-    async for s in db.reports.find({"status": "closed", "closed_at": {"$gte": since},
-                                    "$or": [{"author_id": user["id"]}, {"target_id": user["id"]}]},
+    async for s in db.reports.find({"status": "closed", "closed_at": {"$gte": since}, **mine},
                                    {"_id": 0}).sort("closed_at", -1).limit(10):
-        note = s.get("close_comment")
-        items.append({"id": f"report-closed-{s['id']}", "kind": "report", "title": "Signalement clôturé",
-                      "body": f"{s.get('callsign') or ''} · par {s.get('closed_by')}" + (f" — « {note} »" if note else ""),
-                      "at": s.get("closed_at"), "href": "/signalements"})
+        items.append(_notice(s, s.get("author_id") == user["id"]))
     managed = _managed(user)
     if managed:
-        async for s in db.reports.find({"status": "open", "$or": _kind_query(managed), "target_id": {"$ne": user["id"]}},
+        async for s in db.reports.find({"status": "open", "$or": _kind_query(managed), "target_id": {"$ne": user["id"]}, "author_id": {"$ne": user["id"]}},
                                        {"_id": 0}).sort("created_at", -1).limit(10):
             items.append({"id": f"report-todo-{s['id']}", "kind": "report", "title": "Signalement à traiter",
                           "body": f"{s.get('author_name')} → {s.get('target_name')} · {s.get('callsign') or ''}",

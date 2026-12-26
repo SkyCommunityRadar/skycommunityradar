@@ -88,40 +88,83 @@ def from_axis(lat0: float, lon0: float, hdg: float, along: float, lateral: float
 FINAL_NM = 8.0  # length of the generated final
 
 
-def _straight_out_nm(d: dict, nxt: dict) -> float:
-    """Initial climb in the runway axis before turning: 3 NM, shortened so that the aircraft never flies past the
-    first SID fix and comes back to it (e.g. EGKK 26L -> D257B, just after the end of the runway)."""
-    end = offset(d["lat"], d["lon"], d["hdg"], d["length_nm"])
-    along, lateral = axis_coords(end[0], end[1], d["hdg"], nxt["lat"], nxt["lon"])
-    if along > 1.0 and abs(lateral) < along * 2:
-        return round(max(0.5, min(3.0, along * 0.5)), 1)  # fix ahead: turn well before it
-    return 2.0  # fix behind or abeam: climb straight out, then turn back
+DEP_TURN_NM, ARR_TURN_NM = 1.5, 2.5  # turn radius after take-off, and when joining the final (downwind 5 NM abeam)
+NOT_REAL = ("ppos", "ga", "ltlg", "rwy", "apt")  # position of the aircraft, go-around, TOC / TOD…: never left out
 
 
-def _approach_points(a: dict, prev: dict, elev: float | None) -> list[dict]:
-    """Realistic join of the final from the last STAR fix: intercept at ~30° when coming from the approach side,
-    otherwise downwind + base on the side of the arrival, never across the runway or backwards."""
-    hr = (a["hdg"] + 180) % 360  # from the threshold outwards along the extended centreline
-    s, l = axis_coords(a["lat"], a["lon"], hr, prev["lat"], prev["lon"])
-    side = 1.0 if l >= 0 else -1.0
-    alt = (elev or 0) + 3000
+def _turn(lat: float, lon: float, hdg: float, to: dict, r: float) -> tuple[list[tuple[float, float]], float] | None:
+    """Real turn (arc of radius `r` NM) from (lat, lon) flown on heading `hdg`, until the nose points at `to`.
+    Shortest side; (points of the arc, degrees turned), or None when `to` is too close to be reached that way."""
+    s, l = axis_coords(lat, lon, hdg, to["lat"], to["lon"])
+    best = None
+    for side in (1.0, -1.0):
+        d = math.hypot(s, l * side - r)
+        if d <= r:
+            continue
+        straight = math.sqrt(d * d - r * r)
+        a = (math.degrees(math.atan2(l * side - r, s) + math.atan2(r, straight)) + 360) % 360
+        a = 0.0 if a > 359 else a
+        length = math.radians(a) * r + straight
+        if a <= 270 and (best is None or length < best[0]):
+            best = (length, side, a)
+    if not best:
+        return None
+    _, side, a = best
+    n = math.ceil(a / 15) if a > 3 else 0
+    arc = []
+    for k in range(1, n + 1):
+        t = math.radians(a * k / n)
+        arc.append(from_axis(lat, lon, hdg, r * math.sin(t), side * r * (1 - math.cos(t))))
+    return arc, a
 
-    def pt(ident: str, name: str, along: float, lateral: float) -> dict:
-        lat, lon = from_axis(a["lat"], a["lon"], hr, along, lateral)
-        return dict(ident=ident, name=name, lat=lat, lon=lon, alt_ft=alt, ias_kt=None, kind="rwy", synthetic=True)
 
-    out: list[dict] = []
-    if s >= FINAL_NM + 6:
-        # coming from the approach side: direct to the final if the intercept angle is gentle, else a 30° intercept
-        angle = math.degrees(math.atan2(abs(l), s - FINAL_NM))
-        if angle > 35:
-            out.append(pt(f"INT{a['ident']}", "Interception de l'axe (30°)", FINAL_NM + 5, side * 3))
-    else:
-        # abeam or behind the airport: downwind on the side of arrival, then base, then final
-        if s < FINAL_NM - 2:
-            out.append(pt(f"DW{a['ident']}", "Vent arrière", min(max(s, 0.0), FINAL_NM - 2), side * 5))
-        out.append(pt(f"BASE{a['ident']}", "Étape de base", FINAL_NM + 4, side * 4))
-    return out
+def _angle(p: tuple, q: tuple, r: tuple) -> float:
+    """Change of heading at q, in degrees, when flying p -> q -> r."""
+    return abs((bearing(*q, *r) - bearing(*p, *q) + 540) % 360 - 180)
+
+
+def _ll(p: dict) -> tuple[float, float]:
+    return p["lat"], p["lon"]
+
+
+def _join(rwy: dict, fixes: list[dict], hdg: float, start_nm: list[float], r: float,
+          useless) -> tuple[tuple[float, float], list[tuple[float, float]], float, int]:
+    """Links the runway axis to the first of `fixes` (listed going AWAY from the airport; the arrival is the same thing
+    flown backwards): (point where the axis is left, arc, its distance from the threshold, number of fixes left out).
+    A fix is left out when flying to it would mean coming back on one's steps: runway end already flown over, fix of
+    the opposite runway… `useless(along, lateral)`: fix that belongs to the runway or to its final."""
+    skip = 0
+    while True:
+        fx = fixes[skip]
+        can_skip = skip < len(fixes) - 1 and skip < 6 and fx.get("kind") not in NOT_REAL \
+            and haversine_nm(rwy["lat"], rwy["lon"], *_ll(fx)) <= 25
+        along, lateral = axis_coords(rwy["lat"], rwy["lon"], hdg, *_ll(fx))
+        if can_skip and useless(along, lateral):
+            skip += 1
+            continue
+        found = None
+        for nm in start_nm:
+            if 0 < along - start_nm[0] + 1 < 3 and abs(lateral) < 1:  # fix straight ahead and close: never flown past
+                nm = min(nm, start_nm[0] - 1 + (along - start_nm[0] + 1) * 0.5)
+            at = offset(rwy["lat"], rwy["lon"], hdg, nm)
+            for radius in (r, r * 0.65):
+                if (t := _turn(*at, hdg, fx, radius)):
+                    found = (at, t[0], nm, t[1])
+                    break
+            if found:
+                break
+        if can_skip:
+            nxt = fixes[skip + 1]
+            if not found:
+                skip += 1  # too close to the axis to be joined by a real turn
+                continue
+            last = found[1][-1] if found[1] else found[0]
+            if _angle(last, _ll(fx), _ll(nxt)) > 120:
+                skip += 1  # there and back: straight to the following fix
+                continue
+        if not found:
+            found = (offset(rwy["lat"], rwy["lon"], hdg, start_nm[0]), [], start_nm[0], 0.0)
+        return found[0], found[1], found[2], skip
 
 
 def project_on_runway(rwy: dict, lat: float, lon: float) -> tuple[float, float]:
@@ -140,10 +183,20 @@ def project_on_runway(rwy: dict, lat: float, lon: float) -> tuple[float, float]:
     return ay + t * dy, (ax + t * dx) / k
 
 
+def _syn(ident: str, name: str, at: tuple[float, float], alt: float | None, **more) -> dict:
+    return dict(ident=ident, name=name, lat=at[0], lon=at[1], alt_ft=alt, ias_kt=None, kind="rwy", synthetic=True, **more)
+
+
+def _secs(nm: float, kt: float) -> float:
+    return nm / kt * 3600
+
+
 def apply_runway_geometry(points: list[dict], dep: str, arr: str, dep_rwy: str | None, arr_rwy: str | None) -> list[str]:
     """Rewrites the ends of a parsed SimBrief route in place so that it follows the real runways:
-    departure = threshold -> lift-off on the axis -> 3 NM straight out; arrival = 8 NM final on the extended
-    centreline -> threshold -> roll-out. cum_nm / cum_s are recomputed. Returns French warnings."""
+    departure = threshold -> lift-off on the axis -> 1 NM straight out -> real turn towards the first fix;
+    arrival = real turn onto an 8 NM final -> threshold -> roll-out. Fixes that would make the aircraft come back on its
+    steps are left out (kept aside in points[0] / points[-1]["skipped"], for a later change of runway).
+    cum_nm / cum_s are recomputed. Returns French warnings."""
     warnings: list[str] = []
     if len(points) < 2:
         return warnings
@@ -157,80 +210,114 @@ def apply_runway_geometry(points: list[dict], dep: str, arr: str, dep_rwy: str |
     if arr_rwy and not a:
         warnings.append(f"Piste d'arrivée {arr_rwy} introuvable pour {arr} : piste la mieux orientée utilisée.")
     a = a or best_aligned(arr, bearing(prv["lat"], prv["lon"], last["lat"], last["lon"]))
-    old_s = [p["cum_s"] for p in points]
-    new_pts: list[dict] = []
-    t_dep = 0.0
+    middle = points[1:-1]
+    first.pop("skipped", None)
+    last.pop("skipped", None)
+    for p in middle:
+        p.setdefault("plan_nm", p["cum_nm"])
+
+    head = [first]
     if d:
         elev = d["elev_ft"] if d["elev_ft"] is not None else first.get("alt_ft")
+        base, length = elev or 0, d["length_nm"]
         first.update(lat=d["lat"], lon=d["lon"], alt_ft=elev, rwy={**d, "use": "dep"})
-        lo = offset(d["lat"], d["lon"], d["hdg"], d["length_nm"] * 0.55)
-        straight = _straight_out_nm(d, nxt)
-        co = offset(d["lat"], d["lon"], d["hdg"], d["length_nm"] + straight)
-        new_pts += [first,
-                    dict(ident=f"RW{d['ident']}", name="Rotation (axe de piste)", lat=lo[0], lon=lo[1], alt_ft=elev,
-                         ias_kt=None, kind="rwy", synthetic=True),
-                    dict(ident=f"{d['ident']}+{straight:g}", name="Montée initiale dans l'axe", lat=co[0], lon=co[1],
-                         alt_ft=(elev or 0) + 1000, ias_kt=None, kind="rwy", synthetic=True)]
-        t_dep = TAKEOFF_S  # roll + initial climb, added before the SimBrief times
+        co, arc, nm, skip = _join(d, [*middle, last], d["hdg"], [length + 1.0, length + 0.5, length + 2.0], DEP_TURN_NM,
+                                  lambda along, lat: -1.0 <= along <= length + 0.6 and abs(lat) <= 0.6)
+        if skip:
+            first["skipped"] = {"next": middle[skip]["ident"] if skip < len(middle) else last["ident"], "fixes": middle[:skip]}
+            middle = middle[skip:]
+        roof = (middle[0] if middle else last).get("alt_ft")
+        roof = max(base + 1000, roof if middle and roof else base + 3000)
+        head += [_syn(f"RW{d['ident']}", "Rotation (axe de piste)", offset(d["lat"], d["lon"], d["hdg"], length * 0.55), elev),
+                 _syn(f"{d['ident']}+{round(nm - length, 1):g}", "Montée initiale dans l'axe", co, base + 1000, hidden=True)]
+        head += [_syn(f"VIR{d['ident']}", "Virage après le décollage", p, min(roof, base + 1000 + 200 * (k + 1)), hidden=True)
+                 for k, p in enumerate(arc)]
     else:
         warnings.append(f"Aucune piste connue pour {dep} : départ depuis le point de référence de l'aéroport.")
-        new_pts.append(first)
-    middle = points[1:-1]
-    if a:
-        # STAR fixes already inside the final (or right over the airport) are replaced by the generated final:
-        # flying to them would send the aircraft backwards
-        hr = (a["hdg"] + 180) % 360
-        while middle:
-            s_, l_ = axis_coords(a["lat"], a["lon"], hr, middle[-1]["lat"], middle[-1]["lon"])
-            if (-1.0 <= s_ <= FINAL_NM + 1 and abs(l_) <= 3.0) or haversine_nm(a["lat"], a["lon"], middle[-1]["lat"], middle[-1]["lon"]) < 4.0:
-                middle.pop()
-            else:
-                break
-    new_pts += middle
+
+    tail = [last]
     if a:
         elev = a["elev_ft"] if a["elev_ft"] is not None else last.get("alt_ft")
-        new_pts += _approach_points(a, new_pts[-1], elev)
-        faf = offset(a["lat"], a["lon"], (a["hdg"] + 180) % 360, FINAL_NM)
+        hr = (a["hdg"] + 180) % 360
+        away = [*reversed(middle), head[-1]]
+        faf, arc, _, skip = _join(a, away, hr, [FINAL_NM], ARR_TURN_NM,
+                                  # already on the final or right over the airport: flown by the final itself
+                                  lambda along, lat: (-1.0 <= along <= FINAL_NM + 1 and abs(lat) <= 3.0) or math.hypot(along, lat) < 4.0)
+        if skip:
+            last["skipped"] = {"next": away[skip]["ident"], "fixes": middle[len(middle) - skip:]}
+            middle = middle[:len(middle) - skip]
+        tail = [_syn(f"BASE{a['ident']}", "Virage vers la finale", p, (elev or 0) + 3000, hidden=True) for p in reversed(arc)]
+        tail += [_syn(f"FINAL{a['ident']}", "Finale 8 NM (axe de piste)", faf, (elev or 0) + 2500),
+                 _syn(f"RW{a['ident']}", "Seuil de piste", (a["lat"], a["lon"]), elev), last]
         ro = offset(a["lat"], a["lon"], a["hdg"], a["length_nm"] * 0.5)
-        new_pts += [dict(ident=f"FINAL{a['ident']}", name="Finale 8 NM (axe de piste)", lat=faf[0], lon=faf[1],
-                         alt_ft=(elev or 0) + 2500, ias_kt=None, kind="rwy", synthetic=True),
-                    dict(ident=f"RW{a['ident']}", name="Seuil de piste", lat=a["lat"], lon=a["lon"], alt_ft=elev,
-                         ias_kt=None, kind="rwy", synthetic=True)]
         last.update(lat=ro[0], lon=ro[1], alt_ft=elev, rwy={**a, "use": "arr"})
     else:
         warnings.append(f"Aucune piste connue pour {arr} : arrivée sur le point de référence de l'aéroport.")
-    new_pts.append(last)
 
-    # distances along the new geometry; times: SimBrief times kept for the original fixes (+ take-off),
-    # inserted points interpolated between their neighbours
-    cum = 0.0
-    new_pts[0]["cum_nm"] = 0.0
-    for p, q in zip(new_pts, new_pts[1:]):
-        cum += haversine_nm(p["lat"], p["lon"], q["lat"], q["lon"])
-        q["cum_nm"] = round(cum, 3)
-    orig_index = {id(p): i for i, p in enumerate(points)}
-    known = [(j, old_s[orig_index[id(p)]] + (t_dep if j else 0.0)) for j, p in enumerate(new_pts) if id(p) in orig_index]
-    for j, p in enumerate(new_pts):
-        if id(p) in orig_index:
-            p["cum_s"] = round(old_s[orig_index[id(p)]] + (t_dep if j else 0.0), 1)
-            continue
-        before = max((k for k in known if k[0] < j), key=lambda k: k[0])
-        after = min((k for k in known if k[0] > j), key=lambda k: k[0])
-        span = new_pts[after[0]]["cum_nm"] - new_pts[before[0]]["cum_nm"] or 1.0
-        frac = (p["cum_nm"] - new_pts[before[0]]["cum_nm"]) / span
-        if before[0] == 0 and t_dep:  # take-off segment: its own duration
-            p["cum_s"] = round(t_dep * min(1.0, p["cum_nm"] / max(new_pts[2]["cum_nm"], 0.1)), 1)
-        else:
-            p["cum_s"] = round(before[1] + frac * (after[1] - before[1]), 1)
-    # times must strictly increase (the engine interpolates on them)
-    for p, q in zip(new_pts, new_pts[1:]):
-        if q["cum_s"] <= p["cum_s"]:
-            q["cum_s"] = round(p["cum_s"] + 1.0, 1)
-    points[:] = new_pts
+    _retime(head, middle, tail, bool(d), bool(a))
+    points[:] = [*head, *middle, *tail]
     return warnings
 
 
-TAKEOFF_S = 90.0  # roll + initial climb added by apply_runway_geometry before the SimBrief times
+def _retime(head: list[dict], middle: list[dict], tail: list[dict], dep: bool, arr: bool) -> None:
+    """Distances along the new line, and times. The SimBrief times of the real fixes are kept; the take-off, the turns
+    and the final are flown at a normal speed, and everything after is pushed back when the plan left too little time."""
+    pts = [*head, *middle, *tail]
+    # plan_nm: distance in the SimBrief plan, kept so that a change of runway starts from the same figures
+    planned = {id(p): (p["cum_s"], p.setdefault("plan_nm", p["cum_nm"])) for p in [head[0], *middle, tail[-1]]}
+    cum = pts[0]["cum_nm"] = 0.0
+    for p, q in zip(pts, pts[1:]):
+        cum += haversine_nm(p["lat"], p["lon"], q["lat"], q["lon"])
+        q["cum_nm"] = round(cum, 3)
+    late = 0.0  # seconds added to the plan
+    pts[0]["cum_s"] = 0.0
+    if dep:
+        t = 0.0
+        for k in range(1, len(head)):
+            t += 40.0 if k == 1 else _secs(head[k]["cum_nm"] - head[k - 1]["cum_nm"], 190.0)
+            head[k]["cum_s"] = round(t, 1)
+        if middle:
+            plan_s, plan_nm = planned[id(middle[0])]
+            leg = middle[0]["cum_nm"] - head[-1]["cum_nm"]
+            kt = max(250.0, plan_nm / plan_s * 3600 if plan_s > 0 else 0.0)
+            late = max(TAKEOFF_S, t + _secs(leg, min(kt, 480.0)) - plan_s)
+        else:
+            late = TAKEOFF_S
+        head[0]["rwy"]["late_s"] = round(late, 1)
+    for p in middle:
+        p["cum_s"] = round(planned[id(p)][0] + late, 1)
+    before = middle[-1] if middle else head[-1]
+    plan_s, plan_nm = planned[id(tail[-1])]
+    end = plan_s + late
+    if arr:
+        have = end - before["cum_s"]
+        gone_s, gone_nm = planned.get(id(before), (0.0, 0.0))
+        kt = min(480.0, max(230.0, _kt(plan_nm - gone_nm, plan_s - gone_s)))
+        need, prev = [], before
+        for p in tail:
+            nm = p["cum_nm"] - prev["cum_nm"]
+            need.append(_secs(nm, 90.0 if p is tail[-1] else 150.0 if p is tail[-2] else kt if p is tail[0] else 210.0))
+            prev = p
+        extra = max(0.0, sum(need) - have)
+        spare = max(0.0, have - sum(need))  # more time than needed: flown slower before the final, not on it
+        slow = 1 + spare / (sum(need[:-2]) or 1.0)
+        t = before["cum_s"]
+        for p, s in zip(tail, need):
+            t += s * (slow if p is not tail[-1] and p is not tail[-2] else 1.0)
+            p["cum_s"] = round(t, 1)
+        tail[-1]["rwy"]["late_s"] = round(extra, 1)
+    else:
+        tail[-1]["cum_s"] = round(end, 1)
+    for p, q in zip(pts, pts[1:]):  # times must strictly increase (the engine interpolates on them)
+        if q["cum_s"] <= p["cum_s"]:
+            q["cum_s"] = round(p["cum_s"] + 1.0, 1)
+
+
+def _kt(nm: float, s: float) -> float:
+    return nm / s * 3600 if s > 0 else 0.0
+
+
+TAKEOFF_S = 90.0  # roll + initial climb, at least, added before the SimBrief times
 
 
 def runway_idents(icao: str) -> list[str]:
@@ -250,11 +337,18 @@ def change_runways(points: list[dict], dep: str, arr: str, dep_rwy: str | None, 
         del pts[1]
     while len(pts) > 2 and pts[-2].get("synthetic"):
         del pts[-2]
-    pts[0].pop("rwy", None)
-    pts[-1].pop("rwy", None)
+    dep_late = (pts[0].pop("rwy", None) or {}).get("late_s", TAKEOFF_S)
+    pts[-1]["cum_s"] -= (pts[-1].pop("rwy", None) or {}).get("late_s", 0.0)
     if had_dep:  # undo the take-off time added last time, it is added again below
         for p in pts[1:]:
-            p["cum_s"] = max(0.0, p["cum_s"] - TAKEOFF_S)
+            p["cum_s"] = max(0.0, p["cum_s"] - dep_late)
+    # fixes left out for the old runways: back in the route (unless it was changed there since, e.g. by a direct)
+    out = pts[0].pop("skipped", None)
+    if out and pts[1]["ident"] == out["next"]:
+        pts[1:1] = [dict(p) for p in out["fixes"]]
+    back = pts[-1].pop("skipped", None)
+    if back and pts[-2]["ident"] == back["next"]:
+        pts[-1:-1] = [dict(p) for p in back["fixes"]]
     warnings = apply_runway_geometry(pts, dep, arr, dep_rwy, arr_rwy)
     points[:] = pts
     return warnings

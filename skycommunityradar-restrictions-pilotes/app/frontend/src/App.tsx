@@ -24,6 +24,9 @@ const pages = {
   Confidentialite: () => import("@/pages/Confidentialite"),
   Suivi: () => import("@/pages/Suivi"),
   Signalements: () => import("@/pages/Signalements"),
+  Company: () => import("@/pages/Company"),
+  Shop: () => import("@/pages/Shop"),
+  Events: () => import("@/pages/Events"),
 };
 
 const Radar = lazy(pages.Radar);
@@ -43,6 +46,9 @@ const DiscordDone = lazy(pages.DiscordDone);
 const Confidentialite = lazy(pages.Confidentialite);
 const Suivi = lazy(pages.Suivi);
 const Signalements = lazy(pages.Signalements);
+const Company = lazy(pages.Company);
+const Shop = lazy(pages.Shop);
+const Events = lazy(pages.Events);
 
 function PageLoading() {
   return (
@@ -132,6 +138,11 @@ export default function App() {
           <Route path="/auth/discord" element={<DiscordDone />} />
           <Route path="/admin" element={<Admin />} />
           <Route path="/suivi" element={<Suivi />} />
+          <Route path="/compagnie" element={<Company />} />
+          <Route path="/boutique" element={<Shop />} />
+          <Route path="/evenements" element={<Events />} />
+          <Route path="/evenements/:id" element={<Events />} />
+          <Route path="/compagnie/:id" element={<Company />} />
           <Route path="/signalements" element={<Signalements />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

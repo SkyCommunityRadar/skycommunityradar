@@ -1,0 +1,265 @@
+"""Badges of the members (profile): won from what the server recorded, never from what a member types.
+
+They are kept in users.badges {key: date won}: a badge that was won stays, even if a flight is deleted later or a
+rating goes down. Training flights never count (they live in another space, see lib/db)."""
+
+import re
+import uuid
+from datetime import datetime, timedelta
+
+from lib import economy
+from lib.atc_levels import controlled_ids
+from lib.db import db, world
+from lib.engine import aware, utcnow
+from lib.hours import PROJECTION, controlled_hours, counted_hours, earns, finished, running_atc
+
+ATC_KINDS = {"GND", "TWR", "APP", "CTR"}
+HEAVY = re.compile(r"^(A30|A310|A33|A34|A35|A38|A3ST|A124|A225|B74|B76|B77|B78|BLCF|MD11|DC10|IL86|IL96|L101|C17|C5M)")
+
+# key, side (pilote / atc / tous / compagnie), name, what to do, how many
+CATALOGUE: list[tuple[str, str, str, str, int]] = [
+    ("premier_vol", "pilote", "Premier vol", "Terminer un premier vol", 1),
+    ("equipage", "pilote", "Équipage régulier", "Terminer 10 vols", 10),
+    ("pilier", "pilote", "Pilier de l'escadre", "Terminer 50 vols", 50),
+    ("centurion", "pilote", "Centurion", "Terminer 100 vols", 100),
+    ("hexagone", "pilote", "Tour de l'Hexagone", "Se poser sur 10 aéroports français", 10),
+    ("globe", "pilote", "Globe-trotter", "Se poser dans 10 pays", 10),
+    ("long_courrier", "pilote", "Long-courrier", "Faire un vol de 3000 NM ou plus", 1),
+    ("gros_porteur", "pilote", "Gros porteur", "Voler sur A330, A350, B747, B777, B787…", 1),
+    ("flotte", "pilote", "Toute la flotte", "Voler sur 5 avions différents", 5),
+    ("nuit", "pilote", "Vol de nuit", "Décoller entre 22 h et 5 h UTC", 1),
+    ("bien_guide", "pilote", "Bien guidé", "Faire 10 vols avec un contrôleur", 10),
+    ("remise_gaz", "pilote", "Deuxième essai", "Terminer un vol après une remise de gaz", 1),
+    ("premier_contact", "atc", "Premier contact", "Contrôler un premier vol", 1),
+    ("aiguilleur", "atc", "Aiguilleur du ciel", "Contrôler 25 vols", 25),
+    ("maitre_ciel", "atc", "Maître du ciel", "Contrôler 100 vols", 100),
+    ("fidele", "atc", "Fidèle au poste", "Passer 25 heures en contrôle", 25),
+    ("polyvalent", "atc", "Sur tous les fronts", "Ouvrir un sol, une tour, une approche et un centre", 4),
+    ("apprecie", "tous", "Très apprécié", "Garder 4,5/5 ou plus avec au moins 5 avis", 5),
+    ("bon_conseil", "tous", "Bon conseil", "Donner 10 avis publiés", 10),
+    ("premiere_mission", "compagnie", "Première mission", "Terminer un vol pour une compagnie", 1),
+    ("fidele_maison", "compagnie", "Fidèle à la maison", "Terminer 25 vols pour une compagnie", 25),
+    ("galons", "compagnie", "Galons de commandant", "Voler 50 heures pour la même compagnie", 50),
+    ("anciennete", "compagnie", "Pilier de la maison", "Rester 90 jours dans la même compagnie", 90),
+    ("recompense", "compagnie", "Bien joué", "Recevoir une prime de son CEO", 1),
+    ("collection", "compagnie", "Collectionneur", "Avoir 5 articles de la boutique", 5),
+]
+BY_KEY = {c[0]: c for c in CATALOGUE}
+# Some badges also bring credits, once: the amounts are in lib/economy ("badges", "company_badges"). What was really
+# received is kept in `badges_gain`, so that a later change of the amounts does not rewrite the past.
+
+
+def _gift(doc: dict, key: str, part: str, cfg: dict | None = None) -> int:
+    """Credits received for a badge already paid, otherwise what it brings today."""
+    start = economy.DEFAULTS[part].get(key, 0)
+    if key in (doc.get("badges_paid") or []):
+        return (doc.get("badges_gain") or {}).get(key, start)
+    return cfg[part].get(key, 0) if cfg else 0
+
+
+_ONE_LETTER = {"K": "US", "C": "CA", "Y": "AU"}
+_TWO_LETTERS = {"PA": "US", "PF": "US", "PG": "US", "PH": "US", "PO": "US", "PP": "US", "ET": "ED", "GC": "LE", "GE": "LE",
+                "SD": "SB", "SI": "SB", "SJ": "SB", "SN": "SB", "SS": "SB", "SW": "SB", "RO": "RJ", "VE": "VI", "VA": "VI",
+                "VO": "VI", "WI": "WA", "WQ": "WA", "WR": "WA", "TJ": "US"}
+
+
+def country(icao: str) -> str | None:
+    """Country of an airport from the first letters of its ICAO code (same key = same country)."""
+    c = (icao or "").upper()
+    if not re.fullmatch(r"[A-Z]{4}", c):
+        return None
+    if c[0] in _ONE_LETTER:
+        return _ONE_LETTER[c[0]]
+    p = c[:2]
+    if p[0] == "Z" and p not in ("ZK", "ZM"):
+        return "ZZ"  # China
+    if p[0] == "U" and p not in ("UA", "UB", "UC", "UD", "UG", "UK", "UM", "UT"):
+        return "UU"  # Russia
+    return _TWO_LETTERS.get(p, p)
+
+
+async def progress(u: dict) -> tuple[dict[str, int], dict[str, int]]:
+    """How far the member is for each badge, and for the credits of those that depend on flights."""
+    uid = u["id"]
+    flights = await db.flights.find(
+        {"pilot_id": uid, "phase": "termine", "training": {"$ne": True}, "returned_to_stand": {"$ne": True},
+         "block_off_at": {"$ne": None}, "block_on_at": {"$ne": None}},
+        {"_id": 0, "id": 1, "aircraft_type": 1, "arrival": 1, "company_id": 1,
+         **PROJECTION}).to_list(5000)
+    ids = [f["id"] for f in flights]
+
+    def night(f: dict) -> bool:
+        h = aware(f.get("takeoff_at") or f["block_off_at"]).hour
+        return h >= 22 or h < 5
+
+    landed = {f["arrival"] for f in flights}
+    controlled = await controlled_ids(uid)
+    kinds = set()
+    async for e in db.events.find({"actor_id": uid, "label": "Ouverture de position ATC"}, {"_id": 0, "details": 1}):
+        kinds.add(((e.get("details") or "").split(" ")[0]).rsplit("_", 1)[-1])
+    ratings = [r["rating"] async for r in db.reviews.find({"target_id": uid, "status": "accepted"}, {"_id": 0, "rating": 1})]
+    n = len(flights)
+    hours: dict[str, float] = {}  # flown for each company
+    paid: dict[str, float] = {}  # with a controller
+    for f in flights:
+        if c := f.get("company_id"):
+            hours[c] = hours.get(c, 0.0) + counted_hours(f)
+            paid[c] = paid.get(c, 0.0) + controlled_hours(f)
+    good = [f for f in flights if earns(f)]
+    good_at, m, g = {f["arrival"] for f in good}, sum(1 for f in good if f.get("company_id")), len(good)
+    credit = {"premiere_mission": m, "fidele_maison": m, "galons": int(max(paid.values(), default=0)),
+              "equipage": g, "pilier": g, "centurion": g, "bien_guide": g,
+              "hexagone": sum(1 for a in good_at if country(a) == "LF"), "globe": len({c for a in good_at if (c := country(a))})}
+    missions = sum(1 for f in flights if f.get("company_id"))
+    stays = [((aware(m.get("left_at")) or utcnow()) - aware(m["joined_at"])).days async for m in
+             db.company_members.find({"user_id": uid}, {"_id": 0, "joined_at": 1, "left_at": 1})]
+    return {
+        "premiere_mission": missions, "fidele_maison": missions, "galons": int(max(hours.values(), default=0)),
+        "anciennete": max(stays, default=0),
+        "recompense": await db.company_money.count_documents({"user_id": uid, "kind": "prime"}, limit=1),
+        "collection": len(u.get("items") or []),
+        "premier_vol": n, "equipage": n, "pilier": n, "centurion": n,
+        "hexagone": sum(1 for a in landed if country(a) == "LF"),
+        "globe": len({c for a in landed if (c := country(a))}),
+        "long_courrier": sum(1 for f in flights if float((f.get("route") or [{}])[-1].get("cum_nm") or 0) >= 3000),
+        "gros_porteur": sum(1 for f in flights if HEAVY.match((f.get("aircraft_type") or "").upper())),
+        "flotte": len({(f.get("aircraft_type") or "").upper() for f in flights} - {""}),
+        "nuit": sum(1 for f in flights if night(f)),
+        "bien_guide": sum(1 for f in flights if set(f.get("controllers") or []) - {uid}),
+        "remise_gaz": len(await db.events.distinct("flight_id", {"flight_id": {"$in": ids}, "label": "Remise de gaz"})) if ids else 0,
+        "premier_contact": len(controlled), "aiguilleur": len(controlled), "maitre_ciel": len(controlled),
+        "fidele": int((float(u.get("atc_seconds") or 0) + (await running_atc(uid)).get(uid, 0)) // 3600),
+        "polyvalent": len(kinds & ATC_KINDS),
+        "apprecie": min(len(ratings), 5 if ratings and sum(ratings) / len(ratings) >= 4.5 else 4),
+        "bon_conseil": await db.reviews.count_documents({"author_id": uid, "status": "accepted"}),
+    }, credit
+
+
+async def award(u: dict) -> tuple[dict[str, datetime], dict[str, int], dict[str, int]]:
+    """Writes down the badges just won. Returns every badge of the member, and the progress (badges, then credits)."""
+    done, credit = await progress(u)
+    first = "badges" not in u  # first time: everything already deserved is given at once
+    have = dict(u.get("badges") or {})
+    now = utcnow()
+    now = now.replace(microsecond=now.microsecond // 1000 * 1000)  # as the database keeps it
+    new = {k: now for k, _, _, _, goal in CATALOGUE if k not in have and done[k] >= goal}
+    if first:
+        await db.users.update_one({"id": u["id"], "badges": {"$exists": False}}, {"$set": {"badges": new}})
+    elif new:
+        for k in new:  # one by one: a badge won a moment ago by another request keeps its date
+            await db.users.update_one({"id": u["id"], f"badges.{k}": {"$exists": False}}, {"$set": {f"badges.{k}": now}})
+    won = {**new, **have}
+    gifts = (await economy.settings())["badges"]
+    for k in won.keys() & gifts.keys() - set(u.get("badges_paid") or []):
+        if not gifts[k] or credit.get(k, done[k]) < BY_KEY[k][4]:
+            continue
+        # the mark and the money in one single step: a badge never pays twice
+        r = await db.users.update_one({"id": u["id"], f"badges.{k}": {"$exists": True}, "badges_paid": {"$ne": k}},
+                                      {"$push": {"badges_paid": k}, "$set": {f"badges_gain.{k}": gifts[k]}, "$inc": {"wallet": gifts[k]}})
+        if r.modified_count:
+            await db.company_money.insert_one({"id": str(uuid.uuid4()), "company_id": None, "kind": "badge", "cash": 0, "at": now,
+                                               "user_id": u["id"], "pay": gifts[k], "detail": BY_KEY[k][2]})
+    return won, done, credit
+
+
+_FIELDS = {"_id": 0, "id": 1, "badges": 1, "badges_paid": 1, "badges_gain": 1, "atc_seconds": 1, "items": 1}
+
+
+async def award_id(user_id: str) -> None:
+    if world() is None and (u := await db.users.find_one({"id": user_id}, _FIELDS)):
+        await award(u)
+
+
+async def sweep(since: datetime, everyone: bool) -> None:
+    """Called by the engine: members whose flight has just ended (pilot and controllers) or whose review has just been
+    published; from time to time (`everyone`), controllers on position and members never looked at yet."""
+    ids: set[str] = set()
+    async for f in db.flights.find({"phase": "termine", "updated_at": {"$gte": since}}, {"_id": 0, "pilot_id": 1, "controllers": 1}):
+        ids |= {f["pilot_id"], *(f.get("controllers") or [])}
+    async for r in db.reviews.find({"status": "accepted", "decided_at": {"$gte": since}}, {"_id": 0, "author_id": 1, "target_id": 1}):
+        ids |= {r["author_id"], r["target_id"]}
+    if everyone:
+        ids |= set(await db.atc_positions.distinct("user_id", {}))
+        ids |= {u["id"] async for u in db.users.find({"badges": {"$exists": False}}, {"_id": 0, "id": 1}).limit(50)}
+    async for u in db.users.find({"id": {"$in": list(ids)}}, _FIELDS):
+        await award(u)
+
+
+async def wall(u: dict) -> list[dict]:
+    """Every badge, for the profile: the ones won with their date, the others with the progress."""
+    have, done, credit = await award(u)
+    cfg = await economy.settings()
+    u = await db.users.find_one({"id": u["id"]}, {"_id": 0, "badges_paid": 1, "badges_gain": 1}) or u  # just paid, perhaps
+    return [{"key": k, "side": side, "name": name, "what": what, "goal": goal, "value": min(done[k], goal),
+             "at": aware(have.get(k)), "reward": _gift(u, k, "badges", cfg),
+             "credit": min(credit.get(k, done[k]), goal)} for k, side, name, what, goal in CATALOGUE]
+
+
+def notifications(user: dict) -> list[dict]:
+    """Bell: the badges won in the last 30 days (those won together make one line)."""
+    since, groups = utcnow() - timedelta(days=30), {}
+    for k, at in (user.get("badges") or {}).items():
+        if k in BY_KEY and aware(at) >= since:
+            groups.setdefault(aware(at), []).append(k)
+    seen = aware(user.get("badges_seen_at"))
+    out = []
+    for at, keys in groups.items():
+        rows = [c for c in CATALOGUE if c[0] in keys]
+        out.append({"id": f"badge-{int(at.timestamp() * 1000)}", "kind": "badge",
+                    "title": "Nouveau badge gagné" if len(rows) == 1 else f"{len(rows)} badges gagnés",
+                    "body": f"{rows[0][2]} — {rows[0][3]}" if len(rows) == 1 else " · ".join(c[2] for c in rows),
+                    "badges": [{"key": c[0], "side": c[1], "name": c[2], "what": c[3], "reward": _gift(user, c[0], "badges")} for c in rows],
+                    "fresh": not seen or at > seen, "at": at, "href": "/profile"})
+    return out
+
+
+# ---------- badges won by a whole company ----------
+
+# key, name, what to do, how many
+COMPANY: list[tuple[str, str, str, int]] = [
+    ("envol", "Premier envol", "Terminer un premier vol", 1),
+    ("cent_vols", "Cent vols", "Terminer 100 vols", 100),
+    ("cinq_cents_heures", "Cinq cents heures", "Voler 500 heures", 500),
+    ("equipe", "Équipe au complet", "Réunir 10 pilotes", 10),
+    ("petite_flotte", "Belle flotte", "Avoir 5 avions", 5),
+    ("grande_flotte", "Grande flotte", "Avoir 20 avions", 20),
+    ("reseau", "Réseau mondial", "Se poser dans 10 pays", 10),
+    ("ligne_longue", "Ligne long-courrier", "Faire un vol de 3000 NM ou plus", 1),
+]
+
+
+async def award_company(company_id: str) -> list[dict]:
+    """Same principle as the badges of a member: a badge that was won stays. Returns the wall of the company."""
+    c = await db.companies.find_one({"id": company_id}, {"_id": 0, "badges": 1, "badges_paid": 1, "badges_gain": 1})
+    if c is None:
+        return []
+    flights = [f async for f in db.flights.find({"company_id": company_id, "phase": "termine"}, {"_id": 0, "arrival": 1, **PROJECTION})
+               if finished(f)]
+    fleet = await db.company_aircraft.count_documents({"company_id": company_id, "active": True})
+    done = {"envol": len(flights), "cent_vols": len(flights), "cinq_cents_heures": int(sum(map(counted_hours, flights))),
+            "equipe": await db.company_members.count_documents({"company_id": company_id, "active": True}),
+            "petite_flotte": fleet, "grande_flotte": fleet,
+            "reseau": len({x for f in flights if (x := country(f["arrival"]))}),
+            "ligne_longue": sum(1 for f in flights if float((f.get("route") or [{}])[-1].get("cum_nm") or 0) >= 3000)}
+    good = [f for f in flights if earns(f)]
+    credit = {"envol": len(good), "cent_vols": len(good), "cinq_cents_heures": int(sum(map(controlled_hours, flights))),
+              "reseau": len({x for f in good if (x := country(f["arrival"]))})}
+    goals = {k: goal for k, _, _, goal in COMPANY}
+    have = dict(c.get("badges") or {})
+    now = utcnow()
+    for k, _, _, goal in COMPANY:
+        if k not in have and done[k] >= goal:
+            have[k] = now
+            await db.companies.update_one({"id": company_id, f"badges.{k}": {"$exists": False}}, {"$set": {f"badges.{k}": now}})
+    cfg = await economy.settings()
+    for k in have.keys() & cfg["company_badges"].keys() - set(c.get("badges_paid") or []):
+        gift = cfg["company_badges"][k]
+        if not gift or credit.get(k, done[k]) < goals[k]:
+            continue
+        r = await db.companies.update_one({"id": company_id, "badges_paid": {"$ne": k}}, {"$push": {"badges_paid": k}, "$set": {f"badges_gain.{k}": gift}, "$inc": {"cash": gift}})
+        if r.modified_count:
+            await db.company_money.insert_one({"id": str(uuid.uuid4()), "company_id": company_id, "kind": "badge", "cash": gift, "at": now,
+                                               "detail": next(b[1] for b in COMPANY if b[0] == k)})
+    c = await db.companies.find_one({"id": company_id}, {"_id": 0, "badges_paid": 1, "badges_gain": 1}) or c
+    return [{"key": k, "side": "compagnie", "name": name, "what": what, "goal": goal, "value": min(done[k], goal), "at": aware(have.get(k)),
+             "reward": _gift(c, k, "company_badges", cfg), "credit": min(credit.get(k, done[k]), goal)} for k, name, what, goal in COMPANY]

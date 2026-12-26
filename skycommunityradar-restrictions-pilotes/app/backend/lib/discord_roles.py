@@ -6,7 +6,9 @@ Nothing sent by the browser is ever trusted.
 
 Mapping:  Pilote -> pilote · ATC -> atc · Responsable ATC -> atc + atc_lead (planning, suivi des contrôleurs)
           Responsable Pilotes -> pilote + pilot_lead (suivi des pilotes)
-          Administrateur -> admin · Instructeur -> instructor (profil de formation fictif) · KRD67 (fixed Discord user id) -> creator (+ every right).
+          CEO -> pilote + ceo (sa compagnie virtuelle, lib/companies)
+          Instructeur ATC -> instructor_atc (Formation ATC) · Instructeur Pilote -> instructor_pilot (Formation Pilote)
+          Administrateur -> admin (both trainings included) · KRD67 (fixed Discord user id) -> creator (+ every right).
 """
 
 import logging
@@ -31,16 +33,19 @@ ROLE_ATC = os.environ.get("DISCORD_ROLE_ATC", "1476255548885307432")
 ROLE_ATC_LEAD = os.environ.get("DISCORD_ROLE_ATC_LEAD", "1541513803500355594")
 ROLE_PILOT_LEAD = os.environ.get("DISCORD_ROLE_PILOT_LEAD", "1566939537320575156")
 ROLE_ADMIN = os.environ.get("DISCORD_ROLE_ADMIN", "1476255705500487871")
-# Instructeur de formation: ID du rôle Discord à renseigner dans backend/.env (DISCORD_ROLE_INSTRUCTOR).
-# Tant qu'il est vide, PERSONNE n'a accès au profil « Pilote ATC (formation) ».
-ROLE_INSTRUCTOR = os.environ.get("DISCORD_ROLE_INSTRUCTOR", "").strip()
+# Instructeurs : un rôle par formation (lib/training). L'ancien réglage unique DISCORD_ROLE_INSTRUCTOR n'est plus lu.
+ROLE_INSTRUCTOR_ATC = os.environ.get("DISCORD_ROLE_INSTRUCTOR_ATC", "1541509569258197012")
+ROLE_INSTRUCTOR_PILOT = os.environ.get("DISCORD_ROLE_INSTRUCTOR_PILOT", "1541509919621255208")
+
+# CEO d'une compagnie virtuelle. Tant que l'ID est vide, personne n'est CEO.
+ROLE_CEO = os.environ.get("DISCORD_ROLE_CEO", "1558878443041722368").strip()
 
 SYNC_EVERY = timedelta(minutes=5)
 NO_ACCESS_MSG = ("Accès refusé : il faut le rôle Pilote ou ATC sur le serveur Discord SkyCommunity "
-                 "pour utiliser SkyCommunity Radar.")
+                 "pour utiliser SkyRadar.")
 
 EMPTY = {"pilote": False, "atc": False, "atc_lead": False, "pilot_lead": False, "admin": False, "creator": False,
-         "instructor": False}
+         "instructor_atc": False, "instructor_pilot": False, "ceo": False}
 
 
 def compute_access(discord_id: str | None, roles: list[str] | None) -> dict:
@@ -49,9 +54,10 @@ def compute_access(discord_id: str | None, roles: list[str] | None) -> dict:
     admin = creator or ROLE_ADMIN in roles
     lead = ROLE_ATC_LEAD in roles
     plead = ROLE_PILOT_LEAD in roles
-    instructor = bool(ROLE_INSTRUCTOR) and ROLE_INSTRUCTOR in roles
-    return {"pilote": ROLE_PILOTE in roles or plead, "atc": ROLE_ATC in roles or lead, "atc_lead": lead,
-            "pilot_lead": plead, "admin": admin, "creator": creator, "instructor": instructor}
+    ceo = bool(ROLE_CEO) and ROLE_CEO in roles
+    return {"pilote": ROLE_PILOTE in roles or plead or ceo, "atc": ROLE_ATC in roles or lead, "atc_lead": lead,
+            "pilot_lead": plead, "admin": admin, "creator": creator, "ceo": ceo,
+            "instructor_atc": ROLE_INSTRUCTOR_ATC in roles, "instructor_pilot": ROLE_INSTRUCTOR_PILOT in roles}
 
 
 def access_of(user: dict) -> dict:
@@ -59,8 +65,30 @@ def access_of(user: dict) -> dict:
     return {**EMPTY, **a} if isinstance(a, dict) else dict(EMPTY)
 
 
+def held_roles(user: dict) -> list[str]:
+    """Roles to display, the highest first — the ONE list used by the administration, the profiles and the ranking.
+    A responsable gets the matching access without the basic role: that role is only listed when really held."""
+    a, ids = access_of(user), set(user.get("discord_roles") or [])
+    held = [("creator", a["creator"]), ("admin", a["admin"] and not a["creator"]), ("atc_lead", a["atc_lead"]),
+            ("pilot_lead", a["pilot_lead"]), ("ceo", a["ceo"]), ("instructor_atc", a["instructor_atc"]),
+            ("instructor_pilot", a["instructor_pilot"]),
+            ("atc", a["atc"] and (not a["atc_lead"] or ROLE_ATC in ids)),
+            ("pilote", a["pilote"] and (not (a["pilot_lead"] or a["ceo"]) or ROLE_PILOTE in ids))]
+    return [k for k, on in held if on]
+
+
 def has_any_access(access: dict) -> bool:
-    return access["pilote"] or access["atc"] or access["admin"] or access["instructor"]
+    return access["pilote"] or access["atc"] or access["admin"] or access["instructor_atc"] or access["instructor_pilot"]
+
+
+def is_instructor(access: dict) -> bool:
+    return access["admin"] or access["instructor_atc"] or access["instructor_pilot"]
+
+
+def can_enter_training(access: dict, mode: str) -> bool:
+    """Formation ATC (« instructeur ») and Formation Pilote each have their own Discord role; administrators have both.
+    Once inside, both points of view stay available: a controlled flight needs a pilot AND a controller to go on."""
+    return access["admin"] or access["instructor_atc" if mode == "instructeur" else "instructor_pilot"]
 
 
 def access_fields(discord_id: str | None, roles: list[str] | None) -> dict:

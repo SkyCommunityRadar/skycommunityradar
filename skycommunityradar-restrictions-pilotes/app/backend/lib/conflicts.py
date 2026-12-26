@@ -5,6 +5,7 @@
 
 Règle appliquée côté serveur (jamais seulement dans le navigateur), y compris pour les administrateurs sur les
 actions (ouvrir une position / créer un vol).
+Seule exception : le Créateur, qui peut voler et contrôler en même temps.
 """
 
 from datetime import timedelta
@@ -14,7 +15,8 @@ import re
 from fastapi import HTTPException, Request
 
 from lib.control import ONLINE_S
-from lib.db import db
+from lib.db import db, world
+from lib.discord_roles import access_of
 from lib.engine import ACTIVE, utcnow
 
 
@@ -39,18 +41,24 @@ def _pilot_msg(positions: list[dict]) -> str:
 
 async def mode_lock(user: dict) -> dict[str, str | None]:
     """Raison (français) pour laquelle chaque mode est verrouillé, ou None s'il est libre."""
+    if access_of(user)["creator"]:
+        return {"atc": None, "pilote": None}
     f = await active_flight_of(user["id"])
     pos = await open_positions_of(user["id"])
     return {"atc": _atc_msg(f) if f else None, "pilote": _pilot_msg(pos) if pos else None}
 
 
 async def ensure_not_flying(user: dict) -> None:
+    if access_of(user)["creator"]:
+        return
     f = await active_flight_of(user["id"])
     if f:
         raise HTTPException(409, _atc_msg(f))
 
 
 async def ensure_not_controlling(user: dict) -> None:
+    if access_of(user)["creator"] or world():  # training: flies and controls at the same time
+        return
     pos = await open_positions_of(user["id"])
     if pos:
         raise HTTPException(409, _pilot_msg(pos))

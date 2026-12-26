@@ -127,7 +127,7 @@ type MapPalette = {
 export const MAP_THEMES: Record<SiteTheme, MapPalette> = {
   standard: { bg: "#0B1018", water: "#17212F", state: "#2B3341", country: "#4A5466", aerodrome: "#111722", apron: "#1E2533",
               building: "#1F2635", outline: "#2C3547", roadMinor: "#1A2130", roadSecondary: "#232C3D", roadMajor: "#2E3A50" },
-  noel: { bg: "#08130E", water: "#10273A", state: "#22402F", country: "#3F6B50", aerodrome: "#0D1B14", apron: "#18291F",
+  noel: { bg: "#08130E", water: "#12302E", state: "#22402F", country: "#3F6B50", aerodrome: "#0D1B14", apron: "#18291F",
           building: "#1A2D22", outline: "#27412F", roadMinor: "#13241A", roadSecondary: "#1A3022", roadMajor: "#244031" },
   halloween: { bg: "#0D0714", water: "#1B1030", state: "#34204A", country: "#5B3A7E", aerodrome: "#130A1C", apron: "#20132E",
                building: "#231632", outline: "#33204A", roadMinor: "#1A0F26", roadSecondary: "#24163A", roadMajor: "#30204D" },

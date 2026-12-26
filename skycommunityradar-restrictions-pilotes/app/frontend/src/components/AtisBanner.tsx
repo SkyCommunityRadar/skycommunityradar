@@ -82,7 +82,7 @@ export default function AtisBanner() {
         </button>
       </div>
       {open && (
-        <div className="grid gap-2 border-t border-border/70 px-3 py-2 md:grid-cols-2 xl:grid-cols-3" data-testid="atis-details">
+        <div className="grid grid-cols-1 gap-2 border-t border-border/70 px-3 py-2 md:grid-cols-2 xl:grid-cols-3" data-testid="atis-details">
           {list.map((i) => (
             <section key={i.icao} className="space-y-1.5 rounded-lg border border-border bg-background/50 p-2.5">
               <header className="flex items-center justify-between gap-2">

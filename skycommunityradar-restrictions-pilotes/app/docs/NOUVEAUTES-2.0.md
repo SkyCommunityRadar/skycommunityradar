@@ -1,0 +1,187 @@
+# SkyRadar 2.0 — nouveautés
+
+Notes tenues au fur et à mesure, pour préparer le compte rendu de sortie.
+
+## Bugs corrigés
+
+- **Carte fluide sur tous les aéroports** : la carte ne se fige plus quand on zoome ou dézoome sur un gros aéroport comme CDG. Seuls les noms réellement visibles à l'écran sont affichés.
+- **Avions fixes au zoom** : les avions ne glissent plus sur la carte quand on zoome ou dézoome. Ils restent à leur place.
+- **Hold** : quand un contrôleur replace un avion sur son circuit d'attente en cliquant sur la carte, l'avion continue ses tours depuis cet endroit. Avant, il quittait l'attente et reprenait sa route.
+- **Vol bloqué « En route »** : un vol dont le plan n'avait ni arrivée publiée ni point de descente restait en route au-dessus de sa destination. Il passe maintenant en approche.
+- **Sortie d'attente** : « Sortir du hold » pouvait ne jamais se terminer. L'avion sort maintenant à la fin du tour prévu.
+- **Fiche du vol** : le texte sous le trajet indique bien « Repoussage » et « Sur la piste » au bon moment, et on ne peut plus modifier le roulage de départ après l'atterrissage.
+- **Carte** : une erreur invisible pouvait se produire en quittant la page du radar. « Nez vers le ouest » devient « nez vers l'ouest ».
+- **Tracé des départs et des arrivées** : la route ne revient plus en arrière juste après la piste ou avant la finale. Les points du plan SimBrief qui obligeaient l'avion à faire un aller-retour (bout de piste, point de la piste opposée) sont écartés du tracé, et les demi-tours sont dessinés comme de vrais virages. Valable pour les vols créés à partir de la 2.0.
+
+## Améliorations
+
+- **Noms des taxiways visibles plus tôt** : ils apparaissent un peu avant les numéros de parking, sans se chevaucher.
+- **Secteurs toujours visibles** : la limite et la couleur d'un centre ou d'une approche ouverte restent affichées même quand on zoome.
+- **Nouvelle barre du haut** : plus moderne, avec des boutons animés. Elle ne garde que l'essentiel : logo, version, heure UTC, recherche, soutien, Discord, profil, notifications et déconnexion.
+- **Recherche dans la barre du haut** : elle ne cache plus la carte et marche depuis toutes les pages. On cherche un aéroport par son code OACI, ou un vol par son indicatif. La touche « / » ouvre la recherche.
+- **Rôle et langue dans le profil** : le choix du rôle (Pilote, ATC, formations) et de la langue se fait au début ou dans la page Profil.
+- **Fréquences sur la carte** : une seule petite étiquette par aéroport, avec son code et une lettre par position ouverte (C centre, A approche, T tour, S sol ; G en anglais). Elle se place à côté de l'aéroport, sans le couvrir ni couvrir les avions. En passant la souris dessus, on voit les fréquences.
+- **Routes refaites** : trait épais, plein pour la partie déjà volée et en pointillé pour la suite. Départ (SID) en vert, croisière en bleu, arrivée (STAR) en rose, avec le nom de la procédure. Les points sont des losanges et leurs noms ne se chevauchent plus, même dézoomé.
+- **Postes de stationnement refaits** : chaque numéro est dans une petite étiquette sombre, sans nuage de points. Le poste du vol est en vert et entouré ; de loin, son nom reste affiché au bout d'un trait.
+- **Postes sur les petits aéroports** : Biarritz, Pau, Tarbes, Quimper et les autres petits aéroports ont enfin des places de parking, trouvées automatiquement. Les vrais numéros sont utilisés quand ils existent (C1 à C7 à Biarritz). Sinon, SkyRadar crée des places sur les vrais parkings : leur numéro a un tiret (A-1, P-2) et n'est pas officiel.
+- **Bons postes au bon aéroport** : un aéroport ne peut plus recevoir par erreur les postes de son voisin (Le Bourget avec ceux de CDG).
+- **Zoom fluide** : à la molette et au trackpad, la carte suit le geste en continu au lieu d'avancer par petits crans. Les boutons + et − zooment deux fois plus.
+- **Vrais avions pour les pilotes** : la silhouette sur la carte change selon l'appareil (moyen-courrier, gros porteur, quadriréacteur, avion à hélices, jet régional ou d'affaires, avion léger, hélicoptère).
+- **Vue radar pour les ATC** : comme sur un vrai scope : un triangle qui pointe vers l'avant, un trait qui montre où il sera dans 2 minutes (plus il est rapide, plus le trait est long), des points derrière pour le chemin déjà fait, et une étiquette reliée par un trait : indicatif, départ, arrivée et statut.
+- **Étiquettes des avions mieux rangées** : elles se placent toutes seules pour se chevaucher le moins possible.
+- **Couleurs des zones** : centre en violet, approche en bleu, tour en rouge, sol en vert. Les zones ouvertes ressortent mieux, et s'éclaircissent quand on zoome sur l'aéroport.
+- **Thème de Noël** : la mer prend un vert sapin bleuté qui va avec la terre, et le logo devient le vrai logo de Noël de SkyCommunity, avec son bonnet.
+- **Icône sur iPhone** : le logo est moins zoomé, il ne touche plus les bords.
+- **Le pilote contrôlé confirme ses étapes** : repoussage, roulage, alignement, décollage, atterrissage, parking… c'est lui qui clique. Le contrôleur donne la direction du repoussage, le roulage, la navigation et les vecteurs. Si le pilote ne réagit pas, le contrôleur peut confirmer à sa place 2 minutes après que l'étape est devenue possible.
+- **Vecteurs** : en visant sur la carte, une ligne montre le cap, le virage et la distance avant de cliquer. Elle reste affichée jusqu'à ce que le vecteur soit donné.
+- **Aéroports de la route** : un point au début et à la fin de la route, avec le code de l'aéroport à côté, sans jamais recouvrir une fréquence ou un avion.
+- **Zones des fréquences ouvertes** : elles restent affichées à tous les niveaux de zoom.
+- **Zoom de la carte** : les routes et les zones restent collées à la carte pendant tout le mouvement (avant, elles pouvaient sauter pendant quelques images).
+- **Flèche du repoussage** : elle disparaît en même temps que les noms des taxiways quand on dézoome.
+- **Étiquettes des fréquences** : chaque service ouvert a sa petite case de couleur avec la lettre en blanc (C violet, A bleu, T rouge, S vert).
+- **Onglets du contrôleur dans l'ordre du travail** : Fréquences, Strips, Vols actifs. Sans fréquence ouverte, le radar s'ouvre sur « Fréquences » ; avec une fréquence ouverte, sur « Strips ». Rien ne change pour les pilotes.
+- **Deux approches qui se superposent** (CDG et Orly, Pau et Biarritz…) : chacune garde sa zone entière sur la carte. Dans la partie commune, c'est l'avion qui décide : il reste avec l'approche de son aéroport de départ, ou passe à celle de son aéroport d'arrivée. Un avion qui part de CDG n'est donc plus pris par Orly en passant au-dessus. L'ordre d'ouverture des fréquences ne compte plus. Un avion est contrôlé quand il est dans la zone dessinée ; les aéroports sans zone gardent un cercle de 30 NM. Les zones d'Amsterdam, New York, Los Angeles et San Francisco, mal attribuées, sont corrigées, et l'étiquette d'une approche se place dans sa zone.
+- **Panneau de droite** (ordinateur) : il se réduit comme le menu de gauche, avec un bouton « Réduire » en bas, à la même hauteur. Réduit, il reste une petite barre avec une icône par onglet : un clic rouvre directement le bon. Le site se souvient du choix. Le bouton posé sur la carte est supprimé.
+- **Fermer trop tôt** : une fréquence reste ouverte au moins 30 minutes, ou 1 heure dès qu'un avion est passé sous le contrôle de cette fréquence (son propre vol ne compte pas). Avant, « Fermer » et « Se déconnecter » affichent une alerte : temps déjà fait, temps demandé, avions passés, et le signalement qui sera envoyé au Responsable ATC. Le contrôleur peut fermer quand même.
+- **Signalement automatique** : s'il ferme quand même, SkyRadar crée tout seul un signalement avec les heures, la durée et les avions. Le Responsable ATC et les administrateurs le reçoivent dans « Signalements » et dans la cloche ; le contrôleur le voit aussi, mais ne peut pas le traiter lui-même. Une connexion perdue, une relève ou une fermeture par Discord ne crée pas de signalement ; après une coupure de moins de 15 minutes, le temps déjà fait est gardé.
+- **Pré-ouvertures** : nouvelle présentation, avec l'heure en grand, le temps restant, la fréquence et les trois positions de l'aéroport (approche, tour, sol) : déjà ouverte, pré-ouverte, au planning ou à prendre.
+- **Pré-ouvrir une tour ou un sol** : possible seulement si les positions au-dessus sont ouvertes, pré-ouvertes ou au planning ATC à cette heure-là, par quelqu'un d'autre. Sinon le site l'explique et propose de pré-ouvrir l'approche (ou la tour), qui gère aussi ce qu'il y a en dessous.
+- **Roulage d'arrivée** : proposé seulement à partir de l'atterrissage, au pilote comme au contrôleur. Avant, ni bouton ni rappel. Après une remise de gaz, il est à refaire au nouvel atterrissage.
+- **Vol abandonné sur la piste** : si un avion posé ne bouge plus et que personne ne fait rien pendant 20 minutes, le vol est annulé tout seul et le pilote est prévenu dans la cloche. Dans les 15 dernières minutes, une alerte lui permet de dire « Je suis toujours là ». Un vol déjà au parking n'est pas concerné. Après un redémarrage du site, le délai repart de zéro.
+- **Étiquettes des approches** : chacune reste au milieu de sa propre zone, sans empiéter sur la voisine ; quand la zone est petite à l'écran, l'étiquette rétrécit.
+- **Zones d'approche dans le monde** : Strasbourg, Chicago, Dallas, Toronto, Rome, Milan, Doha, São Paulo… ont maintenant leur vraie zone au lieu d'un cercle. L'étiquette d'une approche se place dans sa zone, partout.
+- **Fermer sa fréquence** : un vrai bouton « Fermer », à côté de « Verrouiller », remplace la petite croix. Il demande une confirmation, pour éviter de fermer par erreur.
+- **Verrouiller sa fréquence** : un contrôleur peut fermer son salon vocal aux nouveaux venus depuis le site (urgence…), puis le rouvrir. Ceux qui sont déjà dedans restent. Les autres membres voient « Fréquence verrouillée par le contrôleur ». Lui seul peut le faire, sur sa propre fréquence. **Ne marche qu'une fois le bot mis à jour** : voir `docs/BOT-VERROUILLAGE.md`. La liaison actuelle avec le bot ne change pas.
+- **Déplacer un avion sur la carte (contrôleur)** : trois boutons clairs. « Replacer sur sa route » : l'avion suit la souris sur sa route, un clic à côté est refusé. « Placer librement » : l'avion s'arrête, puis « Continuer » lui fait rejoindre sa route en direct vers le point choisi (noté comme un direct). « Mettre en pause » / « Continuer ».
+- **Position confirmée par le pilote** : quand le contrôleur déplace un avion, son pilote reçoit un message avec « Confirmer » et « Mauvaise position ». Le contrôleur voit la réponse. Rien n'est bloqué en attendant.
+- **Recalage par le pilote contrôlé** : en vol, il peut corriger lui-même sa position le long de sa route (25 NM maximum en route, 10 NM en approche, une fois par minute, 100 NM vers l'avant sur tout le vol). Le contrôleur est prévenu et garde la main pendant un vecteur ou une attente.
+- **Avis dès la fermeture d'une fréquence** : quand un contrôleur ferme, les pilotes en vol qu'il a contrôlés peuvent donner leur avis tout de suite, ou plus tard.
+- **Compte Créateur** : ses avis sont publiés tout de suite, ses changements du planning sont appliqués sans validation (sur tous les créneaux), ses signalements sont validés d'office et il annule ses pré-ouvertures sans demande. Il peut aussi passer de Pilote à ATC à tout moment, et voler et contrôler en même temps.
+- **Rôles complets** : la même liste partout (administration, profil, classement, choix du rôle), avec « Responsable Pilotes » et « Instructeur » qui manquaient. Chaque rôle a son icône et sa couleur.
+- **Classement refait** : podium pour les trois premiers, puis la liste. Tous les membres inscrits apparaissent selon leur rôle ; ceux qui n'ont pas encore d'heures sont à la fin, sans numéro. Un clic ouvre le profil.
+- **Planning ATC refait** : chaque ouverture est une barre sur les heures de la journée, avec la même lettre et la même couleur que sur la carte. En haut : ce qui est prévu en ce moment et la prochaine ouverture. Côté pilote, le planning prend toute la largeur.
+- **Profil refait** : heures de vol et heures de contrôle séparées, avec le titre actuel et le prochain à atteindre.
+- **Signalements refaits** : qui a signalé qui, le motif et l'état se lisent d'un coup d'œil, avec deux onglets, « À traiter » et « Traités ». « Clôturer » est remplacé par « Accepter » (motif facultatif) et « Refuser » (motif obligatoire) : le motif s'affiche dans « Traités ».
+- **Choix du rôle** : page plus claire, avec les rôles du membre.
+- **Notifications des signalements** : dès l'envoi, l'auteur est prévenu que son signalement est à traiter, et la personne visée qu'elle en a reçu un, pour quelle raison, et qu'il est en cours de traitement. Une fois traité, chacun reçoit une nouvelle notification avec le résultat, accepté ou refusé. Le motif n'y figure qu'en cas de refus.
+- **Version anglaise complétée** : formations, signalements, notifications et messages d'erreur qui restaient en français.
+- **« Pause ATC » plus clair** : le texte devient « Mis en pause par l'ATC » et n'apparaît plus par erreur quand un avion attend au point d'attente.
+- **iPhone, haut de l'écran** : plus rien ne passe sous l'heure et l'encoche, donc plus de flou sur la barre du haut, la connexion et le choix du rôle. Ceux qui ont déjà l'icône sur leur écran d'accueil doivent la supprimer puis la remettre pour avoir le nouveau nom, le nouveau logo et le haut d'écran définitif.
+- **Téléphone** : les cases de date et d'heure ne se chevauchent plus, les messages s'affichent au-dessus du menu du bas au lieu de le cacher, et il y a moins de vide sous ce menu.
+- **Page « Activité »** : c'est l'ancien « Suivi des membres », renommé et réorganisé. Pilotes ou ATC en haut, puis cinq onglets : À traiter, Membres, Absences, Réglages, Historique. Elle s'ouvre sur ce qui attend une réponse. Les membres se filtrent par état et se cherchent par nom, et les actions s'ouvrent avec « Gérer ».
+- **Administration réorganisée** : un menu par rubrique (Membres, Vols, Avis, Compagnies, Logs, Sécurité, Créateur), une recherche pour les membres et les vols, le nombre d'avis en attente, et des logs rangés par jour.
+- **Historique des vols** : page refaite, avec un bloc par jour et le trajet dessiné (départ, durée réelle, arrivée, heures UTC). Elle est maintenant ouverte aux pilotes, avec un bouton « Mes vols ». Revoir un vol en replay reste réservé à son pilote, aux responsables et aux administrateurs.
+- **Suspendre plusieurs membres d'un coup** : dans Administration, cocher les membres, choisir 24 h, 7 jours, 30 jours ou un nombre de jours, avec un motif. La suspension peut aussi être levée d'un coup. Le Créateur n'est jamais touché, et seul le Créateur peut suspendre un administrateur.
+- **Menu** : « Signalements » est placé juste avant « Profil », et s'appelle « Signalement » sur téléphone.
+- **Formation Pilote et Formation ATC refaites** : un radar vide et totalement séparé du vrai. On n'y voit aucun vrai vol ni aucune vraie fréquence, et personne d'autre ne voit ce qu'on y fait. Rien n'est envoyé sur Discord ni compté. Tout s'efface quand on quitte la formation ou qu'on se déconnecte.
+- **Vol fictif rapide** (en formation) : un vol créé en quelques secondes sans SimBrief, au poste de stationnement ou déjà en arrivée. Jusqu'à 6 vols en même temps. L'import SimBrief reste possible.
+- **Fréquences fictives** (en formation, côté pilote et côté ATC) : elles s'affichent sur la carte comme les vraies, pour montrer un vol non contrôlé puis contrôlé.
+- **Côté pilote / Côté ATC** (en formation) : un bouton passe d'un point de vue à l'autre en gardant les mêmes vols et les mêmes fréquences. Côté ATC, le bouton « Réponse du pilote » joue la réponse sans attendre 2 minutes. Le côté ATC n'est pas disponible sur téléphone.
+- **Deux rôles Instructeur** : le rôle Discord « Instructeur ATC » ouvre la Formation ATC, et « Instructeur Pilote » ouvre la Formation Pilote. Avant, un seul rôle était possible et il fallait le régler sur l'hébergement, d'où des instructeurs sans accès. Les administrateurs gardent les deux. Chaque rôle a son badge.
+- **Bloc-notes** pour les pilotes et les ATC : un bouton dans la barre du haut ouvre une petite fenêtre qu'on déplace et qu'on agrandit sur ordinateur (sous la barre du haut sur téléphone). Jusqu'à 20 pages qu'on peut renommer d'un clic sur l'onglet, enregistrées toutes seules sur le compte et retrouvées sur tous les appareils. Côté pilote, un bouton ajoute une fiche de clairance à remplir. Personne d'autre ne peut lire ces notes sur le site.
+- **Téléphone** : l'heure en haut s'affiche sans les secondes sur les petits écrans.
+- **Page de connexion** : « Version 2.0 » s'affiche dans le même cadre bleu que dans la barre du haut. Le troisième encadré présente la formation, et le bas de page est dessiné comme un strip de contrôleur (communauté, simulateur, plateformes, confidentialité). Une ligne en direct montre le nombre de vols en cours et de contrôleurs en ligne (jamais les noms ; rien quand il n'y a personne). « Soutenir » est en haut à droite, et la page est plus courte.
+- **Remarque des strips bien visible** : elle s'affiche dans un encadré jaune, en haut du strip, juste sous le vol.
+- **Avis plus utiles** : le commentaire est obligatoire (20 caractères au minimum), avec un petit mot qui rappelle qu'un avis sert à conseiller et à faire progresser, et un exemple selon qu'on note un pilote ou un contrôleur.
+- **Notification quand on reçoit un avis** : dès que l'avis est publié, la personne est prévenue dans la cloche (et par un message à l'écran si elle est sur le site), avec la note et le commentaire. Un clic ouvre ses avis.
+- **Badges** : 19 badges à gagner, affichés sur le profil (12 pour les pilotes, 5 pour les contrôleurs, 2 pour tout le monde). Ceux qui sont gagnés sont allumés avec leur date, les autres montrent la progression. Les vols et les heures d'avant la 2.0 comptent. Un badge gagné reste acquis. Les vols de formation ne comptent pas.
+- **Animation quand on gagne un badge** : une petite carte avec des confettis apparaît quelques secondes en bas de l'écran, sans bloquer le vol ni le contrôle. Le badge est aussi annoncé dans la cloche.
+
+- **Boutique dans le menu** : elle a sa propre entrée. Le bouton qui était sur le profil est retiré.
+- **Profil** : les rôles sont bien rangés sur une ligne sous le nom, sans déborder sur la bannière.
+- **Menu du téléphone** : les pages les plus utilisées restent en bas, les autres sont sous le bouton « Plus ».
+
+## Page « Nouveau vol »
+
+- **Refaite dans le style du site**, en étapes numérotées : pour qui on vole et avec quel avion (si on est dans une compagnie), le plan SimBrief, puis le poste de stationnement. Chaque étape faite est cochée.
+- **Le plan importé est dessiné** comme les vols du radar : départ, durée, arrivée, pistes, niveau, distance et route.
+- **Carte** : trois vues, « Trajet », aéroport de départ et aéroport d'arrivée. On peut toucher son poste sur la carte au lieu d'écrire son numéro.
+- **Le bouton dit ce qui manque** (« Choisissez votre poste de départ ») ; un poste inconnu ne peut plus être envoyé.
+- **Choix d'un poste sur la carte** (aussi pendant un vol) : c'est toujours le poste touché qui est choisi. Avant, c'était parfois le voisin.
+
+## Replay des vols
+
+- **Nouveau lecteur** : la carte, une barre de lecture dessous (comme une vidéo) et la liste des actions à côté. À l'ouverture, on voit tout le vol. « Lecture » lance le suivi de l'avion ; la carte se rapproche toute seule au sol et s'éloigne en croisière.
+- **Tracé refait** : il suit les vrais taxiways, passe au-dessus des pistes, arrondit les virages, et la partie déjà volée est en bleu. Quand l'avion a été déplacé à la main, un pointillé fin le montre.
+- **Roulage à l'arrivée corrigé** : quand le pilote clique seulement son poste, le roulage part maintenant de la sortie de piste et suit les taxiways. Avant, l'avion sautait près du poste et le replay montrait un trait direct depuis la piste.
+- **Liste des actions stable** : elle a son propre cadre et ne fait plus bouger la page. Quand on la fait défiler à la main, elle ne bouge plus ; un bouton ramène à l'action en cours. « Principales » cache les passages de points, « Toutes » montre tout.
+- **Enregistrement plus précis** au sol, au départ, à l'approche et dans les virages, pour les vols faits à partir de la 2.0.
+
+## Compagnies virtuelles
+
+- **Création par les administrateurs** : le Créateur et les administrateurs créent les compagnies (nom, code de vol à 3 lettres, couleur, logo importé), puis nomment le CEO parmi les membres qui ont le rôle CEO sur Discord. Ils peuvent changer de CEO, le retirer, ou fermer la compagnie.
+- **Page d'administration** : Administration › Compagnies montre toutes les compagnies (CEO, pilotes, avions, caisse, heures), et chacune s'ouvre pour tout gérer.
+- **Vraies compagnies** : en tapant « easyJet », le nom, le code, la couleur et la vraie flotte se remplissent seuls (143 compagnies connues). Tout reste modifiable, et une compagnie inventée se remplit à la main.
+- **Le recrutement reste sur Discord** : ensuite, le CEO choisit le pilote dans la liste et l'ajoute. Le pilote reçoit une notification. Un pilote est dans une seule compagnie à la fois.
+- **Suivi des pilotes** : heures et vols faits pour la compagnie, activité des 30 derniers jours, dernier vol, ancienneté.
+- **Flotte** : le CEO achète les avions (modèle et immatriculation). Un avion ne peut faire qu'un vol à la fois.
+- **Vol compagnie ou vol perso** : le pilote choisit d'abord un avion de la flotte, puis importe son plan SimBrief. Si le plan est fait pour un autre modèle, il est refusé. L'addon ne compte pas (Fenix, iniBuilds, PMDG…), mais un A320 n'est pas un A320neo.
+- **Compagnie affichée** sur le profil du pilote et sur la fiche du vol.
+- **Rôle CEO** : reconnu tout seul grâce au rôle Discord `1558878443041722368`.
+- **Caisse de la compagnie** (monnaie fictive, les « crédits ») : 150 000 crédits au départ, puis chaque vol terminé rapporte de l'argent selon le temps passé **avec un contrôleur** et la taille de l'avion (900 à 9 600 crédits par heure contrôlée). Un vol sans contrôleur ne rapporte rien, même très long. L'onglet « Argent » explique tout cela au CEO. Le CEO voit tout dans l'onglet « Argent ».
+- **Seulement les avions de sa vraie flotte** : easyJet ne peut pas acheter de 737. La liste autorisée se règle par compagnie, côté administrateurs.
+- **Achat et vente d'avions** : 8 000 (léger), 25 000 (régional), 50 000 (A320, 737…), 120 000 (A330, 777…), 200 000 (A380, 747…). La revente rend la moitié du prix.
+- **Grades et salaires** : Élève, Copilote (10 h dans la compagnie), Commandant (50 h). Le CEO règle le salaire de chaque grade, entre 150 et 1 200 crédits par heure contrôlée. Un salaire ne dépasse jamais 60 % de ce que rapporte le vol. Il est versé quand le pilote touche « Terminer le vol ».
+- **Primes** : le CEO peut récompenser un pilote, avec un motif, dans la limite de 2 000 crédits par pilote et par mois. Il ne peut pas se donner de prime à lui-même.
+- **Boutique des pilotes** : 18 articles (couleurs du nom, cadres de photo, bannières), à essayer avant d'acheter. Ils se voient sur le profil et dans le classement.
+- **Crédits des badges** : certains badges rapportent des crédits, une seule fois (100 à 1 200 pour un membre, 2 000 à 20 000 pour la caisse de la compagnie). Pour les badges liés aux vols, seuls les vols terminés avec un contrôleur comptent pour ces crédits.
+- **« Terminer le vol » uniquement au parking d'arrivée** : après un décollage interrompu et un retour au poste de départ, on peut repartir en vol ou annuler le vol, plus le terminer.
+- **Réglages des crédits (créateur seulement)** : page Administration → Créateur → « Régler les crédits ». Gain par heure contrôlée et prix de chaque taille d'avion, revente, caisse d'une nouvelle compagnie, heures des grades, salaires de départ, salaire minimum et maximum, part maximum du pilote, plafond des primes, crédits des badges et prix de la boutique. Les montants cités dans cette page sont ceux du départ. Un changement compte pour la suite : les vols, avions et badges déjà payés ne bougent pas. Chaque changement est noté dans les Logs. Les protections contre la triche ne se règlent pas ici.
+- **Contre la triche** : aucun crédit pour un vol annulé, pas terminé, revenu au poste ou « sauté » (moins de la moitié du temps de vol prévu). Rien ne compte à la porte, vol suspendu, avion figé ou en pause. L'attente au sol compte 20 minutes au plus par vol, les tours d'attente 30 minutes au plus. Personne ne peut se contrôler soi-même. Un vol n'est payé qu'une fois. Les heures de vol, elles, comptent comme avant.
+- **Badges de compagnie** : 8 badges gagnés par la compagnie entière, et 6 badges pour ses pilotes.
+
+## Événements
+
+- **Nouvelle page « Événements »** dans le menu : les soirées à venir et les soirées passées, avec la date, l'heure UTC et l'heure chez soi, les aéroports, une image et une description.
+- **Inscriptions** : on s'inscrit comme pilote, ou on prend une position de contrôle (approche, tour ou sol de chaque aéroport). Une position n'a qu'un seul contrôleur, et les niveaux ATC s'appliquent. On peut changer d'avis ou se désinscrire jusqu'à la fin.
+- **Création** par le Créateur, les administrateurs, le Responsable ATC et le Responsable Pilotes. Ils peuvent modifier, annuler, ou retirer un inscrit.
+- **Cloche** : tout le monde est prévenu d'un nouvel événement ; les inscrits le sont aussi d'un changement d'horaire, d'une annulation, et une heure avant le début.
+- Les événements n'existent pas en formation, et rien n'est envoyé au bot Discord.
+
+## Heures et niveaux
+
+- **Heures ATC** : comptées en continu, de l'ouverture à la fermeture de la fréquence. Les anciennes heures sont recalculées une fois à partir du journal ; l'ancien chiffre est conservé.
+- **Heures de vol** : comptées seulement quand le pilote touche « Terminer le vol ». Un rappel s'affiche à l'arrivée au parking.
+- **Niveaux ATC** : Débutant (petits et moyens aéroports), Confirmé (grands aéroports, dès 15 vols contrôlés), Expert (centres, dès 50 vols contrôlés et 3,5/5 de moyenne à partir de 3 avis). Un débutant peut ouvrir la tour ou le sol d'un grand aéroport si un Confirmé ou un Expert tient l'approche.
+- **Un cadenas explique pourquoi** une position est refusée et ce qu'il manque. Même règle pour les pré-ouvertures et le planning. La formation reste libre.
+- **Réglages des niveaux** dans Activité › ATC › Réglages, pour les administrateurs et le Responsable ATC : nombre de vols, note, liste des 209 grands aéroports, niveau d'un membre fixé à la main.
+- Le titre d'heures « Contrôleur confirmé » s'appelle maintenant « Contrôleur régulier », pour ne pas le confondre avec le niveau Confirmé.
+
+## Vérification générale avant publication
+
+- **Téléphone** : le classement (« Pas encore classés »), la page d'un événement et d'autres listes ne dépassent plus sur le côté.
+- **Planning ATC** : chaque ouverture affiche son horaire en grand (UTC), la même heure « chez vous » en dessous et sa durée ; la frise horaire est retirée.
+- **Tablette** : planning ATC, historique des vols et page d'une compagnie mieux rangés sur iPad, debout et couché.
+- **Annonce d'un événement à l'arrivée sur le site** : bonne icône, et un clic ouvre l'événement.
+- **Page interdite ou introuvable** : le message s'affiche tout de suite, au lieu d'attendre plusieurs secondes.
+- **Anglais** : derniers mots traduits (replays, historique d'un vol, absences, avions des compagnies).
+- **Confidentialité** : la page parle des compagnies, des crédits, des événements et du bloc-notes. Quand un compte est supprimé, son nom disparaît aussi des comptes de la compagnie ; la remise à zéro du site efface aussi les blocs-notes.
+
+## Audit complet (sécurité, bugs, affichage)
+
+**Sécurité et triche**
+- **Fréquences** : deux contrôleurs ne peuvent plus ouvrir la même position à la même seconde, ni un seul en ouvrir plusieurs en cliquant très vite.
+- **Création d'un vol** : un double clic ne crée plus deux vols.
+- **Membre suspendu, bloqué ou supprimé** : sa fréquence se ferme, son vol est annulé et ses pré-ouvertures sont libérées tout de suite. Avant, ils restaient en place. À la suppression, ses autres données (absences, planning à venir) sont aussi effacées.
+- **Signalements et avis** : un responsable ne peut plus traiter un signalement ou un avis qui le concerne ou qu'il a écrit (sauf le Créateur). Deux personnes ne peuvent plus traiter le même. Pas deux signalements identiques ouverts, 10 par heure au maximum.
+- **Noms** : les caractères invisibles sont retirés, pour empêcher de copier le nom d'un autre.
+- **Bibliothèques** : deux bibliothèques du site mises à jour ; plus aucune alerte connue côté site.
+
+**Bugs**
+- **Annonce du Créateur envoyée depuis la formation** : elle ne partait pas ; elle part.
+- **Roulage à l'arrivée** : le tracé n'est plus refusé quand le poste est juste à côté du point cliqué.
+- **Logos des compagnies** : gardés en mémoire par le navigateur, au lieu d'être retéléchargés à chaque page.
+
+**Affichage**
+- **iPhone couché** : le menu et les pages ne passent plus sous l'encoche.
+- **Page Aéroports sur téléphone** : la carte en haut et la liste en dessous (la carte était écrasée).
+- **Bouton Replay** : plus grand au doigt.
+
+## Partenaire
+
+- **Bandeau M-Heberge** : une ligne fine en haut du radar, qui ouvre https://m-heberge.com dans un nouvel onglet. Une croix la cache jusqu'à la prochaine visite. Absent en formation.
+
+## Nouveau nom
+
+- SkyCommunity Radar devient **SkyRadar**, en un seul mot, sur le site comme pour l'application installée.
+- Le numéro de version est affiché dans la barre du haut, sur la page de connexion et dans le profil.

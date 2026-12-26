@@ -20,15 +20,17 @@ if len(os.environ.get("JWT_SECRET", "")) < 32:
 # MongoDB connection
 from lib.db import client, ensure_indexes  # noqa: E402
 from lib.engine import utcnow  # noqa: E402
+from lib.hours import recount_atc  # noqa: E402
 from lib.ticker import run_forever  # noqa: E402
 from lib.security import MAX_BODY_BYTES, check_rate  # noqa: E402
-from routers import admin, airports, auth, flights, leaderboard, simbrief, strips, atc, cron, discord, community, planning, activity, bot, absences, reports, site  # noqa: E402
+from routers import admin, airports, auth, flights, leaderboard, simbrief, strips, atc, cron, discord, community, planning, activity, bot, absences, reports, site, training, notepad, companies, shop, meetings  # noqa: E402
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.index_task = asyncio.create_task(ensure_indexes())  # background: a big index build must not block boot
     app.state.engine_task = asyncio.create_task(run_forever())
+    app.state.recount_task = asyncio.create_task(recount_atc())  # once: hours of control from the openings and closings
     yield
     app.state.engine_task.cancel()
     client.close()
@@ -55,7 +57,7 @@ async def health():
     return {"ok": True, "server_time": utcnow().isoformat()}
 
 
-for module in (auth, flights, simbrief, airports, admin, leaderboard, strips, atc, cron, discord, community, planning, activity, bot, absences, reports, site):
+for module in (auth, flights, simbrief, airports, admin, leaderboard, strips, atc, cron, discord, community, planning, activity, bot, absences, reports, site, training, notepad, companies, shop, meetings):
     api_router.include_router(module.router)
 
 # The frontend calls /api on its own origin, so CORS is only needed for explicitly listed extra origins.
@@ -108,7 +110,7 @@ async def security_guard(request: Request, call_next):
     response.headers["X-Frame-Options"] = "DENY"  # no clickjacking: the site cannot be shown inside another site
     response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
     if request.url.path.startswith("/api/"):
-        response.headers["Cache-Control"] = "no-store"
+        response.headers.setdefault("Cache-Control", "no-store")  # only the pictures say otherwise
         response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
     proto = request.headers.get("x-forwarded-proto", request.url.scheme).split(",")[0].strip()
     if proto == "https":

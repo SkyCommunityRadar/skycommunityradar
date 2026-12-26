@@ -1,11 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronsLeft, ChevronLeft, ChevronRight, ChevronsRight, Crosshair, SkipBack, SkipForward } from "lucide-react";
 import { apiPost } from "@/lib/api";
 import { useFlightMutation } from "@/lib/hooks";
 import type { FlightDetail } from "@/lib/types";
 import { fmtMeters } from "@/lib/phases";
 
-import { tr } from "@/lib/i18n";
+import { tr, trServer } from "@/lib/i18n";
 /** Move the aircraft back/forward along its current track (taxi or route). Owner pilot or ATC/admin. */
 export default function PositionNudge({ flight: f }: { flight: FlightDetail }) {
   const m = useFlightMutation(f.id);
@@ -13,6 +13,17 @@ export default function PositionNudge({ flight: f }: { flight: FlightDetail }) {
   const [fromIdx, setFromIdx] = useState<string>("");
   const [fromNm, setFromNm] = useState<string>("");
   const [after, setAfter] = useState(false);
+  // under control: the pilot may still correct the position, within limits
+  const fix = f.pilot_fix ?? null;
+  const until = fix?.wait_until ? Date.parse(fix.wait_until) : 0;
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!until) return;
+    setNow(Date.now());
+    const t = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, [until]);
+  const wait = until ? Math.min(60, Math.max(0, Math.ceil((until - now) / 1000))) : 0;
   const track = f.position.track;
   if (!track || f.position.total_nm <= 0) return null;
   const air = track === "air";
@@ -23,8 +34,8 @@ export default function PositionNudge({ flight: f }: { flight: FlightDetail }) {
   // on the ground the steps are round distances in metres (40 m / 200 m), not 0.02 NM = 37 m
   const M = 1 / 1852;
   const small = takeoff ? 200 * M : air ? 5 : 40 * M;
-  const big = takeoff ? 1 : air ? 25 : 200 * M;
-  const locked = f.pilot_moves_left === 0;
+  const big = takeoff ? 1 : air ? fix?.max_nm ?? 25 : 200 * M;
+  const locked = fix ? !!fix.blocked || wait > 0 : f.pilot_moves_left === 0;
   const send = (body: { delta_nm?: number; waypoint?: "prev" | "next"; from_index?: number; from_nm?: number }, success?: string) =>
     m.mutate({ fn: () => apiPost<FlightDetail>(`/flights/${f.id}/nudge`, { ...body, version: f.version }), ...(success ? { success } : {}) });
   const nm = Number(fromNm.replace(",", "."));
@@ -41,7 +52,17 @@ export default function PositionNudge({ flight: f }: { flight: FlightDetail }) {
   return (
     <div className="space-y-1.5" data-testid="position-nudge">
       <div className="text-[11px] text-muted-foreground">{takeoff ? tr("Au décollage") : inVector ? tr("En vecteurs") : inHold ? tr("Dans le hold") : air ? tr("Sur la route") : tr("Sur le roulage")}</div>
-      {f.pilot_moves_left != null && (
+      {fix && (
+        <div className="rounded-lg border border-border bg-background/40 px-2.5 py-2 text-[11px] leading-snug" data-testid="pilot-fix-limits">
+          <div className={wait > 0 || fix.blocked ? "font-semibold text-amber-200" : "font-semibold"}>
+            {fix.blocked ? trServer(fix.blocked) : wait > 0 ? tr("Prochain recalage dans {0} s", [wait]) : tr("{0} NM maximum, une fois par minute", [fix.max_nm])}
+          </div>
+          {!fix.blocked && (
+            <div className="text-muted-foreground">{tr("Encore {0} NM vers l'avant sur ce vol. Votre contrôleur est prévenu.", [fix.forward_left])}</div>
+          )}
+        </div>
+      )}
+      {!fix && f.pilot_moves_left != null && (
         <div className={`text-[11px] ${locked ? "font-semibold text-destructive" : "text-muted-foreground"}`} data-testid="pilot-moves-left">
           {locked
             ? tr("Déplacements épuisés : prochain possible dans {n} min", { n: f.pilot_moves_wait_min })
@@ -49,7 +70,7 @@ export default function PositionNudge({ flight: f }: { flight: FlightDetail }) {
         </div>
       )}
       <div className="flex divide-x divide-border overflow-hidden rounded-lg border border-border bg-background/40">
-        {air && !takeoff && !inVector && (
+        {air && !takeoff && !inVector && !fix && (
           <button className={seg} disabled={m.isPending || locked} onClick={() => send({ waypoint: "prev" })} data-testid="nudge-prev-wp" title={inHold ? tr("Tour précédent") : tr("Point préc.")}>
             <SkipBack className="h-3 w-3" />
           </button>
@@ -66,7 +87,7 @@ export default function PositionNudge({ flight: f }: { flight: FlightDetail }) {
         <button className={seg} disabled={m.isPending || locked} onClick={() => send({ delta_nm: big })} data-testid="nudge-forward-big" title={`+${fmt(big)}`}>
           {fmt(big)} <ChevronsRight className="h-3 w-3" />
         </button>
-        {air && !takeoff && (
+        {air && !takeoff && !fix && (
           <button className={seg} disabled={m.isPending || locked} onClick={() => send({ waypoint: "next" })} data-testid="nudge-next-wp" title={inVector ? tr("Reprendre la route : direct vers le point suivant") : inHold ? tr("Quitter le hold : direct vers le point suivant") : tr("Point suiv.")}>
             <SkipForward className="h-3 w-3" />
           </button>
@@ -105,7 +126,7 @@ export default function PositionNudge({ flight: f }: { flight: FlightDetail }) {
           <p className="text-[10px] text-muted-foreground">{tr("Ex. : 12 NM avant LUL. 0 NM = sur le point. L'avion continue sa route depuis là.")}</p>
         </div>
       )}
-      <p className="text-[10px] text-muted-foreground">{inVector ? tr("En vecteurs, l'avion avance ou recule le long de son cap ; ⏭ lui fait reprendre sa route, en direct vers le point suivant.") : inHold ? tr("Reculer ou avancer l'avion dans le hold (⏮ : tour précédent). Il sort à la fin des tours prévus ; ⏭ le fait partir tout de suite, en direct vers le point suivant.") : air ? tr("Reculer ou avancer l'avion sur sa route (⏮ ⏭ : point précédent / suivant).") : tr("Reculer ou avancer l'avion sur son roulage.")}</p>
+      <p className="text-[10px] text-muted-foreground">{inVector ? tr("En vecteurs, l'avion avance ou recule le long de son cap ; ⏭ lui fait reprendre sa route, en direct vers le point suivant.") : inHold ? tr("Reculer ou avancer l'avion dans le hold (⏮ : tour précédent). Il sort à la fin des tours prévus ; ⏭ le fait partir tout de suite, en direct vers le point suivant.") : fix ? tr("À utiliser si votre avion n'est pas au même endroit dans le simulateur.") : air ? tr("Reculer ou avancer l'avion sur sa route (⏮ ⏭ : point précédent / suivant).") : tr("Reculer ou avancer l'avion sur son roulage.")}</p>
     </div>
   );
 }
