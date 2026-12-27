@@ -131,8 +131,8 @@ async def weekly_rule(user: dict = Depends(require("planning:read"))):
         mine = None
         if held and w["counted"]:
             own = (await atc_week.slots(monday, user["id"], now)).get(user["id"]) or []
-            why = await atc_week.excuse(user, w, atc_week.NOT_KEPT if own else atc_week.MISSING)
-            mine = ("tenue" if any(s.get("kept") for s in own) else "absence" if why == "absence" else "annoncee" if own
+            why = await atc_week.excuse(user, w, atc_week.NOT_KEPT if own else atc_week.MISSING, None, own)
+            mine = ("tenue" if any(s.get("kept") for s in own) else "absence" if why in ("absence", "ponctuelle") else "annoncee" if own
                     else "attente" if why == "attente" else "manquee" if w["closed"] else "a_inscrire")
         local = w["deadline"].astimezone(atc_week.PARIS)
         weeks.append({**w, "day": local.date().isoformat(), "time": local.strftime("%H:%M"), "mine": mine,
