@@ -457,7 +457,7 @@ function NotifBell({ user }: { user: User }) {
 function TopBar({ user }: { user: User | undefined }) {
   const logo = useLogoSrc();
   return (
-    <header className="sc-topbar relative z-[70] flex shrink-0 items-center gap-1 min-[400px]:gap-1.5 border-b border-border pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] pt-[var(--sc-safe-top)] sm:gap-2" data-testid="top-bar">
+    <header className="sc-topbar sticky top-0 z-[70] flex shrink-0 items-center gap-1 min-[400px]:gap-1.5 border-b border-border pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] pt-[var(--sc-safe-top)] sm:gap-2" data-testid="top-bar">
       <Link to="/" className="group flex h-13 shrink-0 items-center gap-2.5 sm:h-16" data-testid="brand-link">
         <span className="relative inline-flex transition-transform duration-300 ease-out group-hover:scale-105">
           <ThemeHat />

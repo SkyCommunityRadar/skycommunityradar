@@ -131,25 +131,16 @@ export function Fireworks() {
   return <canvas ref={ref} aria-hidden className="pointer-events-none absolute inset-0 h-full w-full opacity-90" data-testid="fireworks" />;
 }
 
-const KEY = "sc.christmas.music";
-const wanted = () => {
-  try {
-    return localStorage.getItem(KEY) !== "off";
-  } catch {
-    return true;
-  }
-};
-
 const GESTURES = ["pointerdown", "pointerup", "touchend", "click", "keydown"] as const;
 
 /** The carol starts on arrival when the browser accepts it. Most refuse any sound before the visitor has done something:
- * it then starts at the very first click, tap or key. Never when it was cut before. */
+ * it then starts at the very first click, tap or key. Cutting it holds for this visit of the page only. */
 export function MusicButton() {
   const [on, setOn] = useState(false);
   const music = useRef<Music | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (wanted()) music.current = startMusic(() => setOn(true));
+    music.current = startMusic(() => setOn(true));
     const gesture = (e: Event) => {
       if (!button.current?.contains(e.target as Node)) music.current?.resume(); // the button switches by itself
     };
@@ -161,11 +152,6 @@ export function MusicButton() {
     };
   }, []);
   const toggle = () => {
-    try {
-      localStorage.setItem(KEY, on ? "off" : "on");
-    } catch {
-      /* not remembered */
-    }
     if (on) {
       music.current?.stop();
       music.current = null;

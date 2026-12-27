@@ -156,9 +156,9 @@ export default function Login() {
           ))}
         </div>
       </motion.main>
-      {/* bottom of the page: one strip, as wide as the three cards above; on a phone, two lines of two boxes */}
+      {/* bottom of the page: one strip, as wide as the three cards above; under 700 px, two lines of two boxes */}
       <footer
-        className="relative z-10 mt-3 grid w-full max-w-3xl grid-cols-[auto_1fr] overflow-hidden rounded-xl border border-white/8 bg-[color:var(--sc-sidebar)]/80 text-left backdrop-blur-sm sm:grid-cols-[auto_1fr_auto_auto]"
+        className="relative z-10 mt-3 grid w-full max-w-3xl grid-cols-[auto_1fr] overflow-hidden rounded-xl border border-white/8 bg-[color:var(--sc-sidebar)]/80 text-left backdrop-blur-sm min-[700px]:grid-cols-[auto_1fr_auto_auto]"
         data-testid="login-footer"
       >
         <div className="flex items-center gap-2.5 px-4 py-3">
@@ -168,11 +168,11 @@ export default function Login() {
             <div className="text-sm font-semibold">SkyCommunity</div>
           </div>
         </div>
-        <div className="order-3 border-t border-white/8 px-4 py-3 sm:order-none sm:border-l sm:border-t-0">
+        <div className="order-3 border-t border-white/8 px-4 py-3 min-[700px]:order-none min-[700px]:border-l min-[700px]:border-t-0">
           <div className="text-[11px] text-muted-foreground">{tr("Simulateur")}</div>
-          <div className="text-[13px] font-semibold min-[350px]:whitespace-nowrap sm:text-sm">Microsoft Flight Simulator</div>
+          <div className="text-[13px] font-semibold min-[350px]:whitespace-nowrap min-[700px]:text-sm">Microsoft Flight Simulator</div>
         </div>
-        <div className="order-4 border-l border-t border-white/8 px-4 py-3 sm:order-none sm:border-t-0">
+        <div className="order-4 border-l border-t border-white/8 px-4 py-3 min-[700px]:order-none min-[700px]:border-t-0">
           <div className="text-[11px] text-muted-foreground">{tr("Plateformes")}</div>
           <ul className="flex gap-4 text-sm font-semibold">
             {PLATFORMS.map(({ icon: Icon, name }) => (
