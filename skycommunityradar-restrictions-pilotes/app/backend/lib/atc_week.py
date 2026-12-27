@@ -5,7 +5,8 @@
 - After the deadline nobody publishes on that week any more, except them. A change request stays possible: they validate it.
 - At the deadline, a controller with nothing on the planning is reported automatically. After the week, so is a controller
   who opened none of the frequencies they had announced. One kept is enough; a frequency that was not announced is a bonus.
-- Kept = the announced position held at least 30 minutes, and open at some point of the announced hours.
+- Kept = the announced position held at least 1 hour, or 30 minutes without any traffic (as in lib/early_close), and open
+  at some point of the announced hours.
 - Not concerned: administrators and the Responsable ATC (as for inactivity), a suspended access, an account younger than one
   day, and an accepted absence (or an exemption) covering the week, the deadline or the announced day, see `excuse`;
   the staff is warned about those who are often excused by a short one.
@@ -16,14 +17,13 @@ import logging
 from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from lib import activity, auto_reports
+from lib import activity, atc_levels, auto_reports, early_close
 from lib.bot import notify
 from lib.db import real_db, world
 from lib.engine import aware, utcnow
 from lib.events import log_event
 
 PARIS = ZoneInfo("Europe/Paris")
-MIN_OPEN = timedelta(minutes=30)
 NEW_ACCOUNT = timedelta(days=1)
 AFTER_WEEK = timedelta(hours=1)  # someone who opened late in the last evening is still on position
 MISSING, NOT_KEPT = "planning_absent", "planning_non_tenu"
@@ -95,10 +95,15 @@ async def set_deadline(monday: str, at: datetime | None) -> int:
 async def opened(pos: dict, end: datetime) -> None:
     """A frequency closes: the announcement it answered is kept. Announced after the opening, it does not count."""
     start = aware(pos.get("mine") or pos["opened_at"])
-    if world() is None and end - start >= MIN_OPEN:
+    if world() is None and await _long_enough(pos, start, end):
         ids = [s["id"] for s in await _answered(pos, start, end)]
         if ids:
             await real_db.planning.update_many({"id": {"$in": ids}}, {"$set": {"kept": True}})
+
+
+async def _long_enough(pos: dict, start: datetime, end: datetime) -> bool:
+    minutes = (end - start).total_seconds() / 60
+    return minutes >= early_close.MIN_TRAFFIC or (minutes >= early_close.MIN_ALONE and not await atc_levels.had_traffic(pos))
 
 
 async def _answered(pos: dict, start: datetime, end: datetime) -> list[dict]:
@@ -123,7 +128,7 @@ async def slots(monday: str, user_id: str | None = None, now: datetime | None = 
     if out:
         async for p in real_db.atc_positions.find({"user_id": {"$in": list(out)}}, {"_id": 0}):
             start = aware(p.get("mine") or p["opened_at"])
-            live = {s["id"] for s in await _answered(p, start, now)} if now - start >= MIN_OPEN else set()
+            live = {s["id"] for s in await _answered(p, start, now)} if await _long_enough(p, start, now) else set()
             for s in out[p["user_id"]]:
                 s["kept"] = s.get("kept") or s["id"] in live
     return out

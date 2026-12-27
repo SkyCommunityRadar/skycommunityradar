@@ -7,7 +7,7 @@ export type SiteTheme = "standard" | "noel" | "halloween" | "paques";
 
 export const THEMES: { id: SiteTheme; label: string; emoji: string; hint: string }[] = [
   { id: "standard", label: "Standard", emoji: "✈️", hint: "L'apparence habituelle, sans décoration." },
-  { id: "noel", label: "Noël", emoji: "🎄", hint: "Rouge, vert et or, guirlande lumineuse, bonnet de Noël sur le logo." },
+  { id: "noel", label: "Noël", emoji: "🎄", hint: "Rouge, vert et or, guirlande lumineuse, bonnet de Noël sur le logo, feux d'artifice et musique sur la page de connexion." },
   { id: "halloween", label: "Halloween", emoji: "🎃", hint: "Orange et violet, sang qui coule sous les menus, chapeau de sorcière." },
   { id: "paques", label: "Pâques", emoji: "🐣", hint: "Couleurs pastel, guirlande d'œufs, oreilles de lapin sur le logo." },
 ];

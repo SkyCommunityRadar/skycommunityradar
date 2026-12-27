@@ -392,7 +392,7 @@ function WeekRule({ rule }: { rule: PlanningRule }) {
     <section className="overflow-hidden rounded-xl border border-border bg-card" data-testid="planning-rule">
       <header className="border-b border-border px-4 py-3">
         <h2 className="flex items-center gap-2 text-sm font-semibold"><CalendarClock className="h-4 w-4 text-[color:var(--sc-accent)]" />{tr("Une fréquence par semaine")}</h2>
-        <p className="mt-1 text-xs text-muted-foreground">{tr("Chaque ATC inscrit au moins une fréquence au planning avant la date limite, puis l'ouvre au moins 30 minutes sur l'horaire annoncé. Une ouverture non inscrite est un bonus. Une absence compte si elle est posée avant, et si elle couvre toute la semaine, le jour de la date limite ou le jour de la fréquence inscrite. Sinon, un signalement automatique est envoyé.")}</p>
+        <p className="mt-1 text-xs text-muted-foreground">{tr("Chaque ATC inscrit au moins une fréquence au planning avant la date limite, puis l'ouvre sur l'horaire annoncé, au moins 1 heure s'il a du trafic (30 minutes sinon). Une ouverture non inscrite est un bonus. Une absence compte si elle est posée avant, et si elle couvre toute la semaine, le jour de la date limite ou le jour de la fréquence inscrite. Sinon, un signalement automatique est envoyé.")}</p>
       </header>
       {weeks.map((w) => {
         const editing = edit?.monday === w.monday;

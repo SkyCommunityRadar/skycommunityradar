@@ -9,7 +9,7 @@ Exception: a beginner may open the tower or the ground of a big airport while a 
 What is not practised is forgotten: without a session, a controller goes down one level, then back to Débutant
 (`drop_days`, `drop_all_days`), and climbs back one level every BACK_SESSIONS sessions. An accepted absence protects the
 access (lib/activity), not the level. A level set by hand never goes down.
-A session = one frequency held at least 30 minutes with at least one aircraft of somebody else: a single busy evening is
+A session = one frequency held at least 1 hour with at least one aircraft of somebody else: a single busy evening is
 not enough to go up, and neither is opening and closing an empty frequency.
 The Responsable ATC and the administrators change the thresholds, the list of big airports, and the level of a member.
 They are not limited themselves. The takeover of a position (relève) is never refused, and training is free."""
@@ -30,7 +30,7 @@ DEFAULTS = {"confirme": 15, "expert": 50, "sessions_confirme": 8, "sessions_expe
 GOALS = {2: ("confirme", "sessions_confirme", "rating_confirme"), 3: ("expert", "sessions_expert", "rating")}
 BACK_SESSIONS = 3
 WARN_BEFORE = timedelta(days=7)
-SESSION_MIN = timedelta(minutes=30)
+SESSION_MIN = timedelta(hours=1)  # same minimum as a frequency with traffic (lib/early_close)
 BACK_WITHIN = timedelta(minutes=15)  # past sessions: a lost connection followed by a reopening is the same session
 MIN_REVIEWS = 3  # below that, an average says nothing: it does not hold anybody back
 BIG_FILE = Path(__file__).resolve().parent.parent / "data" / "big_airports.json"
@@ -67,13 +67,18 @@ async def controlled_ids(user_id: str) -> set[str]:
     return ids
 
 
+async def had_traffic(doc: dict) -> bool:
+    """This very controller had an aircraft of somebody else on that frequency."""
+    mine = {"id": {"$in": [t["id"] for t in doc.get("traffic") or []]}, "controllers": doc["user_id"], "pilot_id": {"$ne": doc["user_id"]}}
+    return bool(doc.get("traffic")) and await real_db.flights.find_one(mine, {"_id": 1}) is not None
+
+
 async def add_session(doc: dict, end: datetime) -> None:
     """A frequency has just closed. Its aircraft are those this very controller had, not those of the one before them."""
     start = aware(doc.get("mine") or doc["opened_at"])
     if world() is not None or end - start < SESSION_MIN:
         return
-    mine = {"id": {"$in": [t["id"] for t in doc.get("traffic") or []]}, "controllers": doc["user_id"], "pilot_id": {"$ne": doc["user_id"]}}
-    if await real_db.flights.find_one(mine, {"_id": 1}):
+    if await had_traffic(doc):
         new = await _keep_session(doc["user_id"], doc["callsign"], start, end)
         user = await real_db.users.find_one({"id": doc["user_id"]}, {"_id": 0, "password_hash": 0})
         if not user:
@@ -118,7 +123,11 @@ async def _keep_session(user_id: str, callsign: str, start: datetime, end: datet
 
 async def recount_sessions() -> None:
     """Once: the sessions from before this rule, found again in the journal and in the flights each controller had."""
-    if await real_db.settings.find_one({"_id": "atc_sessions_from_journal"}, {"_id": 1}):
+    minutes = int(SESSION_MIN.total_seconds() // 60)
+    if marker := await real_db.settings.find_one({"_id": "atc_sessions_from_journal"}):
+        if marker.get("minutes") != minutes:  # a session was 30 minutes before: the shorter ones no longer count
+            await real_db.atc_sessions.delete_many({"$expr": {"$lt": [{"$subtract": ["$end", "$start"]}, minutes * 60_000]}})
+            await real_db.settings.update_one({"_id": "atc_sessions_from_journal"}, {"$set": {"minutes": minutes}})
         return
     merged: list[dict] = []
     last: dict[tuple[str, str], dict] = {}
@@ -143,7 +152,7 @@ async def recount_sessions() -> None:
     for s in merged:
         if s["end"] - s["start"] >= SESSION_MIN and any(a <= s["end"] and b >= s["start"] for a, b in had.get(s["user_id"], [])):
             await _keep_session(s["user_id"], s["callsign"], s["start"], s["end"])
-    await real_db.settings.update_one({"_id": "atc_sessions_from_journal"}, {"$set": {"at": utcnow()}}, upsert=True)
+    await real_db.settings.update_one({"_id": "atc_sessions_from_journal"}, {"$set": {"at": utcnow(), "minutes": minutes}}, upsert=True)
 
 
 async def _everyone() -> tuple[dict[str, int], dict[str, list[int]]]:

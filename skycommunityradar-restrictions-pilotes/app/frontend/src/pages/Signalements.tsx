@@ -196,7 +196,7 @@ function SignalementsView({ user }: { user: User; mode: UiMode }) {
         <p className="mt-2 text-muted-foreground">
           {tr("Les contrôleurs peuvent signaler un pilote (HRP, phraséologie, vitesse de roulage…) et les pilotes un contrôleur (non-respect des procédures, phraséologie…), depuis le panneau du vol. Le Responsable Pilotes traite les signalements visant des pilotes, le Responsable ATC ceux visant des contrôleurs.")}
         </p>
-        <p className="mt-2 text-muted-foreground">{tr("SkyRadar envoie aussi un signalement automatique quand un contrôleur ferme sa fréquence trop tôt : avant 30 minutes sans trafic, avant 1 heure s'il y en a eu.")}</p>
+        <p className="mt-2 text-muted-foreground">{tr("SkyRadar envoie aussi un signalement automatique quand un contrôleur ferme sa fréquence trop tôt : avant 1 heure s'il a eu du trafic, avant 30 minutes sinon. C'est pareil quand un ATC n'inscrit aucune fréquence de la semaine au planning, ou n'ouvre pas celle qu'il a inscrite.")}</p>
       </details>
     </div>
   );

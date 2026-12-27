@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
 import LangSwitch from "@/components/LangSwitch";
 import InstallApp from "@/components/InstallApp";
@@ -8,11 +9,15 @@ import { GraduationCap, Heart, Plane, RadioTower } from "lucide-react";
 import { DiscordIcon } from "@/components/AppShell";
 import { apiGet } from "@/lib/api";
 import { useMe } from "@/lib/hooks";
-import { ThemeGarland, ThemeGreeting, ThemeHat, useLogoSrc } from "@/components/ThemeDecor";
+import { ThemeGarland, ThemeGreeting, ThemeHat, useLogoSrc, useThemeId } from "@/components/ThemeDecor";
 import { DONATE_URL } from "@/lib/siteConfig";
 import VersionBadge from "@/components/VersionBadge";
 
 import { labels, tr } from "@/lib/i18n";
+// loaded for the Christmas theme only
+const Fireworks = lazy(() => import("@/components/ChristmasLogin").then((m) => ({ default: m.Fireworks })));
+const MusicButton = lazy(() => import("@/components/ChristmasLogin").then((m) => ({ default: m.MusicButton })));
+
 const D_ERR: Record<string, string> = labels({
   refus: "Connexion Discord annulée.",
   bloque: "Ce compte est suspendu. Contactez un administrateur.",
@@ -59,30 +64,9 @@ function RadarBackdrop() {
   );
 }
 
-/** Who is there right now: the numbers only. Nothing at all when the sky is empty. */
-function LiveNow() {
-  const q = useQuery<{ flights: number; controllers: number }>({ queryKey: ["site-live"], queryFn: () => apiGet("/site/live"), refetchInterval: 30_000, retry: false });
-  const { flights = 0, controllers = 0 } = q.data ?? {};
-  const items = [
-    flights > 0 && (flights > 1 ? tr("{0} vols en cours", [flights]) : tr("1 vol en cours")),
-    controllers > 0 && (controllers > 1 ? tr("{0} contrôleurs en ligne", [controllers]) : tr("1 contrôleur en ligne")),
-  ].filter(Boolean);
-  if (!items.length) return null;
-  return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mt-4 flex items-center gap-3 text-sm font-medium" data-testid="login-live">
-      <span className="relative flex h-2 w-2" aria-hidden>
-        <span className="absolute inset-0 animate-ping rounded-full bg-emerald-400 opacity-60 motion-reduce:animate-none" />
-        <span className="relative h-2 w-2 rounded-full bg-emerald-400" />
-      </span>
-      {items.map((t, i) => (
-        <span key={i} className={i ? "border-l border-white/20 pl-3" : ""}>{t}</span>
-      ))}
-    </motion.div>
-  );
-}
-
 export default function Login() {
   const logo = useLogoSrc();
+  const christmas = useThemeId() === "noel";
   const me = useMe();
   const loc = useLocation();
   const from = (loc.state as { from?: string } | null)?.from ?? "/";
@@ -95,6 +79,7 @@ export default function Login() {
   return (
     <div className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-[color:var(--sc-deep)] px-4 pb-10 pt-[calc(3.5rem+var(--sc-safe-top))] max-sm:justify-start max-sm:pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pt-[calc(2.5rem+var(--sc-safe-top))]">
       <RadarBackdrop />
+      {christmas && <Suspense fallback={null}><Fireworks /></Suspense>}
       <div className="absolute right-4 top-[calc(0.5rem+var(--sc-safe-top))] z-20 flex items-center gap-2 max-sm:left-4 max-sm:justify-between sm:top-[calc(1rem+var(--sc-safe-top))]">
         <a
           href={DONATE_URL}
@@ -106,7 +91,10 @@ export default function Login() {
         >
           <Heart className="h-3.5 w-3.5 fill-white/90" />{tr("Soutenir")}
         </a>
-        <LangSwitch />
+        <div className="flex items-center gap-2">
+          {christmas && <Suspense fallback={null}><MusicButton /></Suspense>}
+          <LangSwitch />
+        </div>
       </div>
       <motion.main
         initial={{ opacity: 0, y: 12 }}
@@ -119,7 +107,6 @@ export default function Login() {
         </h1>
         <p className="mt-1.5 max-w-xl text-balance text-sm text-muted-foreground sm:mt-3 sm:text-base">{tr("Le ciel de SkyCommunity, sous vos yeux.")}</p>
         <VersionBadge className="mt-3" testId="login-version" />
-        <LiveNow />
         <ThemeGreeting className="mt-2 text-sm font-semibold text-[color:var(--sc-accent-soft)]" />
 
         <div className="relative mt-5 w-full max-w-sm space-y-3 overflow-hidden rounded-2xl border border-white/10 bg-[color:var(--sc-sidebar)]/80 p-5 shadow-2xl backdrop-blur-md max-sm:max-w-none sm:mt-8 sm:p-6">
