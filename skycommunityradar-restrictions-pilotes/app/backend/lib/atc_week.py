@@ -6,8 +6,9 @@
 - At the deadline, a controller with nothing on the planning is reported automatically. After the week, so is a controller
   who opened none of the frequencies they had announced. One kept is enough; a frequency that was not announced is a bonus.
 - Kept = the announced position held at least 30 minutes, and open at some point of the announced hours.
-- Not concerned: administrators and the Responsable ATC (as for inactivity), an accepted absence or an exemption touching
-  the week, a suspended access, an account younger than one day. While an absence request waits, the report waits too.
+- Not concerned: administrators and the Responsable ATC (as for inactivity), a suspended access, an account younger than one
+  day, and an accepted absence (or an exemption) covering the whole week or the day of the deadline, see `excuse`.
+  While an absence request that would be enough waits, the report waits too.
 Real network only: training is free."""
 
 from datetime import date, datetime, time, timedelta, timezone
@@ -124,21 +125,35 @@ async def slots(monday: str, user_id: str | None = None, now: datetime | None = 
     return out
 
 
-async def excuse(user: dict, monday: str, cfg: dict | None = None) -> str | None:
-    """"absence" · "suspendu" · "attente" (absence request not decided yet) · None"""
-    sunday = plus(monday, 6)
-    found = {a["status"] async for a in real_db.absences.find(
-        {"user_id": user["id"], "start": {"$lte": sunday}, "end": {"$gte": monday}, "status": {"$in": ["acceptee", "en_attente"]}},
-        {"_id": 0, "status": 1})}
-    if "acceptee" in found:
-        return "absence"
+async def excuse(user: dict, w: dict, category: str, cfg: dict | None = None) -> str | None:
+    """"absence" · "suspendu" · "attente" (absence request not decided yet) · None
+
+    An absence is an excuse when it covers the whole week. One that covers the day of the deadline excuses for having
+    announced nothing, not for leaving closed what was announced. Several absences in a row add up."""
+    days = {plus(w["monday"], n) for n in range(7)}
+    limit = w["deadline"].astimezone(PARIS).date().isoformat()
+
+    def enough(away: set[str]) -> bool:
+        return days <= away or (category == MISSING and limit in away)
+
+    wanted = days | {limit}
+    away, asked = set(), set()
+    async for a in real_db.absences.find({"user_id": user["id"], "start": {"$lte": max(wanted)}, "end": {"$gte": min(wanted)},
+                                          "status": {"$in": ["acceptee", "ecourtee", "en_attente"]}}, {"_id": 0}):
+        (asked if a["status"] == "en_attente" else away).update(d for d in wanted if a["start"] <= d <= a["end"])
     ex = (user.get("activity_exempt") or {}).get("atc") or {}
-    begin = datetime.combine(date.fromisoformat(monday), time(), timezone.utc)
-    if ex.get("until") and aware(ex["until"]) > begin and (not ex.get("from") or aware(ex["from"]) < begin + timedelta(days=7)):
+    if ex.get("until"):  # exemption given by a responsable: the full days it covers
+        away |= {d for d in wanted if aware(ex["until"]) >= _midnight(d) + timedelta(days=1)
+                 and (not ex.get("from") or aware(ex["from"]) <= _midnight(d))}
+    if enough(away):
         return "absence"
     if (await activity.status(user, "atc", cfg))["state"] == "suspendu":
         return "suspendu"
-    return "attente" if "en_attente" in found else None
+    return "attente" if enough(away | asked) else None
+
+
+def _midnight(day: str) -> datetime:
+    return datetime.combine(date.fromisoformat(day), time(), timezone.utc)
 
 
 def _banned(user: dict, now: datetime) -> bool:
@@ -156,7 +171,7 @@ async def missing(w: dict, now: datetime | None = None) -> list[dict]:
     now, cfg, have = now or utcnow(), await activity.settings(), await slots(w["monday"])
     out = []
     for u in await _members(w, now):
-        if u["id"] not in have and (why := await excuse(u, w["monday"], cfg)) in (None, "attente"):
+        if u["id"] not in have and (why := await excuse(u, w, MISSING, cfg)) in (None, "attente"):
             out.append({**u, "waiting": why == "attente"})
     return sorted(out, key=lambda u: u["display_name"].lower())
 
@@ -165,7 +180,7 @@ async def not_kept(w: dict, now: datetime) -> list[dict]:
     cfg, have, out = await activity.settings(), await slots(w["monday"], now=now), []
     for u in await _members(w, now):
         mine = have.get(u["id"])
-        if mine and not any(s.get("kept") for s in mine) and (why := await excuse(u, w["monday"], cfg)) in (None, "attente"):
+        if mine and not any(s.get("kept") for s in mine) and (why := await excuse(u, w, NOT_KEPT, cfg)) in (None, "attente"):
             out.append({**u, "waiting": why == "attente", "slots": mine})
     return out
 
@@ -178,7 +193,7 @@ async def _report(w: dict, category: str, users: list[dict]) -> None:
         if u["id"] in judged:
             continue
         said = [f"{s['callsign']} le {fr(s['date'])} de {s['start']} à {s['end']} UTC" for s in u.get("slots", [])]
-        text = (f"rien au planning pour la {label}, sans absence déclarée." if category == MISSING
+        text = (f"rien au planning pour la {label}, sans absence valable." if category == MISSING
                 else f"annoncé au planning pour la {label} mais pas ouvert : {', '.join(said)}.")
         made.append(await auto_reports.create(
             f"week-{category}-{w['monday']}-{u['id']}-{int(w['deadline'].timestamp())}", u, category, text[0].upper() + text[1:],
