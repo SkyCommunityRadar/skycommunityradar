@@ -107,7 +107,7 @@ export default function Login() {
         </h1>
         <p className="mt-1.5 max-w-xl text-balance text-sm text-muted-foreground sm:mt-3 sm:text-base">{tr("Le ciel de SkyCommunity, sous vos yeux.")}</p>
         <VersionBadge className="mt-3" testId="login-version" />
-        <ThemeGreeting className="mt-2 text-sm font-semibold text-[color:var(--sc-accent-soft)]" />
+        <ThemeGreeting className="mt-5 text-sm sm:mt-7 font-semibold text-[color:var(--sc-accent-soft)]" />
 
         <div className="relative mt-5 w-full max-w-sm space-y-3 overflow-hidden rounded-2xl border border-white/10 bg-[color:var(--sc-sidebar)]/80 p-5 shadow-2xl backdrop-blur-md max-sm:max-w-none sm:mt-8 sm:p-6">
           <ThemeGarland className="absolute inset-x-0 top-0 h-[22px]" />
