@@ -17,7 +17,7 @@ from lib.db import db
 from lib.discord_roles import access_of
 from lib.engine import aware, utcnow
 from lib.events import log_event
-from lib.hours import finished, running_atc
+from lib.hours import PROJECTION, counts, running_atc
 from lib.security import guard_write
 from models.schemas import FlightEvent, InactivityStatus
 from routers.common import avatar_url
@@ -99,10 +99,10 @@ async def _rows(kind: str) -> list[MemberRow]:
     users = await db.users.find({f"access.{kind}": True}, {"_id": 0, "password_hash": 0}).to_list(2000)
     stats: dict[str, dict] = {}
     if kind == "pilote":
-        async for f in db.flights.find({"block_off_at": {"$ne": None}}, {"_id": 0, "pilot_id": 1, "updated_at": 1, "phase": 1, "block_on_at": 1, "returned_to_stand": 1}):
+        async for f in db.flights.find({"block_off_at": {"$ne": None}}, {"_id": 0, "updated_at": 1, **PROJECTION}):
             s = stats.setdefault(f["pilot_id"], {"last": None, "total": 0, "d30": 0})
             at = aware(f["updated_at"])
-            if finished(f):  # any flight shows activity, only the finished ones are counted
+            if counts(f):  # any flight shows activity, only those finished and flown for real are counted
                 s["total"] += 1
                 s["d30"] += at >= since30
             s["last"] = max(s["last"], at) if s["last"] else at

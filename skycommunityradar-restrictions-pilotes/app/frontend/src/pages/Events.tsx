@@ -19,7 +19,9 @@ import type { EventCard, EventMember, EventPage } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const PANEL = "rounded-xl border border-border bg-card";
-const MAX_AIRPORTS = 6;
+const MAX_AIRPORTS = 12;
+const POSTS = ["APP", "TWR", "GND"];
+const POST_NAME: Record<string, string> = { APP: "Approche", TWR: "Tour", GND: "Sol" };
 
 const hm = (d: Date) => d.toISOString().slice(11, 16);
 const day = (iso: string) => new Date(iso).toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
@@ -33,10 +35,10 @@ const STATE: Record<EventCard["state"], [string, string]> = {
   cancelled: ["Annulé", "border-red-400/60 text-red-300"],
 };
 
-/** Picture of the event, or its airports on a blue background when there is none. */
+/** Picture of the event, or its airports on the colours of the theme when there is none. */
 function Banner({ e, className }: { e: EventCard; className?: string }) {
   return (
-    <div className={cn("relative overflow-hidden", className)} style={{ background: "linear-gradient(120deg, #1D4ED8, #0B1B3A 70%)" }}>
+    <div className={cn("relative overflow-hidden", className)} style={{ background: "linear-gradient(120deg, var(--sc-primary), var(--sc-panel) 70%)" }}>
       {e.image_url ? <img src={e.image_url} alt="" className={cn("h-full w-full object-cover", (e.state === "past" || e.state === "cancelled") && "grayscale")} />
         : <span className="flex h-full items-center justify-center px-4 text-center font-mono text-2xl font-bold tracking-wider text-white/80">{e.airports.slice(0, 3).join(" · ")}</span>}
       <span className={cn("absolute left-3 top-3 rounded-md border bg-[color:var(--card)]/90 px-2 py-1 text-xs font-semibold", STATE[e.state][1])} data-testid="event-state">{tr(STATE[e.state][0])}</span>
@@ -53,7 +55,7 @@ function Mine({ e }: { e: EventCard }) {
 const Counts = ({ e }: { e: EventCard }) => (
   <span className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
     <span className="inline-flex items-center gap-1.5"><Plane className="h-4 w-4 text-sky-300" />{tr(e.pilots > 1 ? "{0} pilotes" : "{0} pilote", [e.pilots])}</span>
-    <span className="inline-flex items-center gap-1.5"><RadioTower className="h-4 w-4 text-emerald-300" />{tr("{0} positions sur {1}", [e.controllers, e.posts])}</span>
+    {e.posts > 0 && <span className="inline-flex items-center gap-1.5"><RadioTower className="h-4 w-4 text-emerald-300" />{tr("{0} positions sur {1}", [e.controllers, e.posts])}</span>}
   </span>
 );
 
@@ -84,6 +86,26 @@ async function toBanner(file: File): Promise<string> {
   }
 }
 
+/** The positions of one airport (or of all of them) that the organiser opens: each button is on or off. */
+function PostPick({ label, value, onToggle, testId }: { label: string; value: string[]; onToggle: (t: string) => void; testId: string }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2" role="group" aria-label={label} data-testid={testId}>
+      <span className="w-12 shrink-0 font-mono text-sm font-bold sm:w-20">{label}</span>
+      <span className="grid min-w-0 flex-1 basis-52 grid-cols-3 gap-1.5">
+        {POSTS.map((t) => {
+          const on = value.includes(t);
+          return (
+            <button key={t} type="button" aria-pressed={on} onClick={() => onToggle(t)} data-testid={`${testId}-${t}`}
+              className={cn("min-h-9 min-w-0 rounded-md border px-1 text-sm transition-colors duration-150", on ? "border-[color:var(--sc-accent)] bg-[color:var(--sc-primary)]/25 font-semibold text-foreground" : "border-border text-muted-foreground hover:text-foreground")}>
+              {tr(POST_NAME[t])}
+            </button>
+          );
+        })}
+      </span>
+    </div>
+  );
+}
+
 /** Creation and changes: everything on one card. Hours are typed in UTC, like everywhere on the site. */
 function EventForm({ e, onDone, onClose }: { e?: EventPage; onDone: (p: EventPage) => void; onClose: () => void }) {
   const [title, setTitle] = useState(e?.title ?? "");
@@ -95,13 +117,25 @@ function EventForm({ e, onDone, onClose }: { e?: EventPage; onDone: (p: EventPag
   const [picture, setPicture] = useState<string | null | undefined>(undefined); // undefined: unchanged, null: removed
   const file = useRef<HTMLInputElement>(null);
   const airports = [...new Set(codes.toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean))];
+  // positions opened at each airport; one that has just been typed takes `base` (all three, or the last choice made for all)
+  const [base, setBase] = useState(POSTS);
+  const [picked, setPicked] = useState<Record<string, string[]>>(() => Object.fromEntries((e?.airports ?? []).map((a) => [a, e!.post_list.filter((p) => p.icao === a).map((p) => p.type)])));
+  const opened = (a: string) => picked[a] ?? base;
+  const typed = airports.filter((a) => a.length === 4).slice(0, MAX_AIRPORTS);
+  const everywhere = POSTS.filter((t) => typed.every((a) => opened(a).includes(t)));
+  const flip = (list: string[], t: string, on: boolean) => POSTS.filter((x) => (x === t ? on : list.includes(x)));
+  const flipAll = (t: string) => {
+    const on = !everywhere.includes(t);
+    setPicked((old) => ({ ...old, ...Object.fromEntries(typed.map((a) => [a, flip(opened(a), t, on)])) }));
+    setBase((old) => flip(old, t, on));
+  };
   const start = date && from ? new Date(`${date}T${from}:00Z`) : null;
   const end = date && to ? new Date(`${date}T${to}:00Z`) : null;
   if (start && end && end <= start) end.setUTCDate(end.getUTCDate() + 1); // ends after midnight
   const good = title.trim().length >= 3 && start && end && airports.length > 0 && airports.length <= MAX_AIRPORTS && airports.every((a) => a.length === 4);
   const save = useMutation<EventPage, unknown, void>({
     mutationFn: async () => {
-      const body = { title, description: text, start: start!.toISOString(), end: end!.toISOString(), airports };
+      const body = { title, description: text, start: start!.toISOString(), end: end!.toISOString(), airports, posts: airports.flatMap((a) => opened(a).map((t) => `${a}_${t}`)) };
       const page = e ? await apiPatch<EventPage>(`/community-events/${e.id}`, body) : await apiPost<EventPage>("/community-events", body);
       if (picture === undefined) return page;
       try {
@@ -128,7 +162,17 @@ function EventForm({ e, onDone, onClose }: { e?: EventPage; onDone: (p: EventPag
             <div className="space-y-1.5"><Label htmlFor="ev-to">{tr("Fin (UTC)")}</Label><input id="ev-to" type="time" value={to} onChange={(x) => setTo(x.target.value)} required className={field} data-testid="event-to" /></div>
           </div>
           {start && localTime(start.toISOString()) && <p className="-mt-2 text-xs text-muted-foreground">{tr("Début : {0}", [localTime(start.toISOString())!])}</p>}
-          <div className="space-y-1.5"><Label htmlFor="ev-apt">{tr("Aéroports")}</Label><Input id="ev-apt" value={codes} onChange={(x) => setCodes(x.target.value.toUpperCase())} placeholder="LFML LFBO" className="font-mono" data-testid="event-airports" /><p className="text-xs text-muted-foreground">{tr("Codes OACI séparés par un espace, {0} au plus. Chacun ouvre trois positions : approche, tour et sol.", [MAX_AIRPORTS])}</p></div>
+          <div className="space-y-1.5"><Label htmlFor="ev-apt">{tr("Aéroports")}</Label><Input id="ev-apt" value={codes} onChange={(x) => setCodes(x.target.value.toUpperCase())} placeholder="LFML LFBO" className="font-mono" data-testid="event-airports" /><p className="text-xs text-muted-foreground">{tr("Codes OACI séparés par un espace, {0} au plus.", [MAX_AIRPORTS])}</p></div>
+          {typed.length > 0 && (
+            <div className="space-y-1.5" data-testid="event-picks">
+              <Label>{tr("Positions ouvertes")}</Label>
+              <p className="text-xs text-muted-foreground">{tr("Choisissez, pour chaque aéroport, les positions que les contrôleurs pourront prendre.")}</p>
+              <div className="divide-y divide-border/60 rounded-lg border border-border px-3">
+                {typed.length > 1 && <PostPick label={tr("Tous")} value={everywhere} onToggle={flipAll} testId="event-pick-all" />}
+                {typed.map((a) => <PostPick key={a} label={a} value={opened(a)} onToggle={(t) => setPicked((old) => ({ ...old, [a]: flip(opened(a), t, !opened(a).includes(t)) }))} testId={`event-pick-${a}`} />)}
+              </div>
+            </div>
+          )}
           <div className="space-y-1.5"><Label htmlFor="ev-text">{tr("Description")}</Label><Textarea id="ev-text" rows={5} value={text} maxLength={2000} onChange={(x) => setText(x.target.value)} placeholder={tr("Le programme, les consignes, le salon vocal…")} data-testid="event-text" /></div>
           <div className="space-y-2">
             <Label>{tr("Image")}</Label>
@@ -194,8 +238,6 @@ const Person = ({ m }: { m: EventMember }) => (
     <Avatar url={m.avatar_url} name={m.name} look={m.style} className="h-7 w-7 text-xs" thick={2} /><span className="truncate" style={nameStyle(m.style)}>{m.name}</span>
   </Link>
 );
-const POST_NAME: Record<string, string> = { APP: "Approche", TWR: "Tour", GND: "Sol" };
-
 function Detail({ id, me }: { id: string; me: string }) {
   const qc = useQueryClient();
   const [editing, setEditing] = useState(false);
@@ -241,7 +283,7 @@ function Detail({ id, me }: { id: string; me: string }) {
                   <Mine e={e} />
                   <Button variant="outline" size="sm" disabled={act.isPending} onClick={() => act.mutate({ run: () => apiDelete(`${url}/signup`), done: tr("Vous êtes désinscrit") })} data-testid="event-leave">{tr("Me désinscrire")}</Button>
                 </>
-              ) : <p className="text-sm text-muted-foreground">{e.can_atc ? tr("Inscrivez-vous comme pilote, ou prenez une position de contrôle ci-dessous.") : tr("Inscrivez-vous pour que l'équipe sache combien de pilotes attendre.")}</p>}
+              ) : <p className="text-sm text-muted-foreground">{e.can_atc && e.posts > 0 ? tr("Inscrivez-vous comme pilote, ou prenez une position de contrôle ci-dessous.") : tr("Inscrivez-vous pour que l'équipe sache combien de pilotes attendre.")}</p>}
               {e.can_pilot && e.mine?.side !== "pilote" && <Button size={e.mine ? "sm" : undefined} variant={e.mine ? "ghost" : undefined} disabled={act.isPending} onClick={() => join({ side: "pilote" })} data-testid="event-join-pilot"><Plane className="h-4 w-4" /> {e.mine ? tr("Voler plutôt") : tr("Je participe comme pilote")}</Button>}
             </div>
           )}
@@ -253,6 +295,7 @@ function Detail({ id, me }: { id: string; me: string }) {
           {byAirport.map((a) => (
             <div key={a.icao} className="mt-4">
               <h3 className="flex items-baseline gap-2 text-sm"><span className="font-mono font-bold">{a.icao}</span><span className="min-w-0 truncate text-muted-foreground">{a.name}</span></h3>
+              {!a.posts.length && <p className="mt-1 text-sm text-muted-foreground">{tr("Sans contrôleur")}</p>}
               <ul className="mt-1 divide-y divide-border/60">
                 {a.posts.map((p) => (
                   <li key={p.post} className="flex min-h-12 items-center gap-3 py-1.5" data-testid={`event-post-${p.post}`}>

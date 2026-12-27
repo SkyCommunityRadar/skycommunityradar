@@ -11,7 +11,7 @@ from lib import economy
 from lib.atc_levels import controlled_ids
 from lib.db import db, world
 from lib.engine import aware, utcnow
-from lib.hours import PROJECTION, controlled_hours, counted_hours, earns, finished, running_atc
+from lib.hours import PROJECTION, controlled_hours, counted_hours, counts, earns, running_atc
 
 ATC_KINDS = {"GND", "TWR", "APP", "CTR"}
 HEAVY = re.compile(r"^(A30|A310|A33|A34|A35|A38|A3ST|A124|A225|B74|B76|B77|B78|BLCF|MD11|DC10|IL86|IL96|L101|C17|C5M)")
@@ -86,6 +86,7 @@ async def progress(u: dict) -> tuple[dict[str, int], dict[str, int]]:
          "block_off_at": {"$ne": None}, "block_on_at": {"$ne": None}},
         {"_id": 0, "id": 1, "aircraft_type": 1, "arrival": 1, "company_id": 1,
          **PROJECTION}).to_list(5000)
+    flights = [f for f in flights if counts(f)]
     ids = [f["id"] for f in flights]
 
     def night(f: dict) -> bool:
@@ -234,7 +235,7 @@ async def award_company(company_id: str) -> list[dict]:
     if c is None:
         return []
     flights = [f async for f in db.flights.find({"company_id": company_id, "phase": "termine"}, {"_id": 0, "arrival": 1, **PROJECTION})
-               if finished(f)]
+               if counts(f)]
     fleet = await db.company_aircraft.count_documents({"company_id": company_id, "active": True})
     done = {"envol": len(flights), "cent_vols": len(flights), "cinq_cents_heures": int(sum(map(counted_hours, flights))),
             "equipe": await db.company_members.count_documents({"company_id": company_id, "active": True}),

@@ -102,7 +102,12 @@ async def frequency(icao: str = Query(pattern=r"^[A-Za-z0-9]{3,4}$"),
 class LevelsIn(BaseModel):
     confirme: int = Field(ge=0, le=1000)
     expert: int = Field(ge=0, le=5000)
-    rating: float = Field(ge=1, le=5)
+    sessions_confirme: int = Field(ge=0, le=1000)
+    sessions_expert: int = Field(ge=0, le=5000)
+    rating_confirme: float = Field(ge=1, le=5)
+    rating: float = Field(ge=1, le=5)  # Expert
+    drop_days: int = Field(ge=7, le=365)  # days without a session: one level down
+    drop_all_days: int = Field(ge=8, le=730)  # back to Débutant
     big: list[str] = Field(max_length=2000)
 
 
@@ -118,14 +123,14 @@ def _lead(user: dict) -> dict:
 
 async def _levels_page() -> dict:
     cfg = await atc_levels.settings()
-    return {**{k: cfg[k] for k in ("confirme", "expert", "rating", "by", "at")},
+    return {**{k: cfg[k] for k in (*atc_levels.DEFAULTS, "by", "at")},
             "big": [{"icao": i, "name": (ref_lookup(i) or [i])[0]} for i in sorted(cfg["big"])]}
 
 
 @router.get("/atc/levels/me")
 async def my_level(user: dict = Depends(require("flight:read"))):
     cfg = await atc_levels.settings()
-    return {**await atc_levels.level_of(user, cfg), "confirme": cfg["confirme"], "expert": cfg["expert"], "min_rating": cfg["rating"]}
+    return {**await atc_levels.level_of(user, cfg), **{k: cfg[k] for k in ("confirme", "expert")}, "min_rating": cfg["rating"]}
 
 
 @router.get("/atc/levels")
@@ -142,11 +147,17 @@ async def save_levels(body: LevelsIn, user: dict = Depends(require("flight:read"
         raise HTTPException(422, f"Aéroport {unknown[0][:8]} inconnu : utilisez son code OACI sur 4 lettres.")
     if body.expert <= body.confirme:
         raise HTTPException(422, "Le niveau Expert doit demander plus de vols que le niveau Confirmé.")
+    if body.sessions_expert < body.sessions_confirme or body.rating < body.rating_confirme:
+        raise HTTPException(422, "Le niveau Expert ne peut pas demander moins de sessions ou une note plus basse que le niveau Confirmé.")
+    if body.drop_all_days <= body.drop_days:
+        raise HTTPException(422, "Le retour au niveau Débutant doit arriver après la première baisse de niveau.")
     before = (await atc_levels.settings())["big"]
     await atc_levels.save({**body.model_dump(), "big": big}, user, utcnow())
     moved = [f"+{i}" for i in sorted(big - before)] + [f"−{i}" for i in sorted(before - big)]
     await log_event("activite", "Niveaux ATC modifiés", _lead_actor(user), None,
-                    f"Confirmé {body.confirme} vols · Expert {body.expert} vols et {body.rating}/5"
+                    f"Confirmé {body.confirme} vols, {body.sessions_confirme} sessions et {body.rating_confirme:g}/5"
+                    f" · Expert {body.expert} vols, {body.sessions_expert} sessions et {body.rating:g}/5"
+                    f" · baisse après {body.drop_days} j puis {body.drop_all_days} j sans session"
                     + (f" · grands aéroports {' '.join(moved[:20])}" if moved else ""), scope="atc")
     return await _levels_page()
 

@@ -20,7 +20,9 @@ def organiser(user: dict) -> bool:
 
 
 def posts(e: dict) -> list[str]:
-    return [f"{icao}_{t}" for icao in e["airports"] for t in POSTS]
+    """Positions to fill. `open_posts` holds the choice of the organiser, airport by airport; older events have all three."""
+    every = [f"{icao}_{t}" for icao in e["airports"] for t in POSTS]
+    return every if e.get("open_posts") is None else [p for p in every if p in e["open_posts"]]
 
 
 async def notifications(user: dict) -> list[dict]:

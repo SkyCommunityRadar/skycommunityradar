@@ -319,6 +319,7 @@ export interface FlightDetail extends FlightSummary {
   step_prev?: string | null;
   step_next?: string | null;
   pilot_moves_left?: number | null;
+  skipped?: boolean; // moved along its route to arrive at once: will not count
   pilot_moves_wait_min?: number;
   controller_name: string | null;
   is_controller: boolean;
@@ -483,14 +484,22 @@ export interface AtcLevel {
   manual: 1 | 2 | 3 | null;
   free: boolean;
   controlled: number;
+  sessions: number;
+  lost: number; // levels lost for lack of practice
+  drop_at: string | null; // when the next one goes
   rating: number | null;
-  next: { name: string; flights: number; missing: number; rating: number | null } | null;
+  next: { name: string; missing: number; missing_sessions: number; rating: number | null } | null;
 }
 
 export interface AtcLevelSettings {
   confirme: number;
+  sessions_confirme: number;
+  rating_confirme: number;
   expert: number;
-  rating: number;
+  sessions_expert: number;
+  rating: number; // Expert
+  drop_days: number;
+  drop_all_days: number;
   by: string | null;
   at: string | null;
   big: { icao: string; name: string }[];

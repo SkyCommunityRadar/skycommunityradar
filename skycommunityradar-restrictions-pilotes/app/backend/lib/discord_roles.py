@@ -8,6 +8,7 @@ Mapping:  Pilote -> pilote · ATC -> atc · Responsable ATC -> atc + atc_lead (p
           Responsable Pilotes -> pilote + pilot_lead (suivi des pilotes)
           CEO -> pilote + ceo (sa compagnie virtuelle, lib/companies)
           Instructeur ATC -> instructor_atc (Formation ATC) · Instructeur Pilote -> instructor_pilot (Formation Pilote)
+          Partenaire -> a badge only (held_roles), no right at all
           Administrateur -> admin (both trainings included) · KRD67 (fixed Discord user id) -> creator (+ every right).
 """
 
@@ -40,6 +41,9 @@ ROLE_INSTRUCTOR_PILOT = os.environ.get("DISCORD_ROLE_INSTRUCTOR_PILOT", "1476661
 # CEO d'une compagnie virtuelle. Tant que l'ID est vide, personne n'est CEO.
 ROLE_CEO = os.environ.get("DISCORD_ROLE_CEO", "1558878443041722368").strip()
 
+# Partenaire : un badge à côté du nom, aucun droit sur le site.
+ROLE_PARTNER = os.environ.get("DISCORD_ROLE_PARTNER", "1569085179430043708").strip()
+
 SYNC_EVERY = timedelta(minutes=5)
 NO_ACCESS_MSG = ("Accès refusé : il faut le rôle Pilote ou ATC sur le serveur Discord SkyCommunity "
                  "pour utiliser SkyRadar.")
@@ -69,7 +73,8 @@ def held_roles(user: dict) -> list[str]:
     """Roles to display, the highest first — the ONE list used by the administration, the profiles and the ranking.
     A responsable gets the matching access without the basic role: that role is only listed when really held."""
     a, ids = access_of(user), set(user.get("discord_roles") or [])
-    held = [("creator", a["creator"]), ("admin", a["admin"] and not a["creator"]), ("atc_lead", a["atc_lead"]),
+    held = [("creator", a["creator"]), ("admin", a["admin"] and not a["creator"]),
+            ("partner", bool(ROLE_PARTNER) and ROLE_PARTNER in ids), ("atc_lead", a["atc_lead"]),
             ("pilot_lead", a["pilot_lead"]), ("ceo", a["ceo"]), ("instructor_atc", a["instructor_atc"]),
             ("instructor_pilot", a["instructor_pilot"]),
             ("atc", a["atc"] and (not a["atc_lead"] or ROLE_ATC in ids)),

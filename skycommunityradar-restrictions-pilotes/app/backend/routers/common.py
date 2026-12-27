@@ -16,6 +16,7 @@ from lib.control import Ctx, ctx_for
 from lib.engine import abandon_at, REJECT_WINDOW_S, ACTIONS, ACTIVE, step_for, TAXI_PHASES, aware, holding_info, vector_info, route_speed_kt, VECTOR_PHASES, allowed_actions, compute_position, procedures, rebase, snap_distance, utcnow
 from lib.runways import change_runways, find as find_runway, runway_idents
 from lib.engine import resume_point, PILOT_CONFIRMS, pilot_may, pilot_fix_info, confirm_block, controller_may_confirm_at, pilot_moves_left
+from lib.hours import skipped
 from lib.tracks import can_replay
 from models.schemas import Access, FlightDetail, FlightSummary, Position, TaxiRoute, UserOut
 
@@ -344,6 +345,7 @@ def detail(f: dict, user: dict, now: datetime, ctx: Ctx) -> FlightDetail:
         dep_rwy=pi["dep_rwy"], arr_rwy=pi["arr_rwy"],
         has_pdf=bool(meta.get("pdf_url")),
         can_replay=can_replay(user, f),
+        skipped=owner and f["phase"] in ("parking", "termine") and not f.get("returned_to_stand") and skipped(f),
     )
 
 

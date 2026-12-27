@@ -256,7 +256,7 @@ const notifBody = (it: Notif) => {
   return b.length > 1 ? b.map((x) => trServer(x.name)).join(" · ") : b.length ? `${trServer(b[0].name)} — ${trServer(b[0].what)}` : trServer(it.body);
 };
 
-const NOTIF_ICON: Record<string, typeof Bell> = { review: Star, review_received: Star, badge: Award, company: Building2, event: PartyPopper, frequency: RadioTower, announcement: Megaphone, cancelled: CircleX };
+const NOTIF_ICON: Record<string, typeof Bell> = { review: Star, review_received: Star, badge: Award, company: Building2, event: PartyPopper, level: RadioTower, frequency: RadioTower, announcement: Megaphone, cancelled: CircleX };
 
 /** On arrival on the site, the new notifications (the ones behind the red badge) are shown in large for one minute,
  * then the panel goes away by itself (the timer pauses while the mouse is over it). Once per browser tab. */
@@ -303,7 +303,7 @@ function NotifSplash({ user }: { user: User }) {
             const received = (it.kind === "review_received" || it.kind === "event") && it.href;
             const body = (
               <>
-                <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", it.kind === "announcement" ? "bg-amber-500/20 text-amber-300" : it.kind === "review" || it.kind === "review_received" ? "bg-amber-400/15 text-amber-300" : it.kind === "frequency" ? "bg-emerald-500/15 text-emerald-300" : ["event", "badge", "company"].includes(it.kind) ? "bg-[color:var(--sc-primary)]/25 text-[color:var(--sc-accent)]" : "bg-red-500/15 text-red-300")}>
+                <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", it.kind === "announcement" ? "bg-amber-500/20 text-amber-300" : it.kind === "review" || it.kind === "review_received" ? "bg-amber-400/15 text-amber-300" : it.kind === "frequency" ? "bg-emerald-500/15 text-emerald-300" : ["event", "badge", "company", "level"].includes(it.kind) ? "bg-[color:var(--sc-primary)]/25 text-[color:var(--sc-accent)]" : "bg-red-500/15 text-red-300")}>
                   <Icon className="h-5 w-5" />
                 </span>
                 <span className="min-w-0 flex-1">

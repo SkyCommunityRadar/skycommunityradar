@@ -17,7 +17,7 @@ from lib.db import db
 from lib.engine import aware, utcnow
 from lib.events import log_event
 from lib.hours import add_atc_time
-from lib import discord_bot_client, early_close
+from lib import atc_levels, discord_bot_client, early_close
 
 HANDOVER_S = 120
 FREQ_FILE = Path(__file__).resolve().parent.parent / "data" / "frequencies.json"
@@ -66,7 +66,9 @@ async def close_positions(docs: list[dict], reason: str, actor: dict | None) -> 
         # activity on the network (lib/activity): the controller was on position until now
         await db.users.update_one({"id": d["user_id"]}, {"$set": {"atc_last_active": min(now, aware(d["last_seen"]) or now)}})
         # hours of control: from the opening to the closing (connection lost: until the last sign of life)
-        await add_atc_time(d["user_id"], d["opened_at"], min(now, aware(d["last_seen"]) or now) if reason == "connexion" else now)
+        end = min(now, aware(d["last_seen"]) or now) if reason == "connexion" else now
+        await add_atc_time(d["user_id"], d["opened_at"], end)
+        await atc_levels.add_session(d, end)
         if reason == "connexion":
             await db.users.update_one({"id": d["user_id"]}, {"$set": {"atc_lost": early_close.lost(d, now)}})
         who = actor or {"id": d["user_id"], "display_name": d["controller"], "role": "atc"}
@@ -166,7 +168,7 @@ async def accept_handover(h: dict, automatic: bool) -> dict | None:
            "radius_nm": {"APP": 30.0, "TWR": 8.0, "GND": 3.0}.get(h["position"], 0.0), "fir_id": None,
            "tracon_id": tracon_id_for(h["airport"]) if h["position"] == "APP" else None,
            "languages": holder.get("languages"), "opened_at": now, "last_seen": now,
-           "since": holder.get("since") or holder["opened_at"], "traffic": holder.get("traffic") or []}
+           "since": holder.get("since") or holder["opened_at"], "traffic": holder.get("traffic") or [], "mine": now}
     u = await db.users.find_one({"id": holder["user_id"]}, {"_id": 0, "id": 1, "display_name": 1, "discord_id": 1})
     actor = {"id": holder["user_id"], "display_name": holder["controller"], "role": "atc",
              "discord_id": (u or {}).get("discord_id")}

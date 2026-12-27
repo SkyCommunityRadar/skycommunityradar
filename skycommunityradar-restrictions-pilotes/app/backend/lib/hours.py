@@ -3,7 +3,8 @@
 CONTROLLERS: from the opening of the frequency to its closing, without interruption (when the connection is lost, until
 the last sign of life). Added once, when the position closes; the running session is added on display.
 
-PILOTS: a flight only counts once its pilot has finished it with « Terminer le vol » (phase « termine »).
+PILOTS: a flight only counts once its pilot has finished it with « Terminer le vol » (phase « termine »), and if at least
+half of the planned flight time was really spent (`skipped`).
 
 Real block time (off the stand -> on the stand), but never more than the flight planned by SimBrief plus a margin:
 moving one's aircraft back on its route again and again (or leaving a flight running) cannot inflate the hours.
@@ -18,6 +19,7 @@ from lib.engine import aware, utcnow
 MARGIN = 1.20
 GROUND_ALLOWANCE_S = 20 * 60
 MAX_S = 24 * 3600
+FLOWN_SHARE = 0.5  # part of the planned flight time really spent between the take-off and the stand of arrival
 # projection to read only what is needed (the last waypoint carries the planned flight time)
 PROJECTION = {"phase": 1, "returned_to_stand": 1, "block_off_at": 1, "block_on_at": 1, "route": {"$slice": -1}, "hold_s": 1, "takeoff_at": 1,
               "control_s": 1, "controllers": 1, "pilot_id": 1}
@@ -36,8 +38,21 @@ def finished(f: dict) -> bool:
     return f.get("phase") == "termine" and bool(f.get("block_on_at")) and not f.get("returned_to_stand")
 
 
+def skipped(f: dict) -> bool:
+    """The aircraft was moved along its route to arrive at once: less than half of the planned flight time was spent.
+    Old flights without a take-off time are measured from the stand."""
+    off, on = aware(f.get("takeoff_at") or f.get("block_off_at")), aware(f.get("block_on_at"))
+    planned = float(((f.get("route") or [{}])[-1]).get("cum_s") or 0)
+    return bool(off and on) and (on - off).total_seconds() < planned * FLOWN_SHARE
+
+
+def counts(f: dict) -> bool:
+    """Finished and flown for real: the only flights in the profiles, the ranking, the companies and the badges."""
+    return finished(f) and not skipped(f)
+
+
 def counted_hours(f: dict) -> float:
-    if not finished(f):
+    if not counts(f):
         return 0.0
     off, on = aware(f.get("block_off_at")), aware(f.get("block_on_at"))
     if not off or not on:
@@ -48,18 +63,13 @@ def counted_hours(f: dict) -> float:
 
 # ---------- what earns credits ----------
 
-FLOWN_SHARE = 0.5  # part of the planned flight time really spent between the take-off and the stand of arrival
 HOLD_PAID_S = 30 * 60  # holds paid at most
 MIN_CONTROL_S = 5 * 60  # for the credits of a badge
 
 
 def really_flown(f: dict) -> bool:
-    """Finished, and flown for real: an aircraft moved along its route to arrive at once earns nothing."""
-    off, on = aware(f.get("takeoff_at")), aware(f.get("block_on_at"))
-    if not finished(f) or not off or not on:
-        return False
-    planned = float((f.get("route") or [{}])[-1].get("cum_s") or 0)
-    return (on - off).total_seconds() >= planned * FLOWN_SHARE
+    """What may earn credits: a flight that counts, with a known take-off."""
+    return counts(f) and bool(f.get("takeoff_at"))
 
 
 def controlled_hours(f: dict) -> float:
@@ -100,13 +110,10 @@ async def running_atc(user_id: str | None = None) -> dict[str, float]:
     return out
 
 
-async def recount_atc() -> None:
-    """Once: the old counter ran whenever the radar was open in ATC mode, even without any frequency. The hours are
-    computed again from the journal of openings and closings; the old figure is kept in `atc_seconds_before`."""
-    if await real_db.settings.find_one({"_id": "atc_hours_from_positions"}, {"_id": 1}):
-        return
+async def journal() -> list[dict]:
+    """Every closed session of the controllers, read again from the journal of openings, handovers and closings."""
     held: dict[str, tuple[str, datetime]] = {}  # callsign -> (controller, opening)
-    spans: dict[str, list[tuple[datetime, datetime]]] = {}
+    out: list[dict] = []
     async for e in real_db.events.find({"type": "atc", "details": {"$type": "string"}},
                                        {"_id": 0, "label": 1, "details": 1, "actor_id": 1, "at": 1}).sort("at", 1):
         words, at = e["details"].split(), aware(e["at"])
@@ -116,7 +123,18 @@ async def recount_atc() -> None:
             held[words[2]] = (e["actor_id"], at)
         elif e["label"].startswith(("Fermeture de position ATC", "Position ATC fermée", "Position ATC libérée")) and words:
             if opened := held.pop(words[0], None):
-                spans.setdefault(opened[0], []).append((opened[1], at))
+                out.append({"user_id": opened[0], "callsign": words[0], "start": opened[1], "end": at, "lost": "connexion perdue" in e["label"]})
+    return out
+
+
+async def recount_atc() -> None:
+    """Once: the old counter ran whenever the radar was open in ATC mode, even without any frequency. The hours are
+    computed again from the journal of openings and closings; the old figure is kept in `atc_seconds_before`."""
+    if await real_db.settings.find_one({"_id": "atc_hours_from_positions"}, {"_id": 1}):
+        return
+    spans: dict[str, list[tuple[datetime, datetime]]] = {}
+    for s in await journal():
+        spans.setdefault(s["user_id"], []).append((s["start"], s["end"]))
     async for u in real_db.users.find({"$or": [{"atc_seconds": {"$gt": 0}}, {"id": {"$in": list(spans)}}],
                                        "atc_seconds_before": {"$exists": False}}, {"_id": 0, "id": 1, "atc_seconds": 1}):
         total, until = 0.0, None

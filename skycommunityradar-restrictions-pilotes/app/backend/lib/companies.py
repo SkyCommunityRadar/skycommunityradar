@@ -12,7 +12,7 @@ from lib.badges import COMPANY
 from lib.db import db, world
 from lib.discord_roles import access_of
 from lib.engine import ACTIVE, aware, utcnow
-from lib.hours import PROJECTION, counted_hours, finished
+from lib.hours import PROJECTION, counted_hours, counts
 
 FLIGHT = {"_id": 0, "id": 1, "callsign": 1, "pilot_id": 1, "pilot_name": 1, "aircraft_type": 1, "departure": 1,
           "arrival": 1, "phase": 1, "block_off_at": 1, "block_on_at": 1, "created_at": 1, "company": 1, **PROJECTION}
@@ -76,8 +76,8 @@ async def flights_of(company_id: str, pilot_id: str | None = None) -> list[dict]
 
 
 def totals(flights: list[dict]) -> dict:
-    """Hours and flights under the company, in all and over the last 30 days. Only finished flights count."""
-    since, done = utcnow() - timedelta(days=30), [f for f in flights if finished(f)]
+    """Hours and flights under the company, in all and over the last 30 days. Only the flights that count (lib/hours)."""
+    since, done = utcnow() - timedelta(days=30), [f for f in flights if counts(f)]
     recent = [f for f in done if aware(f["block_on_at"]) >= since]
     return {"flights": len(done), "hours": round(sum(map(counted_hours, done)), 1),
             "flights_30d": len(recent), "hours_30d": round(sum(map(counted_hours, recent)), 1),

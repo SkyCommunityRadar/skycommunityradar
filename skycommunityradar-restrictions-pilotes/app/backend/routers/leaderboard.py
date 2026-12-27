@@ -9,7 +9,7 @@ from lib.auth import current_user
 from lib.db import db, set_world
 from lib.discord_roles import access_of, held_roles
 from lib.engine import aware, utcnow
-from lib.hours import PROJECTION as HOURS_PROJECTION, counted_hours, finished, running_atc
+from lib.hours import PROJECTION as HOURS_PROJECTION, counted_hours, counts, running_atc
 from models.schemas import Leaderboard, LeaderEntry
 from routers.common import avatar_url
 
@@ -61,7 +61,7 @@ async def leaderboard(user: dict = Depends(current_user)):
     agg: dict[str, dict] = {}
     async for f in db.flights.find({"phase": "termine", "block_on_at": {"$ne": None}, "training": {"$ne": True}},
                                    {"_id": 0, "pilot_id": 1, **HOURS_PROJECTION}):
-        if not finished(f):
+        if not counts(f):
             continue
         a = agg.setdefault(f["pilot_id"], {"hours": 0.0, "flights": 0, "days": set()})
         a["hours"] += counted_hours(f)  # capped to the planned flight + margin (lib/hours)

@@ -54,6 +54,8 @@ Notes tenues au fur et à mesure, pour préparer le compte rendu de sortie.
 - **Verrouiller sa fréquence** : un contrôleur peut fermer son salon vocal aux nouveaux venus depuis le site (urgence…), puis le rouvrir. Ceux qui sont déjà dedans restent. Les autres membres voient « Fréquence verrouillée par le contrôleur ». Lui seul peut le faire, sur sa propre fréquence. **Ne marche qu'une fois le bot mis à jour** : voir `docs/BOT-VERROUILLAGE.md`. La liaison actuelle avec le bot ne change pas.
 - **Déplacer un avion sur la carte (contrôleur)** : trois boutons clairs. « Replacer sur sa route » : l'avion suit la souris sur sa route, un clic à côté est refusé. « Placer librement » : l'avion s'arrête, puis « Continuer » lui fait rejoindre sa route en direct vers le point choisi (noté comme un direct). « Mettre en pause » / « Continuer ».
 - **Position confirmée par le pilote** : quand le contrôleur déplace un avion, son pilote reçoit un message avec « Confirmer » et « Mauvaise position ». Le contrôleur voit la réponse. Rien n'est bloqué en attendant.
+- **Vols sautés** : un vol terminé en moins de la moitié du temps prévu ne compte plus (nombre de vols, heures, classement, compagnie, badges). Il reste dans l'historique, et le pilote est prévenu sur la fiche du vol. Les anciens vols sont jugés de la même façon ; les badges déjà gagnés restent.
+- **Recaler depuis un point, sur téléphone** : la liste des points n'est plus coupée, le bouton « Recaler » est en dessous sur toute la largeur.
 - **Recalage par le pilote contrôlé** : en vol, il peut corriger lui-même sa position le long de sa route (25 NM maximum en route, 10 NM en approche, une fois par minute, 100 NM vers l'avant sur tout le vol). Le contrôleur est prévenu et garde la main pendant un vecteur ou une attente.
 - **Avis dès la fermeture d'une fréquence** : quand un contrôleur ferme, les pilotes en vol qu'il a contrôlés peuvent donner leur avis tout de suite, ou plus tard.
 - **Compte Créateur** : ses avis sont publiés tout de suite, ses changements du planning sont appliqués sans validation (sur tous les créneaux), ses signalements sont validés d'office et il annule ses pré-ouvertures sans demande. Il peut aussi passer de Pilote à ATC à tout moment, et voler et contrôler en même temps.
@@ -139,6 +141,7 @@ Notes tenues au fur et à mesure, pour préparer le compte rendu de sortie.
 
 - **Nouvelle page « Événements »** dans le menu : les soirées à venir et les soirées passées, avec la date, l'heure UTC et l'heure chez soi, les aéroports, une image et une description.
 - **Inscriptions** : on s'inscrit comme pilote, ou on prend une position de contrôle (approche, tour ou sol de chaque aéroport). Une position n'a qu'un seul contrôleur, et les niveaux ATC s'appliquent. On peut changer d'avis ou se désinscrire jusqu'à la fin.
+- **Positions au choix** : à la création, on choisit pour chaque aéroport les positions ouvertes (approche, tour, sol, ou aucune), et une ligne « Tous » règle tous les aéroports d'un coup. Le choix reste modifiable, sauf pour une position déjà prise. 12 aéroports au plus (6 avant).
 - **Création** par le Créateur, les administrateurs, le Responsable ATC et le Responsable Pilotes. Ils peuvent modifier, annuler, ou retirer un inscrit.
 - **Cloche** : tout le monde est prévenu d'un nouvel événement ; les inscrits le sont aussi d'un changement d'horaire, d'une annulation, et une heure avant le début.
 - Les événements n'existent pas en formation, et rien n'est envoyé au bot Discord.
@@ -147,9 +150,11 @@ Notes tenues au fur et à mesure, pour préparer le compte rendu de sortie.
 
 - **Heures ATC** : comptées en continu, de l'ouverture à la fermeture de la fréquence. Les anciennes heures sont recalculées une fois à partir du journal ; l'ancien chiffre est conservé.
 - **Heures de vol** : comptées seulement quand le pilote touche « Terminer le vol ». Un rappel s'affiche à l'arrivée au parking.
-- **Niveaux ATC** : Débutant (petits et moyens aéroports), Confirmé (grands aéroports, dès 15 vols contrôlés), Expert (centres, dès 50 vols contrôlés et 3,5/5 de moyenne à partir de 3 avis). Un débutant peut ouvrir la tour ou le sol d'un grand aéroport si un Confirmé ou un Expert tient l'approche.
+- **Niveaux ATC** : Débutant (petits et moyens aéroports), Confirmé (grands aéroports : 15 vols contrôlés, 8 sessions et 3/5 de moyenne), Expert (centres : 50 vols contrôlés, 25 sessions et 4/5 de moyenne). La note compte à partir de 3 avis. Un débutant peut ouvrir la tour ou le sol d'un grand aéroport si un Confirmé ou un Expert tient l'approche.
+- **Sessions** : une session compte quand la fréquence reste ouverte au moins 30 minutes, avec au moins un avion d'un autre pilote. Une coupure suivie d'une reprise reste la même session. Les sessions d'avant sont retrouvées une fois dans le journal, au premier démarrage.
+- **Baisse de niveau sans pratique** : sans session pendant 45 jours, un contrôleur descend d'un niveau ; après 90 jours, il redevient Débutant. Il est prévenu dans la cloche 7 jours avant. Il remonte d'un niveau toutes les 3 sessions. Une absence acceptée protège l'accès, pas le niveau. Un niveau fixé à la main ne baisse pas. Les deux délais se changent dans Activité → ATC → Réglages.
 - **Un cadenas explique pourquoi** une position est refusée et ce qu'il manque. Même règle pour les pré-ouvertures et le planning. La formation reste libre.
-- **Réglages des niveaux** dans Activité › ATC › Réglages, pour les administrateurs et le Responsable ATC : nombre de vols, note, liste des 209 grands aéroports, niveau d'un membre fixé à la main.
+- **Réglages des niveaux** dans Activité › ATC › Réglages, pour les administrateurs et le Responsable ATC : nombre de vols, nombre de sessions, note de chaque niveau, liste des 209 grands aéroports, niveau d'un membre fixé à la main.
 - Le titre d'heures « Contrôleur confirmé » s'appelle maintenant « Contrôleur régulier », pour ne pas le confondre avec le niveau Confirmé.
 
 ## Vérification générale avant publication
@@ -184,7 +189,8 @@ Notes tenues au fur et à mesure, pour préparer le compte rendu de sortie.
 
 ## Partenaire
 
-- **Bandeau M-Heberge** : une ligne fine en haut du radar, qui ouvre https://m-heberge.com dans un nouvel onglet. Une croix la cache jusqu'à la prochaine visite. Absent en formation.
+- **Bandeau M-Heberge** : une ligne fine en haut du radar, qui ouvre https://m-heberge.com dans un nouvel onglet. Une croix la cache jusqu'à la prochaine visite. Absent en formation. Ses couleurs suivent le thème du site (Noël, Halloween, Pâques).
+- **Rôle Partenaire** : le rôle Discord Partenaire affiche un badge « Partenaire » sur le profil et dans les listes. Il ne donne aucun droit.
 
 ## Nouveau nom
 

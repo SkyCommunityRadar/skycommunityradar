@@ -271,6 +271,7 @@ class FlightDetail(FlightSummary):
     step_next: str | None = None
     pilot_moves_left: int | None = None   # pilote propriétaire seulement : déplacements restants (fenêtre glissante)
     pilot_moves_wait_min: int = 0         # minutes avant le prochain déplacement si la limite est atteinte
+    skipped: bool = False  # at the stand of arrival after less than half of the planned time: will not count (lib/hours)
     controller_name: str | None = None
     controller_callsign: str | None = None
     is_controller: bool = False

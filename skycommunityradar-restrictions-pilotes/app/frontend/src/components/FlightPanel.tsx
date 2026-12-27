@@ -87,7 +87,10 @@ export default function FlightPanel({
         {f.company && !f.company.pay && f.company.controlled_min != null && f.phase !== "termine" && (
           <p className="flex items-center justify-between gap-3 rounded-md bg-secondary/60 px-2.5 py-1.5 text-xs text-muted-foreground" data-testid="flight-controlled"><span>{tr("Temps avec un contrôleur, payé quand le vol est terminé")}</span><span className="shrink-0 font-mono font-semibold text-foreground">{tr("{0} min", [f.company.controlled_min])}</span></p>
         )}
-        {f.is_owner && f.phase === "parking" && !f.returned_to_stand && (
+        {f.skipped && (
+          <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-xs text-amber-200" data-testid="flight-skipped">{tr("Ce vol ne compte pas : moins de la moitié du temps prévu a été volée. Il reste dans l'historique, sans heures ni badges.")}</p>
+        )}
+        {f.is_owner && f.phase === "parking" && !f.returned_to_stand && !f.skipped && (
           <p className="rounded-md border border-sky-500/40 bg-sky-500/10 px-2.5 py-2 text-xs text-sky-100" data-testid="flight-finish-hint">{tr("Touchez « Terminer le vol » : c'est là que vos heures sont comptées.")}</p>
         )}
         <div className="flex items-center justify-between gap-2">

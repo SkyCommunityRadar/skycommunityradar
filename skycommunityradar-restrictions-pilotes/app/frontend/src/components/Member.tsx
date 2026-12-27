@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Building2, Crown, GraduationCap, Plane, RadioTower, ShieldCheck, UserCog, type LucideIcon } from "lucide-react";
+import { Building2, Crown, GraduationCap, Handshake, Plane, RadioTower, ShieldCheck, UserCog, type LucideIcon } from "lucide-react";
 import { frameStyle, type Look } from "@/components/Style";
 import { tr } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 const ROLES: Record<string, { label: string; icon: LucideIcon; cls: string }> = {
   creator: { label: "Créateur", icon: Crown, cls: "border-amber-400/40 bg-amber-400/10 text-amber-300" },
   admin: { label: "Administrateur", icon: ShieldCheck, cls: "border-rose-400/40 bg-rose-500/10 text-rose-300" },
+  partner: { label: "Partenaire", icon: Handshake, cls: "border-fuchsia-400/40 bg-fuchsia-500/10 text-fuchsia-300" },
   atc_lead: { label: "Responsable ATC", icon: UserCog, cls: "border-violet-400/40 bg-violet-500/10 text-violet-300" },
   pilot_lead: { label: "Responsable Pilotes", icon: UserCog, cls: "border-cyan-400/40 bg-cyan-500/10 text-cyan-300" },
   ceo: { label: "CEO", icon: Building2, cls: "border-amber-400/40 bg-amber-500/10 text-amber-300" },

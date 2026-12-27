@@ -26,7 +26,7 @@ RESERVED_NAMES = {"admin", "administrateur", "administrator", "staff", "modérat
 class TestLoginIn(BaseModel):
     discord_id: str = Field(pattern=r"^[0-9]{5,25}$")
     display_name: str = Field(min_length=2, max_length=40, pattern=r"^[^<>]+$")
-    roles: list[Literal["pilote", "atc", "atc_lead", "pilot_lead", "admin", "ceo", "instructor_atc", "instructor_pilot"]] = []
+    roles: list[Literal["pilote", "atc", "atc_lead", "pilot_lead", "admin", "ceo", "instructor_atc", "instructor_pilot", "partner"]] = []
 
 
 def test_login_enabled() -> bool:
@@ -43,7 +43,8 @@ async def test_login(body: TestLoginIn, response: Response, request: Request):
         raise HTTPException(404, "Not Found")
     role_ids = {"pilote": ROLE_PILOTE, "atc": ROLE_ATC, "atc_lead": ROLE_ATC_LEAD, "admin": ROLE_ADMIN,
                 "pilot_lead": discord_roles.ROLE_PILOT_LEAD, "ceo": discord_roles.ROLE_CEO,
-                "instructor_atc": discord_roles.ROLE_INSTRUCTOR_ATC, "instructor_pilot": discord_roles.ROLE_INSTRUCTOR_PILOT}
+                "instructor_atc": discord_roles.ROLE_INSTRUCTOR_ATC, "instructor_pilot": discord_roles.ROLE_INSTRUCTOR_PILOT,
+                "partner": discord_roles.ROLE_PARTNER}
     user = await upsert_discord_user(body.discord_id, {"display_name": body.display_name,
                                                        "discord_username": body.display_name},
                                      [role_ids[r] for r in body.roles])

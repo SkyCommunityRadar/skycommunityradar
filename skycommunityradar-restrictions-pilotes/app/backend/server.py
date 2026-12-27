@@ -20,6 +20,7 @@ if len(os.environ.get("JWT_SECRET", "")) < 32:
 # MongoDB connection
 from lib.db import client, ensure_indexes  # noqa: E402
 from lib.engine import utcnow  # noqa: E402
+from lib.atc_levels import recount_sessions  # noqa: E402
 from lib.hours import recount_atc  # noqa: E402
 from lib.ticker import run_forever  # noqa: E402
 from lib import dm  # noqa: E402
@@ -32,6 +33,7 @@ from routers import admin, airports, auth, flights, leaderboard, simbrief, strip
 async def lifespan(app: FastAPI):
     app.state.index_task = asyncio.create_task(ensure_indexes())  # background: a big index build must not block boot
     app.state.engine_task = asyncio.create_task(run_forever())
+    app.state.sessions_task = asyncio.create_task(recount_sessions())  # once: past sessions, for the ATC levels
     app.state.recount_task = asyncio.create_task(recount_atc())  # once: hours of control from the openings and closings
     app.state.dm_task = asyncio.create_task(dm.run_forever())  # MP Discord (lib/dm)
     app.state.access_task = asyncio.create_task(refresh_access())  # once: roles added to the site since the last start

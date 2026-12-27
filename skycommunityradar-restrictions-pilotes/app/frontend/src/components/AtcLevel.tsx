@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { apiGet, apiPut } from "@/lib/api";
 import { errMsg } from "@/lib/hooks";
-import { tr, trServer } from "@/lib/i18n";
+import { locale, tr, trServer } from "@/lib/i18n";
 import type { AtcLevel, AtcLevelSettings, MemberActivity } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -24,12 +24,24 @@ export function LevelMark({ level, className }: { level: 1 | 2 | 3; className?: 
   );
 }
 
+const num = (n: number) => n.toLocaleString(locale());
+
 export function levelNext(l: AtcLevel): string {
   if (l.free) return tr("Aucune limite avec votre rôle.");
   if (!l.next) return tr("Vous pouvez ouvrir toutes les positions.");
-  if (l.next.missing > 0) return tr(l.next.missing > 1 ? "Encore {0} vols à contrôler pour le niveau {1}." : "Encore {0} vol à contrôler pour le niveau {1}.", [l.next.missing, tr(l.next.name)]);
-  if (l.next.rating) return tr("Il faut une note moyenne de {0}/5 pour le niveau {1}.", [l.next.rating, tr(l.next.name)]);
+  const { missing: v, missing_sessions: s } = l.next;
+  const left = [v > 0 && tr(v > 1 ? "{0} vols à contrôler" : "{0} vol à contrôler", [v]), s > 0 && tr(s > 1 ? "{0} sessions" : "{0} session", [s])].filter(Boolean) as string[];
+  if (left.length) return tr(left.length > 1 ? "Niveau {0} : encore {1} et {2}." : "Niveau {0} : encore {1}.", [tr(l.next.name), ...left]);
+  if (l.next.rating) return tr("Il faut une note moyenne de {0}/5 pour le niveau {1}.", [num(l.next.rating), tr(l.next.name)]);
   return tr("Niveau fixé par le Responsable ATC.");
+}
+
+/** Lack of practice: the level has gone down, or will within a week. */
+function practice(l: AtcLevel): string | null {
+  if (l.free || l.manual) return null;
+  const at = l.drop_at ? new Date(l.drop_at) : null;
+  if (at && at.getTime() - Date.now() < 7 * 86_400_000) return tr("Contrôlez avant le {0} pour garder votre niveau.", [at.toLocaleDateString(locale(), { day: "2-digit", month: "2-digit" })]);
+  return l.lost > 0 ? tr("Niveau baissé faute de pratique.") : null;
 }
 
 /** Own level, above the opening form. */
@@ -38,7 +50,7 @@ export function MyLevel() {
   if (!q.data) return null;
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground" data-testid="my-atc-level">
-      <LevelMark level={q.data.level} /> <span className="min-w-0 flex-1">{levelNext(q.data)}</span>
+      <LevelMark level={q.data.level} /> <span className="min-w-0 flex-1">{[practice(q.data), levelNext(q.data)].filter(Boolean).join(" ")}</span>
     </div>
   );
 }
@@ -51,13 +63,22 @@ export function LevelBlock({ why }: { why: string }) {
   );
 }
 
+type Edit = Pick<AtcLevelSettings, Need> & { big: string[] };
+type Need = "drop_days" | "drop_all_days" | "confirme" | "sessions_confirme" | "rating_confirme" | "expert" | "sessions_expert" | "rating";
+/** What each level asks for: flights, sessions, rating. */
+type Field = [Need, string, number, number, number];
+const DROPS: Field[] = [["drop_days", "Un niveau de moins (jours)", 7, 365, 1], ["drop_all_days", "Retour à Débutant (jours)", 8, 730, 1]];
+const NEEDS: [2 | 3, Field[]][] = [
+  [2, [["confirme", "Vols contrôlés", 0, 1000, 1], ["sessions_confirme", "Sessions", 0, 1000, 1], ["rating_confirme", "Note minimale", 1, 5, 0.1]]],
+  [3, [["expert", "Vols contrôlés", 1, 5000, 1], ["sessions_expert", "Sessions", 0, 5000, 1], ["rating", "Note minimale", 1, 5, 0.1]]],
+];
 const FIELD = "rounded border border-border bg-background px-2 py-1 font-mono";
 
 /** Thresholds and big airports, for the Responsable ATC and the administrators. */
 export function LevelSettings() {
   const qc = useQueryClient();
   const q = useQuery<AtcLevelSettings>({ queryKey: ["atc-level-settings"], queryFn: () => apiGet<AtcLevelSettings>("/atc/levels") });
-  const [edit, setEdit] = useState<{ confirme: number; expert: number; rating: number; big: string[] } | null>(null);
+  const [edit, setEdit] = useState<Edit | null>(null);
   const [add, setAdd] = useState("");
   const [all, setAll] = useState(false);
   const save = useMutation({
@@ -81,26 +102,38 @@ export function LevelSettings() {
     if (edit && codes.length) setEdit({ ...edit, big: [...edit.big, ...new Set(codes)].sort() });
     setAdd("");
   };
+  const field = ([k, l, min, max, step]: Field) => edit && (
+    <label key={k} className="min-w-0 space-y-1">
+      <span className="block text-[11px] text-muted-foreground">{tr(l)}</span>
+      <input type="number" min={min} max={max} step={step} value={edit[k]} onChange={(e) => setEdit({ ...edit, [k]: +e.target.value })} className={cn(FIELD, "w-full")} data-testid={`atc-level-${k}`} />
+    </label>
+  );
   return (
     <div className="space-y-3 rounded-xl border border-border bg-card p-4 text-sm" data-testid="atc-level-settings">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <p className="font-semibold">{tr("Niveaux ATC")}</p>
-        {!edit && <Button size="sm" variant="outline" onClick={() => setEdit({ confirme: s.confirme, expert: s.expert, rating: s.rating, big: s.big.map((b) => b.icao) })} data-testid="atc-level-edit"><Settings2 className="h-3.5 w-3.5" /> {tr("Modifier")}</Button>}
+        {!edit && <Button size="sm" variant="outline" onClick={() => setEdit({ confirme: s.confirme, sessions_confirme: s.sessions_confirme, rating_confirme: s.rating_confirme, expert: s.expert, sessions_expert: s.sessions_expert, rating: s.rating, drop_days: s.drop_days, drop_all_days: s.drop_all_days, big: s.big.map((b) => b.icao) })} data-testid="atc-level-edit"><Settings2 className="h-3.5 w-3.5" /> {tr("Modifier")}</Button>}
       </div>
       <ul className="grid grid-cols-1 gap-2 md:grid-cols-3">
         <li className="space-y-1.5 rounded-lg border border-border p-3"><LevelMark level={1} /><p className="text-xs text-muted-foreground">{tr("Approche, tour et sol des petits et moyens aéroports.")}</p></li>
-        <li className="space-y-1.5 rounded-lg border border-border p-3"><LevelMark level={2} /><p className="text-xs text-muted-foreground">{tr("Les grands aéroports aussi, à partir de {0} vols contrôlés.", [s.confirme])}</p></li>
-        <li className="space-y-1.5 rounded-lg border border-border p-3"><LevelMark level={3} /><p className="text-xs text-muted-foreground">{tr("Les centres aussi, à partir de {0} vols contrôlés et {1}/5 de moyenne.", [s.expert, s.rating])}</p></li>
+        <li className="space-y-1.5 rounded-lg border border-border p-3"><LevelMark level={2} /><p className="text-xs text-muted-foreground">{tr("Les grands aéroports aussi : {0} vols contrôlés, {1} sessions et {2}/5 de moyenne.", [s.confirme, s.sessions_confirme, num(s.rating_confirme)])}</p></li>
+        <li className="space-y-1.5 rounded-lg border border-border p-3"><LevelMark level={3} /><p className="text-xs text-muted-foreground">{tr("Les centres aussi : {0} vols contrôlés, {1} sessions et {2}/5 de moyenne.", [s.expert, s.sessions_expert, num(s.rating)])}</p></li>
       </ul>
       <p className="text-xs text-muted-foreground">{tr("Un débutant peut ouvrir la tour ou le sol d'un grand aéroport quand un contrôleur Confirmé ou Expert tient l'approche.")}</p>
+      <p className="text-xs text-muted-foreground">{tr("Une session compte quand la fréquence reste ouverte au moins 30 minutes, avec au moins un avion d'un autre pilote. La note compte à partir de 3 avis.")}</p>
+      <p className="text-xs text-muted-foreground" data-testid="atc-level-drop">{tr("Sans session pendant {0} jours, un contrôleur descend d'un niveau. Après {1} jours, il redevient Débutant. Il remonte d'un niveau toutes les 3 sessions. Un niveau fixé à la main ne baisse pas.", [s.drop_days, s.drop_all_days])}</p>
       {edit && (
-        <div className="flex flex-wrap items-end gap-3">
-          {([["confirme", "Vols pour Confirmé", 0, 1000, 1], ["expert", "Vols pour Expert", 1, 5000, 1], ["rating", "Note minimale pour Expert", 1, 5, 0.1]] as const).map(([k, l, min, max, step]) => (
-            <label key={k} className="space-y-1">
-              <span className="block text-[11px] text-muted-foreground">{tr(l)}</span>
-              <input type="number" min={min} max={max} step={step} value={edit[k]} onChange={(e) => setEdit({ ...edit, [k]: +e.target.value })} className={cn(FIELD, "w-28")} data-testid={`atc-level-${k}`} />
-            </label>
+        <div className="grid gap-2 md:grid-cols-2">
+          {NEEDS.map(([level, fields]) => (
+            <fieldset key={level} className="min-w-0 space-y-2 rounded-lg border border-border p-3">
+              <LevelMark level={level} />
+              <div className="grid grid-cols-3 items-end gap-2">{fields.map(field)}</div>
+            </fieldset>
           ))}
+          <fieldset className="min-w-0 space-y-2 rounded-lg border border-border p-3">
+            <p className="text-xs font-semibold">{tr("Baisse de niveau sans session")}</p>
+            <div className="grid grid-cols-2 items-end gap-2">{DROPS.map(field)}</div>
+          </fieldset>
         </div>
       )}
       <div className="space-y-2">
@@ -145,6 +178,9 @@ export function LevelPick({ m }: { m: MemberActivity }) {
     <div className="flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
       <span className="font-semibold text-foreground">{tr("Niveau ATC")}</span>
       <span>{tr(l.controlled > 1 ? "{0} vols contrôlés" : "{0} vol contrôlé", [l.controlled])}</span>
+      <span>{tr(l.sessions > 1 ? "{0} sessions" : "{0} session", [l.sessions])}</span>
+      {l.rating != null && <span>{num(l.rating)}/5</span>}
+      {!l.free && !l.manual && l.lost > 0 && <span className="text-amber-300">{tr("Niveau baissé faute de pratique.")}</span>}
       {!l.free && (
         <select value={l.manual ?? ""} disabled={set.isPending} onChange={(e) => set.mutate(e.target.value ? +e.target.value : null)} aria-label={tr("Niveau de {0}", [m.display_name])} className="rounded border border-border bg-background px-1.5 py-1 text-foreground" data-testid={`member-${m.id}-level`}>
           <option value="">{tr("Automatique ({0})", [tr(NAME[l.auto])])}</option>

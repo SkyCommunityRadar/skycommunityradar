@@ -21,7 +21,7 @@ from routers.common import avatar_url
 
 router = APIRouter(prefix="/community-events", tags=["community-events"])
 Id = Annotated[str, Path(pattern=r"^[A-Za-z0-9-]{8,40}$")]
-MAX_AIRPORTS, MAX_HOURS, MAX_DAYS, IMAGE_BYTES = 6, 24, 180, 165_000
+MAX_AIRPORTS, MAX_HOURS, MAX_DAYS, IMAGE_BYTES = 12, 24, 180, 165_000
 
 
 class EventIn(BaseModel):
@@ -30,6 +30,8 @@ class EventIn(BaseModel):
     start: AwareDatetime
     end: AwareDatetime
     airports: list[str] = Field(min_length=1, max_length=MAX_AIRPORTS)
+    # positions open to registration; an airport may have none. Left out: the choice is not changed (all of them at first)
+    posts: list[Annotated[str, Field(pattern=r"^[A-Z0-9]{4}_(APP|TWR|GND)$")]] | None = Field(default=None, max_length=MAX_AIRPORTS * 3)
 
     @field_validator("title", "description")
     @classmethod
@@ -90,7 +92,15 @@ def _clean(body: EventIn, before: dict | None = None) -> dict:
         raise HTTPException(422, "La fin est déjà passée.")
     if body.start > now + timedelta(days=MAX_DAYS):
         raise HTTPException(422, f"Un événement s'annonce {MAX_DAYS} jours à l'avance au plus.")
-    return {"title": body.title, "description": body.description, "start": body.start, "end": body.end, "airports": codes}
+    every = meetings.posts({"airports": codes})
+    if body.posts is not None:
+        if set(body.posts) - set(every):
+            raise HTTPException(422, "Une position choisie ne correspond à aucun aéroport de l'événement.")
+        opened = [p for p in every if p in body.posts]
+    else:
+        kept = meetings.posts(before) if before else []
+        opened = [p for p in every if p in kept or p[:4] not in (before or {}).get("airports", [])]
+    return {"title": body.title, "description": body.description, "start": body.start, "end": body.end, "airports": codes, "open_posts": opened}
 
 
 def _card(e: dict, signups: list[dict], user: dict) -> dict:
@@ -151,9 +161,9 @@ async def edit(event_id: Id, body: EventIn, user: dict = Depends(staff)):
     e = await _event(event_id)
     _open(e)
     upd = _clean(body, e)
-    gone = [f"{c}_{t}" for c in set(e["airports"]) - set(upd["airports"]) for t in meetings.POSTS]
+    gone = [p for p in meetings.posts(e) if p not in upd["open_posts"]]
     if gone and (s := await db.event_signups.find_one({"event_id": e["id"], "post": {"$in": gone}}, {"_id": 0, "post": 1})):
-        raise HTTPException(409, f"Un contrôleur est inscrit sur {s['post']} : retirez-le avant d'enlever cet aéroport.")
+        raise HTTPException(409, f"Un contrôleur est inscrit sur {s['post']} : retirez-le avant d'enlever cette position.")
     if (upd["start"], upd["end"]) != (aware(e["start"]), aware(e["end"])):
         upd["moved_at"] = utcnow()
     await db.community_events.update_one({"id": e["id"]}, {"$set": upd})

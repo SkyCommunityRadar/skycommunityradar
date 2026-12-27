@@ -64,13 +64,15 @@ async def report(doc: dict, e: dict, user: dict) -> None:
 
 def lost(doc: dict, at: datetime) -> dict:
     """Kept on the member when their connection drops, see `resume`."""
-    return {"callsign": doc["callsign"], "since": doc.get("since") or doc["opened_at"], "traffic": doc.get("traffic") or [], "at": at}
+    return {"callsign": doc["callsign"], "since": doc.get("since") or doc["opened_at"], "traffic": doc.get("traffic") or [],
+            "mine": doc.get("mine") or doc["opened_at"], "at": at}
 
 
 async def resume(user_id: str, callsign: str, now: datetime) -> dict:
-    """Fields of a frequency that opens: those of the same frequency when it comes back after a lost connection."""
+    """Fields of a frequency that opens: those of the same frequency when it comes back after a lost connection.
+    `mine`: since when THIS controller holds it (sessions, lib/atc_levels); `since` also counts whoever held it before."""
     u = await db.users.find_one_and_update({"id": user_id}, {"$unset": {"atc_lost": ""}}, {"_id": 0, "atc_lost": 1})
     old = (u or {}).get("atc_lost")
     if old and old["callsign"] == callsign and now - aware(old["at"]) <= BACK_WITHIN:
-        return {"since": old["since"], "traffic": old["traffic"]}
-    return {"since": now, "traffic": []}
+        return {"since": old["since"], "traffic": old["traffic"], "mine": old.get("mine") or old["since"]}
+    return {"since": now, "traffic": [], "mine": now}

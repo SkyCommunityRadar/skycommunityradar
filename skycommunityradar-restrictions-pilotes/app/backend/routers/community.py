@@ -13,7 +13,7 @@ from lib.auth import is_creator, require
 from lib.db import db, set_world, world
 from lib.discord_roles import access_of, held_roles
 from lib.engine import aware, utcnow
-from lib.hours import PROJECTION as HOURS_PROJECTION, counted_hours, finished, running_atc
+from lib.hours import PROJECTION as HOURS_PROJECTION, counted_hours, counts, running_atc
 from lib.events import log_event
 from models.schemas import (HistoryEntry, Interaction, PublicProfile, PublicReview, Review, ReviewDecisionIn,
                             ReviewIn)
@@ -184,7 +184,7 @@ async def public_profile(user_id: str, user: dict = Depends(require("flight:read
         id=u["id"], display_name=u["display_name"], avatar_url=avatar_url(u), discord_username=u.get("discord_username"),
         atc_allowed=bool(u.get("atc_allowed")), atc_flights=len(controlled), level=level_for(hours),
         stars=min(5, int(hours // 10)), pilot_hours=round(hours, 1), atc_hours=round(atc_hours, 1),
-        flights=sum(map(finished, flights)),
+        flights=sum(map(counts, flights)),
         flights_cancelled=sum(1 for f in flights if f["phase"] == "annule"), rating=rating, reviews_count=count,
         reviews=[PublicReview(id=r["id"], author_name=r["author_name"], callsign=r["callsign"], target_role=r["target_role"],
                               rating=r["rating"], comment=r["comment"], created_at=aware(r["created_at"])) for r in reviews],
@@ -308,6 +308,7 @@ async def my_notifications(user: dict = Depends(require("flight:read"))):
                           "at": f["abandoned_at"], "href": f"/flights/{f['id']}"})
         items += await companies.notifications(user)
         items += await meetings.notifications(user)
+        items += await atc_levels.notifications(user)
     # signalements : reçus, clôturés (avec le mot de clôture), à traiter pour les responsables
     from routers.reports import report_notifications
     items += await report_notifications(user)
