@@ -84,7 +84,7 @@ function NotepadWindow({ userId, atc, training }: Props) {
   const [params] = useSearchParams();
   const KEY = ["notepad", userId, training]; // the training space has its own, empty notes
   const q = useQuery<Page[]>({ queryKey: KEY, queryFn: () => apiGet<Page[]>("/notepad"), staleTime: 5_000, refetchOnWindowFocus: true });
-  const [pages, setPages] = useState<Page[] | null>(q.data ?? null);
+  const [pages, setPages] = useState<Page[] | null>(q.data?.length ? q.data : null); // nothing written yet: a blank page is added below
   const [active, setActive] = useState(0);
   const [state, setState] = useState<"ok" | "wait" | "error">("ok");
   const [askDelete, setAskDelete] = useState(false);
@@ -107,7 +107,7 @@ function NotepadWindow({ userId, atc, training }: Props) {
     });
   }, [q.data]);
   useEffect(() => {
-    if (pages && active >= pages.length) setActive(pages.length - 1);
+    if (pages && active >= pages.length) setActive(Math.max(0, pages.length - 1));
   }, [pages, active]);
 
   // one page after the other: the server keeps them in the order they were first saved. A page stays in `dirty` until
