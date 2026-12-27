@@ -2,15 +2,15 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
 import { toast } from "sonner";
-import { Building2, CalendarDays, Check, ChevronLeft, ChevronRight, Clock, Globe2, Pencil, Radio, Trash2, X } from "lucide-react";
+import { Building2, CalendarClock, CalendarDays, Check, ChevronLeft, ChevronRight, Clock, Globe2, Pencil, Radio, Trash2, X } from "lucide-react";
 import AppShell from "@/components/AppShell";
 import { PageHead } from "@/components/Member";
 import { LevelBlock } from "@/components/AtcLevel";
 import { Button } from "@/components/ui/button";
-import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/api";
+import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from "@/lib/api";
 import { errMsg } from "@/lib/hooks";
 import { fmtDateTime } from "@/lib/phases";
-import type { FrequencyInfo, PlanningIn, PlanningRequest, PlanningSlot, User } from "@/lib/types";
+import type { FrequencyInfo, PlanningIn, PlanningRequest, PlanningRule, PlanningSlot, PlanningWeek, User } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 import { getLang, labels, locale, tr } from "@/lib/i18n";
@@ -44,15 +44,17 @@ function useDebounced<T>(v: T, ms = 350) {
 }
 
 /** Availability form — used to publish a new one, or to request a change of a published one. */
-function SlotForm({ initial, submitLabel, busy, onSubmit, onCancel, withReason }: {
+function SlotForm({ initial, submitLabel, busy, onSubmit, onCancel, withReason, from }: {
   initial?: Partial<PlanningIn>;
   submitLabel: string;
   busy: boolean;
   onSubmit: (b: PlanningIn & { reason?: string }) => void;
   onCancel?: () => void;
   withReason?: boolean;
+  /** first day still open to announcements */
+  from?: string;
 }) {
-  const [date, setDate] = useState(initial?.date ?? todayUtc());
+  const [date, setDate] = useState(initial?.date ?? from ?? todayUtc());
   const [kind, setKind] = useState<"airport" | "center">(initial?.kind ?? "airport");
   const [icao, setIcao] = useState(initial?.icao ?? "");
   const [position, setPosition] = useState<"APP" | "TWR" | "GND">((initial?.position as "APP") ?? "APP");
@@ -73,7 +75,8 @@ function SlotForm({ initial, submitLabel, busy, onSubmit, onCancel, withReason }
   useEffect(() => {
     if (!edited && info.data) setFreq(info.data.frequency ?? "");
   }, [info.data, edited]);
-  const valid = ready && !!info.data && FREQ_RE.test(freq) && end > start;
+  const late = !!from && date < from;
+  const valid = ready && !!info.data && FREQ_RE.test(freq) && end > start && !late;
 
   return (
     <form
@@ -102,7 +105,7 @@ function SlotForm({ initial, submitLabel, busy, onSubmit, onCancel, withReason }
       <div className="grid grid-cols-2 gap-2">
         <label className="space-y-1">
           <span className="text-[11px] text-muted-foreground">{tr("Jour (UTC)")}</span>
-          <input type="date" value={date} min={todayUtc()} onChange={(e) => setDate(e.target.value)} required className="w-full rounded-md border border-border bg-card px-2 py-1.5 text-sm outline-none focus:border-[color:var(--sc-accent)]" data-testid="planning-date" />
+          <input type="date" value={date} min={from ?? todayUtc()} onChange={(e) => setDate(e.target.value)} required className="w-full rounded-md border border-border bg-card px-2 py-1.5 text-sm outline-none focus:border-[color:var(--sc-accent)]" data-testid="planning-date" />
         </label>
         <label className="space-y-1">
           <span className="text-[11px] text-muted-foreground">{kind === "airport" ? tr("Aéroport (OACI)") : tr("Centre (OACI)")}</span>
@@ -159,6 +162,7 @@ function SlotForm({ initial, submitLabel, busy, onSubmit, onCancel, withReason }
         </p>
       )}
       {end <= start && <p className="text-xs text-red-400">{tr("L'heure de fin doit être après l'heure de début.")}</p>}
+      {late && <p className="text-xs text-red-400" data-testid="planning-late">{tr("Le planning de cette semaine est fermé. Prochain jour possible : {0}.", [label(from)])}</p>}
       {withReason && (
         <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} placeholder={tr("Motif de la modification (facultatif)")} className="w-full rounded-md border border-border bg-card px-2 py-1.5 text-sm outline-none focus:border-[color:var(--sc-accent)]" data-testid="planning-reason" />
       )}
@@ -358,6 +362,75 @@ function SlotRow({ s, me, now, onChanged }: { s: PlanningSlot; me: User; now: nu
   );
 }
 
+const MINE: Record<NonNullable<PlanningWeek["mine"]>, [string, string]> = {
+  a_inscrire: ["Fréquence à inscrire", "border-amber-400/40 bg-amber-500/10 text-amber-300"],
+  annoncee: ["Fréquence inscrite, à ouvrir", "border-sky-400/40 bg-sky-500/10 text-sky-300"],
+  tenue: ["Fréquence ouverte", "border-emerald-400/40 bg-emerald-500/10 text-emerald-300"],
+  absence: ["Absence déclarée", "border-border text-muted-foreground"],
+  attente: ["Absence en attente de validation", "border-border text-muted-foreground"],
+  manquee: ["Aucune fréquence inscrite", "border-red-400/40 bg-red-500/10 text-red-300"],
+};
+
+/** The obligation of the week: where the controller stands, and the deadline, which the responsables may move. */
+function WeekRule({ rule }: { rule: PlanningRule }) {
+  const qc = useQueryClient();
+  const [edit, setEdit] = useState<{ monday: string; day: string; time: string } | null>(null);
+  const save = useMutation({
+    mutationFn: (b: { monday: string; day: string | null; time: string | null }) => apiPut<PlanningRule>("/planning/week", b),
+    onSuccess: (r) => {
+      qc.setQueryData(["planning-week"], r);
+      setEdit(null);
+      toast.success(tr("Date limite enregistrée"));
+    },
+    onError: (e) => toast.error(errMsg(e)),
+  });
+  const weeks = rule.weeks.filter((w) => w.counted && (w.mine || rule.can_edit));
+  if (!weeks.length) return null;
+  const long = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+  const field = "min-w-0 rounded-md border border-border bg-background px-2 py-1.5 text-sm outline-none focus:border-[color:var(--sc-accent)]";
+  return (
+    <section className="overflow-hidden rounded-xl border border-border bg-card" data-testid="planning-rule">
+      <header className="border-b border-border px-4 py-3">
+        <h2 className="flex items-center gap-2 text-sm font-semibold"><CalendarClock className="h-4 w-4 text-[color:var(--sc-accent)]" />{tr("Une fréquence par semaine")}</h2>
+        <p className="mt-1 text-xs text-muted-foreground">{tr("Chaque ATC inscrit au moins une fréquence au planning avant la date limite, puis l'ouvre au moins 30 minutes sur l'horaire annoncé. Une ouverture non inscrite est un bonus. Sans absence déclarée, un signalement automatique est envoyé.")}</p>
+      </header>
+      {weeks.map((w) => {
+        const editing = edit?.monday === w.monday;
+        return (
+          <div key={w.monday} className="space-y-3 border-b border-border px-4 py-3 last:border-b-0" data-testid={`planning-rule-${w.monday}`}>
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+              <div className="min-w-0 flex-1 basis-60 leading-snug">
+                <p className="text-sm font-semibold">{tr("Semaine du {0} au {1}", [label(w.monday), label(addDays(w.monday, 6))])}</p>
+                <p className="text-xs text-muted-foreground">
+                  {tr(w.closed ? "Fermé depuis le {0} à {1} (heure de Paris)" : "À inscrire avant le {0} à {1} (heure de Paris)", [long(w.day), w.time])}
+                </p>
+              </div>
+              {w.mine && <span className={cn("rounded-md border px-2.5 py-1 text-xs font-semibold", MINE[w.mine][1])} data-testid="planning-rule-mine">{tr(MINE[w.mine][0])}</span>}
+              {rule.can_edit && !editing && (
+                <Button size="sm" variant="outline" onClick={() => setEdit({ monday: w.monday, day: w.day, time: w.time })} data-testid="planning-rule-edit"><Pencil className="h-3.5 w-3.5" />{" "}{tr("Changer la date limite")}</Button>
+              )}
+            </div>
+            {editing && (
+              <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); save.mutate(edit); }}>
+                <label className="space-y-1"><span className="block text-[11px] text-muted-foreground">{tr("Jour")}</span><input type="date" required value={edit.day} max={addDays(w.monday, 6)} onChange={(e) => setEdit({ ...edit, day: e.target.value })} className={field} data-testid="planning-rule-day" /></label>
+                <label className="space-y-1"><span className="block text-[11px] text-muted-foreground">{tr("Heure de Paris")}</span><input type="time" required value={edit.time} onChange={(e) => setEdit({ ...edit, time: e.target.value })} className={cn(field, "font-mono")} data-testid="planning-rule-time" /></label>
+                <Button type="submit" size="lg" disabled={save.isPending} data-testid="planning-rule-save">{tr("Enregistrer")}</Button>
+                {w.moved && <Button type="button" size="lg" variant="secondary" disabled={save.isPending} onClick={() => save.mutate({ monday: w.monday, day: null, time: null })} data-testid="planning-rule-default">{tr("Remettre au dimanche")}</Button>}
+                <Button type="button" size="lg" variant="outline" onClick={() => setEdit(null)}>{tr("Annuler")}</Button>
+              </form>
+            )}
+            {w.missing && (
+              <p className="text-xs text-muted-foreground" data-testid="planning-rule-missing">
+                {w.missing.length ? <><b className="text-foreground">{tr(w.closed ? "Rien au planning ({0}) :" : "Pas encore au planning ({0}) :", [w.missing.length])}</b>{" "}{w.missing.join(", ")}</> : tr("Tous les ATC concernés sont au planning.")}
+              </p>
+            )}
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
 /** What a pilot wants to know first: who controls now, and what opens next. */
 function Outlook({ slots }: { slots: PlanningSlot[] }) {
   const t = new Date().toISOString(), today = t.slice(0, 10), hm = t.slice(11, 16);
@@ -389,11 +462,11 @@ function PlanningView({ user }: { user: User }) {
   const q = useQuery<PlanningSlot[]>({ queryKey: ["planning", week], queryFn: () => apiGet(`/planning?start=${week}&days=7`), refetchInterval: 30_000 });
   const today = todayUtc(), thisWeek = mondayOf(today);
   const current = useQuery<PlanningSlot[]>({ queryKey: ["planning", thisWeek], queryFn: () => apiGet(`/planning?start=${thisWeek}&days=7`), refetchInterval: 30_000 });
+  const rule = useQuery<PlanningRule>({ queryKey: ["planning-week"], queryFn: () => apiGet("/planning/week"), refetchInterval: 60_000 });
   const canPublish = user.role === "atc" || user.role === "admin" || user.role === "instructeur";
   const lead = user.access.atc_lead || user.access.admin;
   const refresh = () => {
-    qc.invalidateQueries({ queryKey: ["planning"] });
-    qc.invalidateQueries({ queryKey: ["planning-requests"] });
+    for (const k of ["planning", "planning-requests", "planning-week"]) qc.invalidateQueries({ queryKey: [k] });
   };
   const create = useMutation({
     mutationFn: (b: PlanningIn) => apiPost<PlanningSlot>("/planning", b),
@@ -419,6 +492,7 @@ function PlanningView({ user }: { user: User }) {
       </PageHead>
 
       <Outlook slots={current.data ?? []} />
+      {rule.data && <WeekRule rule={rule.data} />}
 
       {/* pilots have nothing to publish: the week takes the whole width */}
       <div className={cn("grid items-start gap-4", canPublish && "grid-cols-1 xl:grid-cols-[20rem_1fr]")}>
@@ -426,7 +500,7 @@ function PlanningView({ user }: { user: User }) {
           <div className="space-y-4">
             <section className="space-y-3 rounded-xl border border-[color:var(--sc-primary)]/40 bg-gradient-to-b from-[color:var(--sc-glow)] to-card p-4" data-testid="planning-create">
               <h2 className="flex items-center gap-2 text-sm font-semibold"><Radio className="h-4 w-4 text-[color:var(--sc-accent)]" />{" "}{tr("Annoncer une disponibilité")}</h2>
-              <SlotForm submitLabel={tr("Publier")} busy={create.isPending} onSubmit={(b) => create.mutate(b)} />
+              <SlotForm key={String(rule.isSuccess)} from={lead ? undefined : rule.data?.open_from} submitLabel={tr("Publier")} busy={create.isPending} onSubmit={(b) => create.mutate(b)} />
               <p className="text-xs text-muted-foreground">{user.access.creator ? tr("Vos modifications sont appliquées tout de suite, sans validation.") : tr("Une fois publiée, toute modification passe par une demande validée par un administrateur ou le Responsable ATC.")}</p>
             </section>
             <RequestsPanel lead={lead} />

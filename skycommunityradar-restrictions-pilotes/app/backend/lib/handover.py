@@ -17,7 +17,7 @@ from lib.db import db
 from lib.engine import aware, utcnow
 from lib.events import log_event
 from lib.hours import add_atc_time
-from lib import atc_levels, discord_bot_client, early_close
+from lib import atc_levels, atc_week, discord_bot_client, early_close
 
 HANDOVER_S = 120
 FREQ_FILE = Path(__file__).resolve().parent.parent / "data" / "frequencies.json"
@@ -69,6 +69,7 @@ async def close_positions(docs: list[dict], reason: str, actor: dict | None) -> 
         end = min(now, aware(d["last_seen"]) or now) if reason == "connexion" else now
         await add_atc_time(d["user_id"], d["opened_at"], end)
         await atc_levels.add_session(d, end)
+        await atc_week.opened(d, end)
         if reason == "connexion":
             await db.users.update_one({"id": d["user_id"]}, {"$set": {"atc_lost": early_close.lost(d, now)}})
         who = actor or {"id": d["user_id"], "display_name": d["controller"], "role": "atc"}

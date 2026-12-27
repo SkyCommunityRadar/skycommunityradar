@@ -7,17 +7,16 @@ Administrators are not concerned: no warning, no report."""
 
 from datetime import datetime, timedelta
 
+from lib import auto_reports
 from lib.control import online_positions, responsible
 from lib.db import db, world
 from lib.discord_roles import access_of
 from lib.engine import ACTIVE, aware, utcnow
-from lib.events import log_event
 
 MIN_ALONE = 30  # minutes
 MIN_TRAFFIC = 60
 BACK_WITHIN = timedelta(minutes=15)  # same frequency reopened after a lost connection: its time goes on
 CATEGORY = "fermeture_anticipee"
-AUTHOR = "SkyRadar"
 
 
 async def _traffic(doc: dict, now: datetime) -> list[str]:
@@ -48,18 +47,11 @@ async def early(doc: dict, user: dict, now: datetime | None = None) -> dict | No
 
 
 async def report(doc: dict, e: dict, user: dict) -> None:
-    """The automatic report, for the Responsable ATC and the administrators. The controller sees it too. Once per frequency."""
-    now = utcnow()
+    """The automatic report, once per frequency."""
     why = f"{len(e['traffic'])} avion(s) sous son contrôle : {', '.join(e['traffic'])}" if e["traffic"] else "aucun trafic"
     text = f"{e['callsign']} fermée après {e['minutes']} min au lieu de {e['required']} min ({why})."
-    res = await db.reports.update_one({"id": f"auto-{doc['id']}"}, {"$setOnInsert": {
-        "kind": "atc", "flight_id": None, "callsign": e["callsign"], "author_id": None, "author_name": AUTHOR,
-        "target_id": user["id"], "target_name": user["display_name"], "category": CATEGORY, "comment": text,
-        "auto": {**e, "closed_at": now}, "status": "open", "created_at": now, "closed_at": None, "closed_by": None,
-        "close_comment": None}}, upsert=True)
-    if res.upserted_id is not None:
-        await log_event("signalement", "Signalement automatique : fréquence fermée trop tôt", None, None,
-                        f"{user['display_name']} — {text}")
+    made = await auto_reports.create(doc["id"], user, CATEGORY, text, {**e, "closed_at": utcnow()}, e["callsign"])
+    await auto_reports.alert([made] if made else [])
 
 
 def lost(doc: dict, at: datetime) -> dict:

@@ -9,7 +9,7 @@ import logging
 import os
 from datetime import timedelta
 
-from lib import badges, handover, money, training
+from lib import atc_week, badges, handover, money, training
 from lib.control import record_controllers
 from lib.tracks import record_tracks
 from lib.db import db, set_world, world
@@ -135,6 +135,7 @@ async def slow_sweep() -> None:
     from routers.atc import expire_preopenings
     await expire_preopenings()
     await sweep()
+    await atc_week.sweep()  # nothing on the planning, or announced and not opened
 
 
 async def run_forever() -> None:

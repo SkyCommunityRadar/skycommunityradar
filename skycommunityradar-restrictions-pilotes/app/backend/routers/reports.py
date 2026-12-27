@@ -19,11 +19,11 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from lib import auto_reports
 from lib import dm as private_messages
 from lib.activity import can_manage
 from lib.auth import is_creator, require
 from lib.db import db, world
-from lib.early_close import CATEGORY
 from lib.engine import aware, utcnow
 from lib.events import log_event
 
@@ -36,7 +36,7 @@ CATEGORIES: dict[str, dict[str, str]] = {
     "atc": {"non_respect_procedures": "Non-respect des procédures", "phraseologie": "Phraséologie",
             "instructions": "Instructions erronées ou dangereuses", "comportement": "Comportement / HRP", "autre": "Autre"},
 }
-AUTO = {CATEGORY: "Fréquence fermée trop tôt"}  # written by the site itself, cannot be chosen (lib/early_close)
+AUTO = auto_reports.LABELS  # written by the site itself, cannot be chosen
 KIND_FR = {"pilote": "pilote", "atc": "contrôleur"}
 
 
@@ -101,7 +101,7 @@ def _can_close(d: dict, user: dict) -> bool:
 def _out(d: dict, user: dict) -> dict:
     kind = _kind(d)
     if a := d.get("auto"):
-        d = {**d, "auto": {**a, "since": aware(a["since"]), "closed_at": aware(a["closed_at"])}}
+        d = {**d, "auto": {**a, **{k: aware(a[k]) for k in ("since", "closed_at", "deadline") if a.get(k)}}}
     return {**d, "kind": kind, "category_label": _label(d),
             "created_at": aware(d.get("created_at")), "closed_at": aware(d.get("closed_at")),
             "can_close": d.get("status") == "open" and _can_close(d, user)}
@@ -204,11 +204,29 @@ async def close_report(report_id: str, body: CloseIn, user: dict = Depends(requi
 DONE = {"accept": "accepté", "refuse": "refusé"}  # no decision: reports handled before version 2.0
 
 
+def _week(d: dict) -> str | None:
+    w = (d.get("auto") or {}).get("week")
+    return f"Semaine du {w[8:10]}/{w[5:7]}" if w else None
+
+
+async def _weekly_todo(user: dict) -> list[dict]:
+    """The weekly reports (lib/atc_week) come all together: one line for the responsable, not one per controller."""
+    groups: dict[str, list[dict]] = {}
+    # the batch is complete a few seconds after its first report
+    async for s in db.reports.find({"status": "open", "auto.week": {"$ne": None}, "target_id": {"$ne": user["id"]},
+                                    "created_at": {"$lte": utcnow() - timedelta(seconds=15)}}, {"_id": 0}).sort("created_at", 1):
+        # those written later (absence request refused since) make their own line
+        groups.setdefault(f"{s['category']}-{s['auto']['week']}-{int(aware(s['created_at']).timestamp()) // 300}", []).append(s)
+    return [{"id": f"report-week-{k}", "kind": "report", "title": "Signalements à traiter" if len(g) > 1 else "Signalement à traiter",
+             "body": f"{_label(g[0])} · {_week(g[0])} · {', '.join(s['target_name'] for s in g[:15])}" + (f" +{len(g) - 15}" if len(g) > 15 else ""),
+             "at": g[0]["created_at"], "href": "/signalements"} for k, g in list(groups.items())[-6:]]
+
+
 def _notice(d: dict, author: bool) -> dict:
     """What the author, or the member reported, reads in the bell: first that the report is being handled, then the
     result as a NEW notification. The reason written by the responsable is sent only with a refusal."""
     about = [d.get("target_name"), _label(d)] if author else [f"Raison : {_label(d)}"]
-    about.append(d.get("callsign"))
+    about.append(d.get("callsign") or _week(d))
     direct = d.get("direct") and not author  # the Créateur's own reports: received and accepted at the same time
     if d.get("status") == "open" or direct:
         title = "Signalement envoyé" if author else "Signalement reçu"
@@ -236,7 +254,9 @@ async def report_notifications(user: dict) -> list[dict]:
         items.append(_notice(s, s.get("author_id") == user["id"]))
     managed = _managed(user)
     if managed:
-        async for s in db.reports.find({"status": "open", "$or": _kind_query(managed), "target_id": {"$ne": user["id"]}, "author_id": {"$ne": user["id"]}},
+        if "atc" in managed:
+            items += await _weekly_todo(user)
+        async for s in db.reports.find({"status": "open", "auto.week": None, "$or": _kind_query(managed), "target_id": {"$ne": user["id"]}, "author_id": {"$ne": user["id"]}},
                                        {"_id": 0}).sort("created_at", -1).limit(10):
             items.append({"id": f"report-todo-{s['id']}", "kind": "report", "title": "Signalement à traiter",
                           "body": f"{s.get('author_name')} → {s.get('target_name')} · {s.get('callsign') or ''}",

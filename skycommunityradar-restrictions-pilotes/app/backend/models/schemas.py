@@ -780,6 +780,13 @@ class PlanningChangeIn(PlanningIn):
     reason: str | None = Field(default=None, max_length=200)
 
 
+class WeekDeadlineIn(BaseModel):
+    """Deadline of the weekly announcements (Paris time); without a day, back to the usual Sunday."""
+    monday: str = Field(pattern=DATE)
+    day: str | None = Field(default=None, pattern=DATE)
+    time: str | None = Field(default=None, pattern=HHMM)
+
+
 class PlanningDecisionIn(BaseModel):
     decision: Literal["accept", "refuse"]
     comment: str | None = Field(default=None, max_length=200)

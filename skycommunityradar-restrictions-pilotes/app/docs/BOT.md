@@ -61,6 +61,7 @@ La réponse est une liste, du plus ancien au plus récent :
 | `absence_demande` | demande d'absence de plus de 7 jours, à valider (aux responsables) |
 | `absence_frequente` | alerte : ce membre s'absente souvent, soit 3 absences ou 30 jours sur 90 jours (aux responsables) |
 | `absence_accept`, `absence_refuse`, `absence_shorten` | décision du responsable, envoyée au membre |
+| `signalement_auto` | un ou plusieurs signalements écrits par le site lui-même (salon `validation_atc`, avec un ping de Responsable ATC et Administrateur). `payload` : `category`, `reason`, et `reports`, une liste avec `discord_id`, `name`, `detail`, `report_id` |
 | `traitee` | la demande annoncée plus tôt vient d'être traitée : voir « Demande traitée » ci-dessous |
 
 Les absences du **staff** restent gérées par le bot, comme avant. Le site ne gère que les absences des pilotes et des ATC.

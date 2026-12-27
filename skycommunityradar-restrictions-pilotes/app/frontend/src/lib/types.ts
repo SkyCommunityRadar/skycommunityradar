@@ -832,6 +832,24 @@ export interface PlanningIn {
   end: string;
 }
 
+export interface PlanningWeek {
+  monday: string;
+  deadline: string;
+  /** deadline as a day and an hour in Paris */
+  day: string;
+  time: string;
+  counted: boolean;
+  moved: boolean;
+  closed: boolean;
+  mine: "a_inscrire" | "annoncee" | "tenue" | "absence" | "attente" | "manquee" | null;
+  missing: string[] | null;
+}
+export interface PlanningRule {
+  weeks: PlanningWeek[];
+  open_from: string;
+  can_edit: boolean;
+}
+
 export interface PlanningRequest {
   id: string;
   slot_id: string;

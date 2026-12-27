@@ -9,18 +9,18 @@ Every rule is checked here, server-side.
 """
 
 import uuid
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from lib import airspace, atc_levels
+from lib import activity, airspace, atc_levels, atc_week
 from lib.auth import is_atc_lead, is_creator, require
 from lib.bot import notify
-from lib.db import db
+from lib.db import db, world
 from lib.engine import aware, utcnow
 from lib.events import log_event
 from lib.handover import preset_frequency
-from models.schemas import PlanningChangeIn, PlanningDecisionIn, PlanningIn, PlanningRequest, PlanningSlot
+from models.schemas import PlanningChangeIn, PlanningDecisionIn, PlanningIn, PlanningRequest, PlanningSlot, WeekDeadlineIn
 from routers.airports import ref_lookup
 
 router = APIRouter(prefix="/planning", tags=["planning"])
@@ -115,9 +115,63 @@ async def list_slots(start: str = Query(pattern=r"^\d{4}-\d{2}-\d{2}$"), days: i
     return [_slot_out(d, user, pending.get(d["id"])) for d in docs]
 
 
+@router.get("/week")
+async def weekly_rule(user: dict = Depends(require("planning:read"))):
+    """One frequency a week (lib/atc_week): this week and the next one, their deadline, and where this member stands."""
+    now = utcnow()
+    this = atc_week.monday_of(now.date())
+    if world() is not None:
+        return {"weeks": [], "open_from": now.date().isoformat(), "can_edit": False}
+    cfg, lead, held = await atc_week.settings(), is_atc_lead(user), activity.concerned(user, "atc")
+    weeks, open_from = [], None
+    for monday in (this, atc_week.plus(this, 7)):
+        w = atc_week.week(cfg, monday, now)
+        if not w["closed"] and not open_from:
+            open_from = max(monday, now.date().isoformat())
+        mine = None
+        if held and w["counted"]:
+            own = (await atc_week.slots(monday, user["id"], now)).get(user["id"]) or []
+            why = await atc_week.excuse(user, monday)
+            mine = ("tenue" if any(s.get("kept") for s in own) else "absence" if why == "absence" else "annoncee" if own
+                    else "attente" if why == "attente" else "manquee" if w["closed"] else "a_inscrire")
+        local = w["deadline"].astimezone(atc_week.PARIS)
+        weeks.append({**w, "day": local.date().isoformat(), "time": local.strftime("%H:%M"), "mine": mine,
+                      "missing": [u["display_name"] for u in await atc_week.missing(w, now)] if lead and w["counted"] else None})
+    return {"weeks": weeks, "open_from": open_from or atc_week.plus(this, 14), "can_edit": lead}
+
+
+@router.put("/week")
+async def move_deadline(body: WeekDeadlineIn, user: dict = Depends(require("planning:read"))):
+    if not is_atc_lead(user) or world() is not None:
+        raise HTTPException(403, "Seuls les administrateurs et le Responsable ATC changent la date limite.")
+    this = atc_week.monday_of(utcnow().date())
+    if body.monday not in (this, atc_week.plus(this, 7)):
+        raise HTTPException(422, "La date limite se change pour cette semaine ou la semaine prochaine.")
+    at = None
+    if body.day and body.time:
+        try:
+            at = datetime.fromisoformat(f"{body.day}T{body.time}:00").replace(tzinfo=atc_week.PARIS)
+        except ValueError:
+            raise HTTPException(422, "Date invalide.")
+        if at <= utcnow():
+            raise HTTPException(422, "Choisissez une date limite à venir.")
+        if not atc_week.plus(body.monday, -7) <= body.day <= atc_week.plus(body.monday, 6):
+            raise HTTPException(422, "La date limite doit être avant la fin de la semaine concernée.")
+    elif atc_week.default_deadline(body.monday) <= utcnow():
+        raise HTTPException(422, "Le dimanche habituel est déjà passé : choisissez une date limite à venir.")
+    withdrawn = await atc_week.set_deadline(body.monday, at)
+    shown = at or atc_week.default_deadline(body.monday)
+    await log_event("planning", "Date limite du planning changée", user, None,
+                    f"Semaine du {atc_week.fr(body.monday)} : {shown.strftime('%d/%m à %H:%M')} (heure de Paris)"
+                    + (f" — {withdrawn} signalement(s) retiré(s)" if withdrawn else ""))
+    return await weekly_rule(user)
+
+
 @router.post("", response_model=PlanningSlot)
 async def create_slot(body: PlanningIn, user: dict = Depends(require("planning:write"))):
     fields = await _validate(body, user["id"])
+    if not is_atc_lead(user) and (why := await atc_week.refusal(fields["date"])):
+        raise HTTPException(403, why)
     await _check_level(fields, user)
     now = utcnow()
     doc = {"id": str(uuid.uuid4()), "user_id": user["id"], "controller": user["display_name"], **fields,

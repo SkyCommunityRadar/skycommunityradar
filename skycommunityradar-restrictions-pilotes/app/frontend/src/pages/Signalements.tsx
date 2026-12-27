@@ -12,7 +12,7 @@ import { errMsg } from "@/lib/hooks";
 import { fmtDateTime } from "@/lib/phases";
 import type { User } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { tr } from "@/lib/i18n";
+import { locale, tr, trServer } from "@/lib/i18n";
 
 type Report = {
   id: string;
@@ -34,7 +34,8 @@ type Report = {
   can_close: boolean;
   decision?: "accept" | "refuse"; // absent on the reports handled before version 2.0
   direct?: boolean; // written by the Créateur: valid at once
-  auto?: { callsign: string; since: string; closed_at: string; minutes: number; required: number; traffic: string[] }; // written by the site: frequency closed too early
+  auto?: { callsign: string; since: string; closed_at: string; minutes: number; required: number; traffic: string[] } // written by the site: frequency closed too early
+    | { week: string; deadline: string; slots: string[] }; // nothing on the planning of the week, or announced and not opened
 };
 type Filter = "open" | "closed";
 
@@ -87,6 +88,18 @@ function Person({ name, id, me, note }: { name: string; id: string; me: User; no
   );
 }
 
+/** What the site saw, for the reports it writes itself. */
+const autoFacts = (a: NonNullable<Report["auto"]>): [string, string][] => "week" in a ? [
+  [tr("Semaine du"), new Date(`${a.week}T00:00:00Z`).toLocaleDateString(locale(), { day: "numeric", month: "long", timeZone: "UTC" })],
+  [tr("Date limite"), fmtDateTime(a.deadline)],
+  [tr("Au planning"), a.slots.length ? `${a.slots.map(trServer).join(", ")} · ${tr("pas ouvert")}` : tr("Rien d'inscrit, sans absence déclarée")],
+] : [
+  [tr("Ouverte à"), fmtDateTime(a.since)],
+  [tr("Fermée à"), fmtDateTime(a.closed_at)],
+  [tr("Durée"), tr("{0} au lieu de {1}", [duration(a.minutes), duration(a.required)])],
+  [tr("Trafic"), a.traffic.length ? a.traffic.join(", ") : tr("Aucun")],
+];
+
 function ReportCard({ r, me }: { r: Report; me: User }) {
   const [deciding, setDeciding] = useState<Decision | null>(null);
   const open = r.status === "open";
@@ -116,13 +129,8 @@ function ReportCard({ r, me }: { r: Report; me: User }) {
           <Person name={r.target_name} id={r.target_id} me={me} note={r.kind === "atc" ? tr("Contrôleur signalé") : tr("Pilote signalé")} />
         </div>
         {r.auto ? (
-          <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border sm:grid-cols-4" data-testid="report-auto">
-            {([
-              [tr("Ouverte à"), fmtDateTime(r.auto.since)],
-              [tr("Fermée à"), fmtDateTime(r.auto.closed_at)],
-              [tr("Durée"), tr("{0} au lieu de {1}", [duration(r.auto.minutes), duration(r.auto.required)])],
-              [tr("Trafic"), r.auto.traffic.length ? r.auto.traffic.join(", ") : tr("Aucun")],
-            ] as const).map(([k, v]) => (
+          <dl className={cn("grid gap-px overflow-hidden rounded-lg border border-border bg-border", "week" in r.auto ? "sm:grid-cols-3" : "grid-cols-2 sm:grid-cols-4")} data-testid="report-auto">
+            {autoFacts(r.auto).map(([k, v]) => (
               <div key={k} className="min-w-0 bg-card px-3 py-2"><dt className="text-[11px] text-muted-foreground">{k}</dt><dd className="break-words text-sm font-semibold">{v}</dd></div>
             ))}
           </dl>
