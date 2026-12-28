@@ -13,7 +13,7 @@ from lib import atc_week, badges, handover, money, training
 from lib.control import record_controllers
 from lib.tracks import record_tracks
 from lib.db import db, set_world, world
-from lib.engine import ABANDON_S, abandon_at, ACTIVE, mark_ready, threshold_nm, end_holding, hold_entered_at, leave_holding_at, LINEUP_HOLD_S, PHASES, TRACK_OF, approach_target, compute_position, enter_phase, lined_up_since, utcnow
+from lib.engine import ABANDON_S, abandon_at, waiting_departure, ACTIVE, mark_ready, threshold_nm, end_holding, hold_entered_at, leave_holding_at, LINEUP_HOLD_S, PHASES, TRACK_OF, approach_target, compute_position, enter_phase, lined_up_since, utcnow
 from lib.events import log_event
 
 logger = logging.getLogger(__name__)
@@ -70,13 +70,15 @@ async def tick_once() -> None:
     async for f in db.flights.find({"phase": {"$in": ACTIVE}}, {"_id": 0}):  # since when can the pilot confirm each step
         if mark_ready(f, now):
             await db.flights.update_one({"id": f["id"], "version": f["version"]}, {"$set": {"ready_at": f["ready_at"]}})
-    moving = [p for p in TRACK_OF]
-    async for f in db.flights.find({"phase": {"$in": moving}}, {"_id": 0}):
         gone = abandon_at(f) if world() is None else None
         if gone and now >= max(gone, _started + timedelta(seconds=RESTART_S)):
-            f["abandoned_at"] = now
-            await _auto(f, "annule", "Vol annulé automatiquement", now, " : posé, mais plus aucun mouvement depuis 20 minutes")
-            continue
+            at_departure = waiting_departure(f)
+            f["abandoned_at"], f["abandoned_dep"] = now, at_departure
+            await _auto(f, "annule", "Vol annulé automatiquement", now,
+                        " : toujours au départ, sans aucune action depuis 1 heure" if at_departure
+                        else " : posé, mais plus aucun mouvement depuis 20 minutes")
+    moving = [p for p in TRACK_OF]
+    async for f in db.flights.find({"phase": {"$in": moving}}, {"_id": 0}):
         if f.get("holding") and not f.get("manual_position"):  # placed by hand and frozen: the hold waits too
             await _holding_tick(f, now)
         if f["phase"] == "alignement" and f.get("takeoff_cleared"):

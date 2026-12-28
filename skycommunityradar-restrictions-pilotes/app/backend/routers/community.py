@@ -18,7 +18,6 @@ from lib.events import log_event
 from models.schemas import (HistoryEntry, Interaction, PublicProfile, PublicReview, Review, ReviewDecisionIn,
                             ReviewIn)
 from routers.common import avatar_url
-from lib.tracks import is_staff
 
 router = APIRouter(tags=["community"])
 REVIEW_WINDOW = timedelta(hours=24)  # after the end of the flight, while it is still fresh in mind
@@ -202,9 +201,7 @@ async def public_profile(user_id: str, user: dict = Depends(require("flight:read
 @router.get("/users/{user_id}/flights", response_model=list[HistoryEntry])
 async def user_flights(user_id: str, user: dict = Depends(require("flight:read"))):
     set_world(None)
-    """Flights of one member, for the replay: the member himself, the responsables and the administrators."""
-    if user_id != user["id"] and not is_staff(user):
-        raise HTTPException(403, "Réservé au membre lui-même, aux responsables et aux administrateurs.")
+    """Flights of one member with their replay, open to every member."""
     docs = await db.flights.find({"pilot_id": user_id}, {"_id": 0, "route": 0, "taxi_out": 0, "taxi_in": 0}) \
         .sort("created_at", -1).to_list(100)
     out = []
@@ -302,9 +299,10 @@ async def my_notifications(user: dict = Depends(require("flight:read"))):
     if world() is None:  # rien de réel dans l'espace de formation
         items += badges.notifications(user)
         async for f in db.flights.find({"pilot_id": user["id"], "phase": "annule", "abandoned_at": {"$gte": utcnow() - timedelta(days=7)}},
-                                       {"_id": 0, "id": 1, "callsign": 1, "arrival": 1, "abandoned_at": 1}).sort("abandoned_at", -1).limit(5):
+                                       {"_id": 0, "id": 1, "callsign": 1, "departure": 1, "arrival": 1, "abandoned_at": 1, "abandoned_dep": 1}).sort("abandoned_at", -1).limit(5):
             items.append({"id": f"abandoned-{f['id']}", "kind": "cancelled", "title": f"Vol {f['callsign']} annulé",
-                          "body": f"Vous vous êtes posé à {f['arrival']} sans terminer votre vol. Sans mouvement pendant 20 minutes, il a été annulé.",
+                          "body": f"Votre vol est resté 1 heure au départ de {f['departure']} sans aucune action, il a été annulé." if f.get("abandoned_dep")
+                          else f"Vous vous êtes posé à {f['arrival']} sans terminer votre vol. Sans mouvement pendant 20 minutes, il a été annulé.",
                           "at": f["abandoned_at"], "href": f"/flights/{f['id']}"})
         items += await companies.notifications(user)
         items += await meetings.notifications(user)

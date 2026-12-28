@@ -12,7 +12,7 @@ import { apiGet } from "@/lib/api";
 import { errMsg } from "@/lib/hooks";
 import { fmtDateTime } from "@/lib/phases";
 import type { FlightSummary, HistoryEntry, User } from "@/lib/types";
-import { ReplayLink, canReplay } from "@/lib/replay";
+import { ReplayLink } from "@/lib/replay";
 
 import { cn } from "@/lib/utils";
 import { locale, tr } from "@/lib/i18n";
@@ -74,7 +74,7 @@ function Trip({ f }: { f: HistoryEntry }) {
   );
 }
 
-function Row({ f, user }: { f: HistoryEntry; user: User }) {
+function Row({ f }: { f: HistoryEntry }) {
   return (
     <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 px-4 py-3 text-sm transition-colors duration-150 hover:bg-accent/40 lg:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_minmax(0,11rem)_6.5rem_6.5rem] lg:gap-x-6" data-testid={`history-row-${f.callsign}`}>
       <div className="min-w-0">
@@ -84,12 +84,12 @@ function Row({ f, user }: { f: HistoryEntry; user: User }) {
       <div className="col-span-2 row-start-2 min-w-0 lg:col-span-1 lg:col-start-2 lg:row-start-1"><Trip f={f} /></div>
       <Link to={`/pilotes/${f.pilot_id}`} className="row-start-3 min-w-0 truncate font-semibold hover:text-[color:var(--sc-accent)] lg:col-start-3 lg:row-start-1">{f.pilot_name}</Link>
       <span className="col-start-2 row-start-1 justify-self-end lg:col-start-4 lg:justify-self-start"><PhaseBadge phase={f.phase} /></span>
-      <span className="col-start-2 row-start-3 justify-self-end lg:col-start-5 lg:row-start-1">{canReplay(user, f.pilot_id) && <ReplayLink flightId={f.id} label />}</span>
+      <span className="col-start-2 row-start-3 justify-self-end lg:col-start-5 lg:row-start-1"><ReplayLink flightId={f.id} label /></span>
     </li>
   );
 }
 
-/** Finished and cancelled flights, one block per day. Everybody can read it; a replay stays reserved to its pilot and the responsables. */
+/** Finished and cancelled flights, one block per day. Everybody can read it and replay the flights. */
 function View({ user }: { user: User }) {
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<"all" | "termine" | "annule">("all");
@@ -109,8 +109,8 @@ function View({ user }: { user: User }) {
         {flies && <Segmented value={who} onChange={setWho} testId="history-who" options={[{ id: "all", label: tr("Tous les vols") }, { id: "mine", label: tr("Mes vols") }]} />}
       </PageHead>
       <div className="flex flex-wrap items-center gap-2">
-        <SearchBox value={q} onChange={(v) => setQ(v.slice(0, 40))} placeholder={tr("Rechercher indicatif, pilote, appareil…")} className="flex-1 basis-44 sm:basis-64" testId="history-search" />
-        <input value={airport} onChange={(e) => setAirport(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} maxLength={4} placeholder={tr("Code OACI")} aria-label={tr("Code OACI")} className="h-10 w-28 rounded-lg border border-border bg-card px-3 font-mono text-sm outline-none placeholder:font-sans focus:border-[color:var(--sc-accent)]" data-testid="history-airport" />
+        <SearchBox value={q} onChange={(v) => setQ(v.slice(0, 40))} placeholder={tr("Indicatif, pilote, avion")} className="flex-1 basis-40 sm:basis-64" testId="history-search" />
+        <input value={airport} onChange={(e) => setAirport(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} maxLength={4} placeholder={tr("OACI")} aria-label={tr("Code OACI")} className="h-10 w-22 rounded-lg border border-border bg-card px-3 font-mono text-sm outline-none placeholder:font-sans focus:border-[color:var(--sc-accent)]" data-testid="history-airport" />
         <Segmented value={status} onChange={setStatus} testId="history-status" options={[{ id: "all", label: tr("Tous") }, { id: "termine", label: tr("Terminés") }, { id: "annule", label: tr("Annulés") }]} />
       </div>
       {h.isError && <p className="text-red-300" data-testid="history-error">{errMsg(h.error)}</p>}
@@ -122,7 +122,7 @@ function View({ user }: { user: User }) {
               <span className="first-letter:uppercase">{day}</span>
               <span className="font-normal text-muted-foreground">{tr(list.length > 1 ? "{0} vols" : "{0} vol", [list.length])}</span>
             </h2>
-            <ul className="divide-y divide-border/60">{list.map((f) => <Row key={f.id} f={f} user={user} />)}</ul>
+            <ul className="divide-y divide-border/60">{list.map((f) => <Row key={f.id} f={f} />)}</ul>
           </section>
         ))}
       </div>

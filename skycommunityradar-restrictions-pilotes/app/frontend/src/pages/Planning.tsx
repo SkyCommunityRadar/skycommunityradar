@@ -130,7 +130,7 @@ function SlotForm({ initial, submitLabel, busy, onSubmit, onCancel, withReason, 
         <p className="text-[11px] text-muted-foreground">{tr("Position")}{" "}<b className="font-mono text-foreground">{tr("CTR")}</b>{" "}{tr("sélectionnée automatiquement.")}</p>
       )}
       {info.data?.level_block && <LevelBlock why={info.data.level_block} />}
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-2 min-[360px]:grid-cols-3 gap-2">
         <label className="space-y-1">
           <span className="text-[11px] text-muted-foreground">{tr("Début (UTC)")}</span>
           <input type="time" value={start} onChange={(e) => setStart(e.target.value)} required className="w-full rounded-md border border-border bg-card px-2 py-1.5 font-mono text-sm outline-none focus:border-[color:var(--sc-accent)]" data-testid="planning-start" />
@@ -139,7 +139,7 @@ function SlotForm({ initial, submitLabel, busy, onSubmit, onCancel, withReason, 
           <span className="text-[11px] text-muted-foreground">{tr("Fin (UTC)")}</span>
           <input type="time" value={end} onChange={(e) => setEnd(e.target.value)} required className={cn("w-full rounded-md border bg-card px-2 py-1.5 font-mono text-sm outline-none focus:border-[color:var(--sc-accent)]", end <= start ? "border-red-500" : "border-border")} data-testid="planning-end" />
         </label>
-        <label className="space-y-1">
+        <label className="col-span-2 space-y-1 min-[360px]:col-span-1">
           <span className="text-[11px] text-muted-foreground">{tr("Fréquence")}</span>
           <input
             value={freq}
@@ -149,7 +149,7 @@ function SlotForm({ initial, submitLabel, busy, onSubmit, onCancel, withReason, 
             }}
             maxLength={7}
             placeholder="118.650"
-            className={cn("w-full rounded-md border bg-card px-2 py-1.5 font-mono text-sm text-amber-200 outline-none focus:border-[color:var(--sc-accent)]", freq && !FREQ_RE.test(freq) ? "border-red-500" : "border-border")}
+            className={cn("w-full rounded-md border bg-card px-1.5 py-1.5 font-mono text-sm text-amber-200 outline-none focus:border-[color:var(--sc-accent)]", freq && !FREQ_RE.test(freq) ? "border-red-500" : "border-border")}
             data-testid="planning-frequency"
           />
         </label>

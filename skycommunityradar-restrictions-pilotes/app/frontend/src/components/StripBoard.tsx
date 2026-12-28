@@ -7,7 +7,7 @@ import { PhaseBadge } from "@/components/Badges";
 import { apiGet, apiPut } from "@/lib/api";
 import { errMsg } from "@/lib/hooks";
 import { fmtTime } from "@/lib/phases";
-import type { AltUnit, Strip, StripIn } from "@/lib/types";
+import type { AltUnit, AtcPosition, Strip, StripIn } from "@/lib/types";
 
 import { tr } from "@/lib/i18n";
 type Form = {
@@ -45,6 +45,10 @@ const FIELDS: { k: NumField; label: string; ph: string; max: number; unit?: "ini
   { k: "approach_alt", label: "Approche", ph: "3000", max: 5, unit: "approach_alt_unit" },
 ];
 
+/** Colour of the strip holder, as in a French tower: departures red, arrivals blue. The strip itself keeps the dark
+ *  colours of the site, with a light tint of its holder. */
+const HOLDER: Record<string, string> = { dep: "#D7263D", arr: "#1F6FEB", transit: "#E0A100", none: "#7A8794" };
+
 function StripCard({ s, selected, onSelect }: { s: Strip; selected: boolean; onSelect?: (id: string) => void }) {
   const qc = useQueryClient();
   const [form, setForm] = useState<Form | null>(null);
@@ -76,42 +80,94 @@ function StripCard({ s, selected, onSelect }: { s: Strip; selected: boolean; onS
       star: form.star.trim() || null, arr_rwy: form.arr_rwy.trim() || null,
     });
   };
+  const kind = s.side ?? "none";
+  const cell = "min-w-0 border-l border-border px-1.5 py-1.5";
+  const line = (label: string, value: string, testId: string, strong = false) => (
+    <div className="flex items-baseline justify-between gap-1">
+      <span className="text-[9px] font-semibold text-muted-foreground">{label}</span>
+      <span className={`truncate text-[12px] ${strong ? "font-bold" : "font-semibold"}`} data-testid={testId}>{value}</span>
+    </div>
+  );
   return (
     <div
-      className={`rounded border-l-4 border bg-background/70 p-2 text-xs transition-[border-color,background-color] duration-150 ${selected ? "border-[color:var(--sc-accent)] bg-[color:var(--sc-accent)]/5" : "border-border border-l-[color:var(--sc-primary-hover)]"}`}
+      className={`overflow-hidden rounded-[3px] border text-xs text-foreground shadow-sm transition-shadow duration-150 ${selected ? "border-[color:var(--sc-accent)] ring-2 ring-[color:var(--sc-accent)]" : "border-border"}`}
+      style={{ background: `color-mix(in srgb, ${HOLDER[kind]} 11%, var(--color-card))` }}
       data-testid={`strip-${id}`}
+      data-side={kind}
     >
-      <div className="flex items-center justify-between gap-2">
-        <button className="text-left" onClick={() => onSelect?.(s.flight_id)} data-testid={`strip-select-${id}`}>
-          <span className="font-mono text-sm font-bold text-[color:var(--sc-accent)]">{s.callsign}</span>{" "}
-          {s.atis_letter ? (
-            <span className="ml-1 rounded bg-[color:var(--sc-primary)]/30 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-200" title={tr("Lettre ATIS")} data-testid={`strip-atis-${s.flight_id}`}>
-              ATIS {s.atis_letter}
-            </span>
-          ) : null}{" "}
-          <span className="font-mono text-muted-foreground">{s.aircraft_type}</span>
-          <div className="font-mono text-[11px]">
-            {s.departure}
-            {s.dep_gate ? `/${s.dep_gate}` : ""} → {s.arrival}
-            {s.arr_gate ? `/${s.arr_gate}` : ""}
+      {/* like the paper strips of a French tower: colour of the holder, then the boxes (identity, route and
+          coordination, levels, runways) */}
+      <div className="flex">
+        <span className="w-2 shrink-0" style={{ background: HOLDER[kind] }} aria-hidden />
+        <button
+          type="button"
+          onClick={() => onSelect?.(s.flight_id)}
+          className="grid min-w-0 flex-1 grid-cols-[minmax(0,1.45fr)_minmax(0,1.15fr)_minmax(0,1.2fr)_minmax(0,0.72fr)] text-left font-mono transition-colors duration-150 hover:bg-white/5"
+          data-testid={`strip-select-${id}`}
+        >
+          <div className="min-w-0 px-2 py-1.5">
+            <div className="truncate text-[17px] font-bold leading-tight">{s.callsign}</div>
+            <div className="truncate text-[11px] font-semibold">
+              {s.aircraft_type}
+              {s.atis_letter ? <span className="ml-1.5 bg-amber-400 px-1 text-[10px] font-bold text-slate-950" title={tr("Lettre ATIS")} data-testid={`strip-atis-${s.flight_id}`}>ATIS {s.atis_letter}</span> : null}
+            </div>
+            <div className="mt-1 text-[11px] font-semibold leading-tight">
+              <div className="truncate">{s.departure}{s.dep_gate ? `/${s.dep_gate}` : ""}</div>
+              <div className="truncate">{"→ "}{s.arrival}{s.arr_gate ? `/${s.arr_gate}` : ""}</div>
+            </div>
+          </div>
+          <div className="flex min-w-0 flex-col border-l border-border">
+            <div className="flex-1 px-1.5 py-1.5">
+              {line("SID", s.sid ?? "—", `strip-sid-${id}`)}
+              {line("STAR", s.star ?? "—", `strip-star-${id}`)}
+            </div>
+            <div className="border-t border-border px-1.5 py-1">
+              <div className="text-[9px] font-semibold text-muted-foreground">{tr("CONTRÔLE")}</div>
+              <div className="truncate text-[11px] font-semibold" title={s.controller_callsign ?? undefined} data-testid={`strip-controller-${id}`}>{s.controller_callsign ?? tr("Non contrôlé")}</div>
+            </div>
+          </div>
+          <div className={cell}>
+            {line("XPDR", s.squawk ?? "—", `strip-squawk-${id}`, true)}
+            {line("CRZ", fmtAltUnit(s.cruise_fl, "FL"), `strip-cruise-${id}`)}
+            {line("MONT.", fmtAltUnit(s.initial_alt, s.initial_alt_unit), `strip-initial-${id}`)}
+            {line("APP", fmtAltUnit(s.approach_alt, s.approach_alt_unit), `strip-approach-${id}`)}
+          </div>
+          <div className="flex min-w-0 flex-col border-l border-border text-center">
+            <div className="flex-1 px-0.5 py-1.5">
+              <div className="whitespace-nowrap text-[9px] tracking-tighter font-semibold text-muted-foreground">{tr("PISTE DEP")}</div>
+              <div className="text-[13px] font-bold leading-tight" data-testid={`strip-dep-rwy-${id}`}>{s.dep_rwy ?? "—"}</div>
+            </div>
+            <div className="flex-1 border-t border-border px-0.5 py-1.5">
+              <div className="whitespace-nowrap text-[9px] tracking-tighter font-semibold text-muted-foreground">{tr("PISTE ARR")}</div>
+              <div className="text-[13px] font-bold leading-tight" data-testid={`strip-arr-rwy-${id}`}>{s.arr_rwy ?? "—"}</div>
+            </div>
           </div>
         </button>
-        <div className="flex items-center gap-1.5">
-          <PhaseBadge phase={s.phase} testId={`strip-phase-${id}`} />
-          {!form && s.can_edit && (
-            <Button size="icon-xs" variant="ghost" onClick={() => setForm(toForm(s))} title={tr("Modifier le strip")} data-testid={`strip-edit-${id}`}>
-              <Pencil className="h-3 w-3" />
-            </Button>
-          )}
-          {!s.can_edit && (
-            <span title={tr("Ce vol ne relève d'aucune de vos positions : strip en lecture seule")} className="text-muted-foreground" data-testid={`strip-readonly-${id}`}>
-              <Lock className="h-3 w-3" />
-            </span>
-          )}
-        </div>
       </div>
-      {form ? (
-        <div className="mt-2 space-y-1.5">
+      {s.remarks && !form && (
+        <div className="flex items-start gap-2 border-t border-amber-400/40 bg-amber-400/20 px-2.5 text-amber-100 py-1.5" data-testid={`strip-remarks-${id}`}>
+          <MessageSquareText className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" aria-label={tr("Remarque")} />
+          <p className="min-w-0 break-words text-sm font-semibold leading-snug">{s.remarks}</p>
+        </div>
+      )}
+      <div className="flex min-h-8 items-center gap-2 border-t border-border bg-card px-2 text-foreground">
+        <PhaseBadge phase={s.phase} testId={`strip-phase-${id}`} />
+        <span className="min-w-0 flex-1 truncate text-right text-[10px] text-muted-foreground">
+          {s.updated_by && s.updated_at ? tr("Modifié par {0} · {1}", [s.updated_by, fmtTime(s.updated_at)]) : ""}
+        </span>
+        {!form && s.can_edit && (
+          <button type="button" className="grid h-8 w-8 shrink-0 place-items-center text-muted-foreground transition-colors hover:text-foreground pointer-coarse:h-10 pointer-coarse:w-10" onClick={() => setForm(toForm(s))} title={tr("Modifier le strip")} data-testid={`strip-edit-${id}`}>
+            <Pencil className="h-3.5 w-3.5" />
+          </button>
+        )}
+        {!s.can_edit && (
+          <span title={tr("Ce vol ne relève d'aucune de vos positions : strip en lecture seule")} className="grid h-8 w-8 shrink-0 place-items-center text-muted-foreground" data-testid={`strip-readonly-${id}`}>
+            <Lock className="h-3 w-3" />
+          </span>
+        )}
+      </div>
+      {form && (
+        <div className="space-y-1.5 border-t border-border bg-card p-2 text-foreground">
           <div className="grid grid-cols-2 gap-1.5">
             {FIELDS.map((f) => (
               <label key={f.k} className="space-y-0.5">
@@ -170,64 +226,40 @@ function StripCard({ s, selected, onSelect }: { s: Strip; selected: boolean; onS
             <Button size="xs" onClick={save} disabled={m.isPending} data-testid={`strip-save-${id}`}>{tr("Enregistrer")}</Button>
           </div>
         </div>
-      ) : (
-        <>
-          {s.remarks && (
-            <div className="mt-2 flex items-start gap-2 rounded border border-amber-400/70 bg-amber-400/20 px-2 py-1.5 text-amber-50" data-testid={`strip-remarks-${id}`}>
-              <MessageSquareText className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" aria-label={tr("Remarque")} />
-              <p className="min-w-0 break-words text-sm font-semibold leading-snug">{s.remarks}</p>
-            </div>
-          )}
-          <div className="mt-1.5 grid grid-cols-4 gap-1 font-mono">
-            {[
-              ["XPDR", s.squawk ?? "—", "squawk"],
-              ["MONT.", fmtAltUnit(s.initial_alt, s.initial_alt_unit), "initial"],
-              ["CRZ", fmtAltUnit(s.cruise_fl, "FL"), "cruise"],
-              ["APP", fmtAltUnit(s.approach_alt, s.approach_alt_unit), "approach"],
-            ].map(([l, v, k]) => (
-              <div key={k} className="rounded bg-card px-1 py-0.5">
-                <div className="text-[9px] text-muted-foreground">{l}</div>
-                <div className="text-[12px] text-amber-200" data-testid={`strip-${k}-${id}`}>
-                  {v}
-                </div>
-              </div>
-            ))}
-          </div>
-          <div className="mt-1 grid grid-cols-4 gap-1 font-mono">
-            {PROC.map(({ k, label }) => (
-              <div key={k} className="rounded bg-card px-1 py-0.5">
-                <div className="text-[9px] text-muted-foreground">
-                  {tr(label).replace("Piste départ", "PISTE DEP").replace("Piste arrivée", "PISTE ARR")}
-                </div>
-                <div className="truncate text-[12px] text-amber-200" data-testid={`strip-${k.replace(/_/g, "-")}-${id}`}>
-                  {s[k] ?? "—"}
-                </div>
-              </div>
-            ))}
-          </div>
-          <p className="mt-1 text-[10px] text-muted-foreground" data-testid={`strip-controller-${id}`}>
-            {s.controller_callsign ? tr("Sous contrôle {0}", [s.controller_callsign]) : tr("Non contrôlé")}
-          </p>
-          {s.updated_by && s.updated_at && (
-            <p className="mt-1 text-[10px] text-muted-foreground">{tr("Modifié par {0} · {1}", [s.updated_by, fmtTime(s.updated_at)])}
-            </p>
-          )}
-        </>
       )}
     </div>
   );
 }
 
-/** Shared strip board: every ATC sees the same strips; only those concerning one of my positions are editable (server rule). */
-export default function StripBoard({ selectedId, onSelect, myAirport }: { selectedId?: string | null; onSelect?: (id: string) => void; myAirport?: string | null }) {
-  const q = useQuery<Strip[]>({ queryKey: ["strips"], queryFn: () => apiGet<Strip[]>("/strips"), refetchInterval: 3000 });
-  const [icao, setIcao] = useState(myAirport ?? "");
+/** Shared strip board: every ATC sees the same strips; only those concerning one of my positions are editable (server rule).
+ * By airport (or for my sector, as a centre): departures until they leave the zone, arrivals, and the aircraft crossing it. */
+export default function StripBoard({ selectedId, onSelect, mine }: { selectedId?: string | null; onSelect?: (id: string) => void; mine?: AtcPosition }) {
+  const [icao, setIcao] = useState(mine?.airport ?? "");
+  // the frequencies may load after the board, or the controller opens another one: the filter follows their airport
+  const myAirport = mine?.airport ?? "";
+  const [followed, setFollowed] = useState(myAirport);
+  if (followed !== myAirport) {
+    setFollowed(myAirport);
+    if (myAirport) setIcao(myAirport);
+  }
+  const [show, setShow] = useState<"all" | "dep" | "arr" | "transit">("all");
   const ap = icao.trim().toUpperCase();
+  const sector = !ap && mine?.type === "CTR";
+  const [everything, setEverything] = useState(false); // centre: its sector first, or every flight
+  const query = ap.length === 4 ? `?icao=${ap}` : sector && !everything ? "?sector=true" : "";
+  const q = useQuery<Strip[]>({ queryKey: ["strips", query], queryFn: () => apiGet<Strip[]>(`/strips${query}`), refetchInterval: 3000, placeholderData: (prev) => prev });
   const all = q.data ?? [];
-  const section = (title: string, rows: Strip[], id: string) => (
-    <div className="space-y-2" data-testid={`strip-section-${id}`}>
-      <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-        {title} <span className="rounded bg-secondary px-1.5 font-mono">{rows.length}</span>
+  const place = ap.length === 4 ? ap : mine?.callsign ?? "";
+  const sections = [
+    { k: "dep" as const, id: "departures", title: tr("Départs {0}", [place]), tab: tr("Départs") },
+    { k: "arr" as const, id: "arrivals", title: tr("Arrivées {0}", [place]), tab: tr("Arrivées") },
+    { k: "transit" as const, id: "transits", title: tr("Transits {0}", [place]), tab: tr("Transit") },
+  ];
+  const section = (title: string, rows: Strip[], id: string, color?: string) => (
+    <div key={id} className="space-y-2" data-testid={`strip-section-${id}`}>
+      <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+        {color && <span className="h-3 w-1.5" style={{ background: color }} aria-hidden />}
+        <span className="flex-1">{title}</span> <span className="rounded bg-secondary px-1.5 font-mono">{rows.length}</span>
       </div>
       {rows.length === 0 ? (
         <p className="rounded border border-dashed border-border p-2 text-xs text-muted-foreground" data-testid={`strip-section-${id}-empty`}>{tr("Aucun vol actuellement présent.")}</p>
@@ -244,23 +276,37 @@ export default function StripBoard({ selectedId, onSelect, myAirport }: { select
           onChange={(e) => setIcao(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
           maxLength={4}
           placeholder={tr("Filtrer par OACI (ex. LFPG)")}
-          className="flex-1 rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-sm outline-none focus:border-[color:var(--sc-accent)]"
+          className="min-w-0 flex-1 rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-sm outline-none focus:border-[color:var(--sc-accent)]"
           data-testid="strip-icao-filter"
         />
-        {ap && (
+        {ap ? (
           <Button size="sm" variant="outline" onClick={() => setIcao("")} data-testid="strip-global-view">{tr("Vue globale")}</Button>
-        )}
+        ) : sector ? (
+          <Button size="sm" variant="outline" onClick={() => setEverything(!everything)} data-testid="strip-sector-view">{everything ? tr("Mon secteur") : tr("Vue globale")}</Button>
+        ) : null}
       </div>
+      {query && (
+        <div className="grid grid-cols-4 overflow-hidden rounded-md border border-border" role="tablist" data-testid="strip-side-filter">
+          {[{ k: "all" as const, tab: tr("Tous") }, ...sections].map(({ k, tab }) => (
+            <button
+              key={k}
+              type="button"
+              role="tab"
+              aria-selected={show === k}
+              onClick={() => setShow(k)}
+              className={`min-h-9 border-l border-border px-1 text-xs font-semibold transition-colors duration-150 first:border-l-0 ${show === k ? "bg-[color:var(--sc-primary)]/25 text-[color:var(--sc-accent-soft)]" : "text-muted-foreground hover:bg-secondary hover:text-foreground"}`}
+              data-testid={`strip-side-${k}`}
+            >
+              {tab} <span className="font-mono text-[10px] opacity-75">{k === "all" ? all.filter((s) => s.side).length : all.filter((s) => s.side === k).length}</span>
+            </button>
+          ))}
+        </div>
+      )}
       {q.isLoading && <p className="text-xs text-muted-foreground">{tr("Chargement des strips…")}</p>}
       {q.isError && <p className="text-xs text-red-300">{errMsg(q.error)}</p>}
-      {ap.length === 4 ? (
-        <>
-          {section(tr("Départs {0}", [ap]), all.filter((s) => s.departure === ap), "departures")}
-          {section(tr("Arrivées {0}", [ap]), all.filter((s) => s.arrival === ap), "arrivals")}
-        </>
-      ) : (
-        section(tr("Tous les vols actifs"), all, "all")
-      )}
+      {query
+        ? sections.filter((x) => show === "all" || show === x.k).map((x) => section(x.title, all.filter((s) => s.side === x.k), x.id, HOLDER[x.k]))
+        : section(tr("Tous les vols actifs"), all, "all")}
     </div>
   );
 }

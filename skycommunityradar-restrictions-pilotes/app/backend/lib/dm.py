@@ -14,7 +14,7 @@ from lib import activity, atc_levels, badges, companies, meetings
 from lib.bot import link, notify
 from lib.db import db, world
 from lib.discord_roles import access_of
-from lib.engine import ABANDON_S, abandon_at, aware, utcnow
+from lib.engine import ABANDON_S, ACTIVE, abandon_at, aware, utcnow, waiting_departure
 
 log = logging.getLogger(__name__)
 
@@ -77,9 +77,10 @@ async def _bell(u: dict) -> list[dict]:
     async def abandoned() -> None:
         async for f in db.flights.find({"pilot_id": u["id"], "phase": "annule",
                                         "abandoned_at": {"$gte": utcnow() - timedelta(days=2)}},
-                                       {"_id": 0, "id": 1, "callsign": 1, "abandoned_at": 1}):
+                                       {"_id": 0, "id": 1, "callsign": 1, "abandoned_at": 1, "abandoned_dep": 1}):
             items.append({"id": f"abandoned-{f['id']}", "title": f"Vol {f['callsign']} annulé",
-                          "body": "Posé mais sans aucun mouvement pendant 20 minutes : le vol a été annulé.",
+                          "body": "Resté au départ pendant 1 heure sans aucune action : le vol a été annulé." if f.get("abandoned_dep")
+                          else "Posé mais sans aucun mouvement pendant 20 minutes : le vol a été annulé.",
                           "at": f["abandoned_at"], "href": f"/flights/{f['id']}"})
 
     async def won_badges() -> None:
@@ -129,14 +130,14 @@ async def _atc_level(u: dict) -> None:
 
 async def _stopped_flights(members: dict[str, dict]) -> None:
     now = utcnow()
-    async for f in db.flights.find({"phase": {"$in": ["atterrissage", "roulage_arrivee"]}}, {"_id": 0}):
+    async for f in db.flights.find({"phase": {"$in": ACTIVE}}, {"_id": 0}):
         gone = abandon_at(f)
         u = members.get(f.get("pilot_id"))
         if not gone or not u or not (timedelta(0) < gone - now <= timedelta(seconds=ABANDON_S - WARN_AFTER_S)):
             continue
         minutes = max(1, round((gone - now).total_seconds() / 60))
         await push(f"stopped-{f['id']}-{int(gone.timestamp())}", u["discord_id"], f"⏱️ Vol {f['callsign']} à l'arrêt",
-                   f"Ton avion est posé et ne bouge plus. Sans action de ta part, le vol sera annulé dans "
+                   f"{'Ton vol attend toujours au départ' if waiting_departure(f) else 'Ton avion est posé et ne bouge plus'}. Sans action de ta part, le vol sera annulé dans "
                    f"environ {minutes} min.", f"/flights/{f['id']}")
 
 

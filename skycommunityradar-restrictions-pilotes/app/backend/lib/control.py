@@ -180,6 +180,23 @@ def covers_airport(user_positions: list[dict], icao: str) -> bool:
     return False
 
 
+def strip_side(f: dict, now: datetime, ends: tuple[bool, bool], inside) -> str | None:
+    """Section of the strip board for one zone. `ends`: does the flight leave from / arrive in it; `inside(lat, lon)`.
+    A departure leaves the board with the zone; an aircraft only crossing it is there while it is inside."""
+    dep, arr = ends
+    pos = compute_position(f, now)
+    phase = f["phase"] if f["phase"] != "suspendu" else (f.get("prev_phase") or "preparation")
+    before = phase in ("preparation", "repoussage", "roulage", "point_attente", "alignement", "decollage", "retour_parking") \
+        or bool(f.get("returned_to_stand"))
+    if dep and before:
+        return "dep"
+    if arr:
+        return "arr"
+    if before or pos["on_ground"] or not inside(pos["lat"], pos["lon"]):
+        return None  # on the ground somewhere else, or outside
+    return "dep" if dep else "transit"
+
+
 class Ctx:
     """Control context of one request: online positions + the requesting user."""
 

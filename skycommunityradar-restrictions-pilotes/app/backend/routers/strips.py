@@ -1,13 +1,15 @@
 """Shared ATC strips: one strip per active flight. Every controller can read them; a strip is editable only by an ATC
 whose positions concern the flight (departure / arrival airport or sector, or responsible for it now) — checked here."""
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from lib.auth import require
-from lib.control import Ctx, ctx_for
+from lib.control import APP_RADIUS_NM, Ctx, airport_coords, ctx_for, fir_contains, strip_side, zone_contains
 from lib.db import db
 from lib.engine import ACTIVE, aware, utcnow
 from lib.events import log_event
+from lib.geo import haversine_nm
+from lib.handover import tracon_id_for
 from models.schemas import Strip, StripIn
 from routers.common import PLAN_FIELDS, apply_runway_change, load_flight, plan_info, save
 
@@ -51,14 +53,40 @@ def _strip(f: dict, ctx: Ctx | None = None, atis_letter: str | None = None) -> S
 
 
 @router.get("", response_model=list[Strip])
-async def list_strips(user: dict = Depends(require("strip:read"))):
+async def list_strips(icao: str | None = Query(None, pattern="^[A-Za-z0-9]{4}$"), sector: bool = False,
+                      user: dict = Depends(require("strip:read"))):
+    """`icao`: departures, arrivals and transits of this airport's zone; `sector`: those of my centre (CTR)."""
     docs = await db.flights.find({"phase": {"$in": ACTIVE}}, {"_id": 0}).sort("created_at", 1).to_list(500)
-    ctx = await ctx_for(user, utcnow())
+    now = utcnow()
+    ctx = await ctx_for(user, now)
+    side = _sides(ctx, icao.upper() if icao else None, sector)
     out = []
     for f in docs:
         letter = await _atis_letter(f.get("departure"))
-        out.append(_strip(f, ctx, atis_letter=letter))
+        out.append(_strip(f, ctx, atis_letter=letter).model_copy(update={"side": side(f, now)}))
     return out
+
+
+def _sides(ctx: Ctx, icao: str | None, sector: bool):
+    """flight -> section of the board (departure, arrival, transit) or None."""
+    if icao:
+        mine = next((p for p in ctx.mine if p.get("airport") == icao), None)
+        c = airport_coords(icao)
+        tracon = tracon_id_for(icao) if not mine or mine["type"] == "APP" else None  # my own zone: a tower is smaller
+        radius = APP_RADIUS_NM if not mine or mine["type"] == "APP" else mine["radius_nm"]
+
+        def inside(lat: float, lon: float) -> bool:
+            if tracon:
+                return zone_contains("tracon", tracon, lat, lon)
+            return bool(c) and haversine_nm(lat, lon, *c) <= radius
+        return lambda f, now: strip_side(f, now, (f["departure"] == icao, f["arrival"] == icao), inside)
+    fir = next((p.get("fir_id") for p in ctx.mine if p["type"] == "CTR"), None) if sector else None
+    if fir:
+        def at(code: str) -> bool:
+            c = airport_coords(code)
+            return bool(c) and fir_contains(fir, *c)
+        return lambda f, now: strip_side(f, now, (at(f["departure"]), at(f["arrival"])), lambda la, lo: fir_contains(fir, la, lo))
+    return lambda f, now: None
 
 
 @router.put("/{flight_id}", response_model=Strip)

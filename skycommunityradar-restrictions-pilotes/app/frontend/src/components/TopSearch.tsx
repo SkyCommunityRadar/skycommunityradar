@@ -10,7 +10,7 @@ import type { AirportRef, FlightsResponse } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 /** What the search asks the radar page to do (read once, then cleared). */
-export type RadarTarget = { ap?: string; flight?: { id: string; lat: number; lon: number } };
+export type RadarTarget = { show?: string; ap?: string; flight?: { id: string; lat: number; lon: number } };
 
 type Hit = { key: string; icon: typeof Plane; code: string; text: string; go: RadarTarget };
 
@@ -91,16 +91,16 @@ export default function TopSearch() {
     : tr("Aucun résultat : un aéroport se cherche avec son code OACI de 4 caractères.");
 
   return (
-    <div ref={box} className={cn("shrink-0 sm:min-w-0 sm:shrink sm:relative sm:flex-1 sm:transition-[max-width] sm:duration-300 sm:ease-out", open ? "sm:max-w-96" : "sm:max-w-72")} data-testid="top-search">
-      {/* phone: a round button, the field then opens over the whole bar */}
-      <button type="button" onClick={() => setOpen(true)} className="sc-round sm:hidden" title={tr("Rechercher")} aria-label={tr("Rechercher")} data-testid="top-search-open">
+    <div ref={box} className={cn("shrink-0 lg:min-w-0 lg:shrink lg:relative lg:flex-1 lg:transition-[max-width] lg:duration-300 lg:ease-out", open ? "lg:max-w-96" : "lg:max-w-72")} data-testid="top-search">
+      {/* phone and tablet: a button (no room for the text), the field then opens over the whole bar */}
+      <button type="button" onClick={() => setOpen(true)} className="sc-round lg:hidden" title={tr("Rechercher")} aria-label={tr("Rechercher")} data-testid="top-search-open">
         <Search className="h-[18px] w-[18px]" />
       </button>
       <div
         className={cn(
-          "sc-chip items-center gap-2 px-3.5 sm:flex sm:w-full sm:transition-[border-color,box-shadow] sm:duration-300",
+          "sc-chip items-center gap-2 px-3.5 lg:flex lg:w-full lg:transition-[border-color,box-shadow] lg:duration-300",
           open
-            ? "absolute inset-x-2 top-1/2 z-10 flex -translate-y-1/2 border-[color:var(--sc-accent)]/70 bg-[color:var(--sc-panel)] shadow-[0_0_0_4px_color-mix(in_srgb,var(--sc-accent)_16%,transparent)] sm:static sm:translate-y-0"
+            ? "absolute inset-x-2 top-1/2 z-10 flex h-12! -translate-y-1/2 lg:h-10! border-[color:var(--sc-accent)]/70 bg-[color:var(--sc-panel)] shadow-[0_0_0_4px_color-mix(in_srgb,var(--sc-accent)_16%,transparent)] lg:static lg:translate-y-0"
             : "hidden",
         )}
       >
@@ -137,7 +137,7 @@ export default function TopSearch() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -6, scale: 0.98 }}
             transition={{ duration: 0.16, ease: "easeOut" }}
-            className="absolute inset-x-2 top-full z-50 origin-top overflow-hidden rounded-lg border border-border bg-[color:var(--sc-panel)] p-1.5 shadow-2xl sm:inset-x-0 sm:mt-2 sm:min-w-72"
+            className="absolute inset-x-2 top-full z-50 origin-top overflow-hidden rounded-lg border border-border bg-[color:var(--sc-panel)] p-1.5 shadow-2xl lg:inset-x-0 lg:mt-2 lg:min-w-72"
             data-testid="top-search-results"
           >
             {hits.length === 0 && <p className="px-3 py-2.5 text-xs text-muted-foreground">{hint}</p>}

@@ -11,7 +11,7 @@ from lib.engine import abandon_at, arrival_taxi_open, pilot_fix_block, record_pi
     step_for, step_target, track_length, utcnow, aware
 from lib.engine import off_track_nm, resume_point, pilot_move_block, record_pilot_move, pilot_action_block
 from lib.engine import PILOT_CONFIRMS, pilot_may, add_backtrack, confirm_block, set_track
-from lib.tracks import can_replay, refine
+from lib.tracks import refine
 from lib.events import log_event
 from lib.geo import haversine_nm
 from lib.osm import on_airport, build_taxi_path, gate_ref, get_graph, get_ground
@@ -192,11 +192,8 @@ async def simbrief_pdf(flight_id: str, user: dict = Depends(require("flight:read
 
 @router.get("/{flight_id}/replay")
 async def flight_replay(flight_id: str, user: dict = Depends(require("flight:read"))):
-    """Replay of a flight: its recorded positions (lib/tracks) and its journal, in time order. Reserved to the pilot
-    of the flight, the responsables and the administrators."""
+    """Replay of a flight: its recorded positions (lib/tracks) and its journal, in time order. Open to every member."""
     f = await load_flight(flight_id)
-    if not can_replay(user, f):
-        raise HTTPException(403, "Le replay d'un vol est réservé à son pilote, aux responsables et aux administrateurs.")
     samples = [[int(aware(s["t"]).timestamp() * 1000), s["lat"], s["lon"], s.get("alt", 0), s.get("hdg", 0),
                 s.get("phase"), bool(s.get("ground"))]
                async for s in db.flight_tracks.find({"flight_id": flight_id}, {"_id": 0}).sort("t", 1)]
@@ -236,7 +233,7 @@ async def give_pushback(flight_id: str, body: PushPlanIn, user: dict = Depends(r
         raise HTTPException(409, "Le repoussage se donne avant le départ du poste.")
     await check_push_point(f, body.pushback_to)
     f["push_plan"] = {"dir": body.pushback_dir, "to": {"lat": round(body.pushback_to.lat, 7), "lon": round(body.pushback_to.lon, 7)}}
-    f["ready_at"] = {k: v for k, v in (f.get("ready_at") or {}).items() if k != "preparation:repoussage"}  # new instruction: 2 min again
+    f["ready_at"] = {k: v for k, v in (f.get("ready_at") or {}).items() if k != "preparation:repoussage"}  # new instruction: the delay starts again
     await save(f, body.version)
     await log_event("controle", "Repoussage donné", user, f, f"nez vers {DIR_FR[body.pushback_dir]}, au pilote de confirmer")
     return detail(f, user, now, ctx)
@@ -260,12 +257,14 @@ async def do_action(flight_id: str, body: ActionIn, user: dict = Depends(require
     if not by_pilot:
         ensure_control(f, user, ctx)
     for_pilot = body.action in PILOT_CONFIRMS and pilot_confirms_first(f, user, r)
-    if body.action == "repoussage" and (by_pilot or for_pilot) and f.get("push_plan"):
+    # the pushback given by the controller is the one done, whoever confirms it (an administrator flying their own
+    # flight used to be refused: « Indiquez l'orientation… »); an administrator may still send another direction
+    if body.action == "repoussage" and f.get("push_plan") and (by_pilot or for_pilot or not body.pushback_dir):
         body.pushback_dir, body.pushback_to = f["push_plan"]["dir"], LatLon(**f["push_plan"]["to"])
     if f["phase"] in a["frm"] and body.action in PILOT_CONFIRMS and (by_pilot or for_pilot):
         why, at = controller_block(f, body.action, utcnow()) if for_pilot else (confirm_block(f, body.action, utcnow()), None)
         if why:
-            raise HTTPException(409, why + (" Vous pourrez le faire à sa place après 2 minutes." if at else ""))
+            raise HTTPException(409, why + (" Vous pourrez le faire à sa place après 1 minute." if at else ""))
     if body.action == "repoussage" and not body.pushback_dir:
         raise HTTPException(422, "Indiquez l'orientation de l'avion après le repoussage (Nord, Nord-Est, Est…).")
     if body.action == "repoussage":
@@ -968,7 +967,7 @@ async def add_note(flight_id: str, body: NoteIn, user: dict = Depends(require("f
 
 @router.post("/{flight_id}/here", response_model=FlightDetail)
 async def still_here(flight_id: str, user: dict = Depends(require("flight:act"))):
-    """« Je suis toujours là »: the pilot of a landed flight that does not move keeps it from being cancelled."""
+    """« Je suis toujours là »: the pilot of a flight that does not move (landed, or still at its departure) keeps it from being cancelled."""
     f = await load_flight(flight_id)
     if f["pilot_id"] != user["id"]:
         raise HTTPException(403, "Seul le pilote de ce vol peut le faire.")

@@ -236,7 +236,7 @@ function ReplayView({ id }: { id: string }) {
       <aside className="order-2 flex h-[32%] min-h-[11rem] w-full shrink-0 flex-col border-border bg-card lg:order-none lg:h-auto lg:min-h-0 lg:w-[23rem] lg:border-r" data-testid="replay-panel">
         <div className="hidden space-y-3 p-4 lg:block">
           <Link to={`/flights/${r.id}`} className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground" data-testid="replay-back">
-            <ArrowLeft className="h-3.5 w-3.5" /> {tr("Page du vol")}
+            <ArrowLeft className="h-3.5 w-3.5" /> {tr("Retour au radar")}
           </Link>
           <div>
             <div className="font-mono text-2xl font-bold text-[color:var(--sc-accent)]" data-testid="replay-callsign">{r.callsign}</div>
@@ -247,7 +247,7 @@ function ReplayView({ id }: { id: string }) {
       </aside>
       <section className="order-1 flex flex-1 flex-col lg:order-none lg:min-h-0 lg:min-w-0">
         <div className="flex items-center gap-3 border-b border-border bg-card px-3 py-2 lg:hidden">
-          <Link to={`/flights/${r.id}`} aria-label={tr("Page du vol")} className="-m-1 rounded-md p-1.5 text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" /></Link>
+          <Link to={`/flights/${r.id}`} aria-label={tr("Retour au radar")} className="-m-1 rounded-md p-1.5 text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" /></Link>
           <span className="font-mono text-base font-bold text-[color:var(--sc-accent)]">{r.callsign}</span>
           <span className="min-w-0 truncate text-xs text-muted-foreground">{r.departure} → {r.arrival} · {r.aircraft_type}</span>
         </div>

@@ -1,14 +1,8 @@
 import { Link } from "react-router-dom";
 import { Play } from "lucide-react";
-import type { User } from "@/lib/types";
 import { tr } from "@/lib/i18n";
 
-/** Responsables (ATC / pilotes) and administrators: they can replay every flight. Same rule as the server (lib/tracks). */
-export const isStaff = (u?: User | null) => !!u && !!(u.access?.admin || u.access?.creator || u.access?.atc_lead || u.access?.pilot_lead);
-
-/** The pilot of the flight, the responsables and the administrators — not the other members. */
-export const canReplay = (u: User | null | undefined, pilotId: string) => !!u && (u.id === pilotId || isStaff(u));
-
+/** Every member can replay every flight. */
 export function ReplayLink({ flightId, label = false }: { flightId: string; label?: boolean }) {
   return (
     <Link

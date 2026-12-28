@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { apiPost, apiPut } from "@/lib/api";
 import { errMsg, useFlightMutation, useGround } from "@/lib/hooks";
@@ -37,6 +37,13 @@ export default function TaxiEditor({ flight, kind, editing, points, setPoints, o
   // arrival: at least the exit taxiway and the stand (from the aircraft when it is already taxiing)
   const ready = out ? points.length > 0 || !!destination : live ? points.length > 0 || !!destGate : points.length >= 2 || (points.length >= 1 && !!destGate);
 
+  // first arrival route: the exit and the stand are enough, it is saved at once. « Enregistrer » is for a change (or if
+  // the automatic save was refused).
+  const auto = !out && !current && points.length > 0 && !!destGate;
+  const failed = useRef(false);
+  const [showSave, setShowSave] = useState(false);
+  const saveRef = useRef(() => {});
+
   useEffect(() => {
     if (!editing || !ready) {
       setPreview(null);
@@ -54,6 +61,7 @@ export default function TaxiEditor({ flight, kind, editing, points, setPoints, o
         setPreview(p);
         setError(null);
         onPreview(p.path);
+        if (auto && !failed.current) saveRef.current();
       })
       .catch((e) => live_ && setError(errMsg(e)));
     return () => {
@@ -73,8 +81,9 @@ export default function TaxiEditor({ flight, kind, editing, points, setPoints, o
         }),
         success: tr("Roulage enregistré"),
       },
-      { onSuccess: onDone },
+      { onSuccess: onDone, onError: () => { failed.current = true; setShowSave(true); } },
     );
+  saveRef.current = save;
   const names = (preview?.names ?? []).filter((n) => n !== "Stand");
 
   return (
@@ -88,7 +97,11 @@ export default function TaxiEditor({ flight, kind, editing, points, setPoints, o
                 : tr("Cliquez sur la carte les voies à emprunter, point par point. Cliquez un cercle orange pour changer de point d'attente. Le tracé suit automatiquement les taxiways.")
               : live
                 ? tr("L'avion roule : le nouveau tracé part de sa position. Cliquez les voies à emprunter, puis la porte d'arrivée.")
-                : tr("Cliquez d'abord le taxiway de sortie de piste, puis les voies suivantes dans l'ordre, et terminez en cliquant la porte d'arrivée.")}
+                : current
+                  ? tr("Cliquez d'abord le taxiway de sortie de piste, puis les voies suivantes dans l'ordre, et terminez en cliquant la porte d'arrivée.")
+                  : destGate
+                    ? tr("Cliquez le taxiway de sortie de piste : le roulage jusqu'au poste {0} s'enregistre tout seul.", [destGate])
+                    : tr("Cliquez le taxiway de sortie de piste, puis le poste : le roulage s'enregistre tout seul.")}
           </p>
           {out && destination && <p className="text-[11px] text-muted-foreground" data-testid="taxi-destination">{tr("Destination : {0}", [destination.ref ?? "—"])}</p>}
           {!out && <p className="text-[11px] text-muted-foreground" data-testid="taxi-destination">{destGate ? tr("Destination : {0}", [destGate]) : needGate ? tr("Porte d'arrivée : pas encore cliquée") : ""}</p>}
@@ -97,7 +110,7 @@ export default function TaxiEditor({ flight, kind, editing, points, setPoints, o
           </p>
           {error && <p className="text-red-400" data-testid={`taxi-${kind}-error`}>{error}</p>}
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" onClick={save} disabled={!canSave} data-testid={`taxi-${kind}-save`}>{tr("Enregistrer le roulage")}</Button>
+            {(out || current || showSave) && <Button size="sm" onClick={save} disabled={!canSave} data-testid={`taxi-${kind}-save`}>{tr("Enregistrer le roulage")}</Button>}
             <Button size="sm" variant="outline" disabled={points.length === 0} onClick={() => setPoints(points.slice(0, -1))} data-testid={`taxi-${kind}-undo`}>{tr("Annuler le dernier point")}</Button>
             <Button size="sm" variant="ghost" onClick={onDone} data-testid={`taxi-${kind}-cancel`}>{tr("Fermer")}</Button>
           </div>

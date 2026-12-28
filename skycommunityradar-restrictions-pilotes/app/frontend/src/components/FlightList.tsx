@@ -5,7 +5,7 @@ import RouteBar from "@/components/RouteBar";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PhaseBadge } from "@/components/Badges";
-import { ACTIVE_PHASES, PHASE_LABELS } from "@/lib/phases";
+import { ACTIVE_PHASES, PHASE_COLORS, PHASE_LABELS } from "@/lib/phases";
 import type { FlightSummary } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -44,7 +44,7 @@ export default function FlightList({
       <div className="space-y-2 border-b border-border p-3">
         <div className="flex items-center justify-between">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tr("Vols actifs")}</h2>
-          <span className="rounded-full bg-[color:var(--sc-primary)]/15 px-2 py-0.5 font-mono text-[11px] text-[color:var(--sc-accent-soft)]" data-testid="active-flights-count">
+          <span className="rounded bg-[color:var(--sc-primary)]/15 px-2 py-0.5 font-mono text-[11px] text-[color:var(--sc-accent-soft)]" data-testid="active-flights-count">
             {shown.length}/{flights.length}
           </span>
         </div>
@@ -104,14 +104,15 @@ function FlightRow({ f, selected, onSelect }: { f: FlightSummary; selected: bool
       onClick={() => onSelect(f.id)}
       data-testid={`flight-row-${f.callsign}`}
       className={cn(
-        "w-full space-y-2 rounded-xl border px-3 py-2.5 text-left transition-[background-color,border-color] duration-150",
-        selected ? "border-[color:var(--sc-accent)]/70 bg-[color:var(--sc-primary)]/12" : "border-border bg-background/40 hover:border-[color:var(--sc-accent)]/40 hover:bg-secondary/40",
+        "relative block w-full overflow-hidden rounded-lg border text-left transition-[background-color,border-color] duration-150",
+        selected ? "border-[color:var(--sc-accent)] bg-[color:var(--sc-primary)]/15" : "border-border bg-background/50 hover:border-[color:var(--sc-accent)]/50 hover:bg-secondary/40",
       )}
     >
-      <div className="flex items-center justify-between gap-2">
-        <span className="flex min-w-0 items-baseline gap-2">
-          <span className="font-mono text-sm font-bold text-foreground">{f.callsign}</span>
-          <span className="truncate font-mono text-[11px] text-muted-foreground">{aircraftName(f.aircraft_type)}</span>
+      <span className="absolute inset-y-0 left-0 w-1" style={{ background: PHASE_COLORS[f.phase] ?? "#4AA8F0" }} aria-hidden />
+      <div className="flex items-start justify-between gap-2 pb-1 pl-4 pr-3 pt-2.5">
+        <span className="min-w-0 leading-tight">
+          <span className="block truncate font-mono text-base font-bold text-foreground">{f.callsign}</span>
+          <span className="block truncate text-[11px] text-muted-foreground"><span className="font-semibold text-foreground/85">{f.pilot_name}</span> · {aircraftName(f.aircraft_type)}</span>
         </span>
         <PhaseBadge phase={f.phase} />
       </div>

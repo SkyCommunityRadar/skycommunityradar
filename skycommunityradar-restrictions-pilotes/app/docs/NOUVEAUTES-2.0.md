@@ -33,7 +33,7 @@ Notes tenues au fur et à mesure, pour préparer le compte rendu de sortie.
 - **Thème de Noël** : la mer prend un vert sapin bleuté qui va avec la terre, et le logo devient le vrai logo de Noël de SkyCommunity, avec son bonnet.
 - **Thème de Noël, page de connexion** : feux d'artifice en fond (moins nombreux sur téléphone, absents si l'appareil demande moins d'animations) et musique de Noël. C'est « Carol of the Bells » en version orchestre (White_Records, gratuite sous licence Pixabay), en boucle ; elle n'est téléchargée que si elle est jouée. La musique démarre dès l'arrivée si le navigateur l'accepte, sinon au tout premier clic, toucher ou touche du clavier, le bouton « Musique » la coupe jusqu'à la prochaine visite ; elle s'arrête en quittant la page.
 - **Icône sur iPhone** : le logo est moins zoomé, il ne touche plus les bords.
-- **Le pilote contrôlé confirme ses étapes** : repoussage, roulage, alignement, décollage, atterrissage, parking… c'est lui qui clique. Le contrôleur donne la direction du repoussage, le roulage, la navigation et les vecteurs. Si le pilote ne réagit pas, le contrôleur peut confirmer à sa place 2 minutes après que l'étape est devenue possible.
+- **Le pilote contrôlé confirme ses étapes** : repoussage, roulage, alignement, décollage, atterrissage, parking… c'est lui qui clique. Le contrôleur donne la direction du repoussage, le roulage, la navigation et les vecteurs. Si le pilote ne réagit pas, le contrôleur peut confirmer à sa place 1 minute après que l'étape est devenue possible.
 - **Vecteurs** : en visant sur la carte, une ligne montre le cap, le virage et la distance avant de cliquer. Elle reste affichée jusqu'à ce que le vecteur soit donné.
 - **Aéroports de la route** : un point au début et à la fin de la route, avec le code de l'aéroport à côté, sans jamais recouvrir une fréquence ou un avion.
 - **Zones des fréquences ouvertes** : elles restent affichées à tous les niveaux de zoom.
@@ -80,13 +80,13 @@ Notes tenues au fur et à mesure, pour préparer le compte rendu de sortie.
 - **Téléphone** : les cases de date et d'heure ne se chevauchent plus, les messages s'affichent au-dessus du menu du bas au lieu de le cacher, et il y a moins de vide sous ce menu.
 - **Page « Activité »** : c'est l'ancien « Suivi des membres », renommé et réorganisé. Pilotes ou ATC en haut, puis cinq onglets : À traiter, Membres, Absences, Réglages, Historique. Elle s'ouvre sur ce qui attend une réponse. Les membres se filtrent par état et se cherchent par nom, et les actions s'ouvrent avec « Gérer ».
 - **Administration réorganisée** : un menu par rubrique (Membres, Vols, Avis, Compagnies, Logs, Sécurité, Créateur), une recherche pour les membres et les vols, le nombre d'avis en attente, et des logs rangés par jour.
-- **Historique des vols** : page refaite, avec un bloc par jour et le trajet dessiné (départ, durée réelle, arrivée, heures UTC). Elle est maintenant ouverte aux pilotes, avec un bouton « Mes vols ». Revoir un vol en replay reste réservé à son pilote, aux responsables et aux administrateurs.
+- **Historique des vols** : page refaite, avec un bloc par jour et le trajet dessiné (départ, durée réelle, arrivée, heures UTC). Elle est maintenant ouverte aux pilotes, avec un bouton « Mes vols ». Chaque vol peut être revu en replay.
 - **Suspendre plusieurs membres d'un coup** : dans Administration, cocher les membres, choisir 24 h, 7 jours, 30 jours ou un nombre de jours, avec un motif. La suspension peut aussi être levée d'un coup. Le Créateur n'est jamais touché, et seul le Créateur peut suspendre un administrateur.
 - **Menu** : « Signalements » est placé juste avant « Profil », et s'appelle « Signalement » sur téléphone.
 - **Formation Pilote et Formation ATC refaites** : un radar vide et totalement séparé du vrai. On n'y voit aucun vrai vol ni aucune vraie fréquence, et personne d'autre ne voit ce qu'on y fait. Rien n'est envoyé sur Discord ni compté. Tout s'efface quand on quitte la formation ou qu'on se déconnecte.
 - **Vol fictif rapide** (en formation) : un vol créé en quelques secondes sans SimBrief, au poste de stationnement ou déjà en arrivée. Jusqu'à 6 vols en même temps. L'import SimBrief reste possible.
 - **Fréquences fictives** (en formation, côté pilote et côté ATC) : elles s'affichent sur la carte comme les vraies, pour montrer un vol non contrôlé puis contrôlé.
-- **Côté pilote / Côté ATC** (en formation) : un bouton passe d'un point de vue à l'autre en gardant les mêmes vols et les mêmes fréquences. Côté ATC, le bouton « Réponse du pilote » joue la réponse sans attendre 2 minutes. Le côté ATC n'est pas disponible sur téléphone.
+- **Côté pilote / Côté ATC** (en formation) : un bouton passe d'un point de vue à l'autre en gardant les mêmes vols et les mêmes fréquences. Côté ATC, le bouton « Réponse du pilote » joue la réponse sans attendre 1 minute. Le côté ATC n'est pas disponible sur téléphone.
 - **Deux rôles Instructeur** : le rôle Discord « Instructeur ATC » ouvre la Formation ATC, et « Instructeur Pilote » ouvre la Formation Pilote. Avant, un seul rôle était possible et il fallait le régler sur l'hébergement, d'où des instructeurs sans accès. Les administrateurs gardent les deux. Chaque rôle a son badge. L'identifiant du rôle « Instructeur Pilote » a été corrigé.
 - **Rôles manquants après une mise à jour** : quand le site apprend un nouveau rôle Discord, tous les membres qui l'ont déjà le reçoivent au redémarrage. Avant, il fallait que chacun revienne sur le site, et les listes montraient d'anciens rôles.
 - **Bouton « Resynchroniser »** (Administration) : il affiche les rôles lus sur Discord, et une erreur claire si le jeton du bot est refusé. Avant, il disait que tout allait bien même sans réponse de Discord.
@@ -204,3 +204,31 @@ Notes tenues au fur et à mesure, pour préparer le compte rendu de sortie.
 
 - SkyCommunity Radar devient **SkyRadar**, en un seul mot, sur le site comme pour l'application installée.
 - Le numéro de version est affiché dans la barre du haut, sur la page de connexion et dans le profil.
+
+## Mise à jour de la 2.0 : vos retours (28 décembre 2026)
+
+Le site reste en « Version 2.0 ».
+
+**Au sol**
+- **Repoussage** : un pilote qui a aussi le rôle administrateur recevait « Indiquez l'orientation de l'avion », alors que le contrôleur l'avait déjà donnée. Corrigé : tout le monde a le même bouton.
+- **Flèche de repoussage** : redessinée, identique sur tous les téléphones et ordinateurs. Elle montre où l'avion s'arrête et vers où pointe son nez, sans se cacher sous l'avion.
+- **Noms du roulage au départ** : plus de voie écrite deux fois (« Echo, Echo ») ni de voie oubliée (Delta à Brest). Corrigé aussi à Paris-CDG, Toulouse, Biarritz et Montpellier.
+- **Roulage à l'arrivée** : dès que la sortie de piste et le poste sont choisis, il s'enregistre tout seul. « Enregistrer » ne sert plus que pour une modification.
+
+**Pilotes**
+- **Boutons plus clairs** : « Confirmer le repoussage », « Confirmer le début du roulage »… avec en dessous ce que le contrôleur a donné (« Nez vers le sud », « Vers le point d'attente E »).
+- **Vol oublié au départ** : après 1 heure sans aucune action (au poste, arrêté au roulage ou au point d'attente), le vol est annulé tout seul et le pilote est prévenu dans la cloche. Dans les 15 dernières minutes, il peut dire « Je suis toujours là ».
+- **Pilote qui ne réagit pas** : le contrôleur peut confirmer à sa place après 1 minute au lieu de 2.
+
+**Contrôleurs**
+- **Strips** : rangés comme de vrais strips (cases, bord rouge au départ, bleu à l'arrivée, jaune en transit), aux couleurs sombres du site, avec les mêmes informations.
+- **Filtre Tous / Départs / Arrivées / Transit** : un départ disparaît du filtre quand il quitte la zone du contrôleur ; un transit n'apparaît que pendant qu'il est dans la zone. Un centre voit son secteur.
+
+**Radar**
+- **Codes d'aéroport** : ils ne clignotent plus et ne sautent plus de place pendant un zoom. Un seul code par aéroport : le deuxième, au bout de la route, disparaît quand une fréquence y est ouverte.
+- **Vols actifs** : cartes redessinées, couleur de l'étape sur le bord, codes des aéroports plus grands.
+- **Bouton Replay** : il est maintenant aussi dans la fiche du vol à droite du radar, où il manquait.
+- **Replays ouverts à tous** : chaque membre connecté peut revoir le replay de n'importe quel vol, depuis la fiche du vol, l'historique ou le profil d'un membre (sa liste de vols y est maintenant visible par tous). Avant, c'était réservé au pilote du vol, aux responsables et aux administrateurs.
+- **Retour depuis un replay** : on revient sur le radar, avec la fiche du vol à droite et sa route sur la carte.
+- **Champs de recherche** : plus de texte coupé dans l'historique, dans la barre du haut sur tablette ni pour la fréquence du planning.
+- **Vol terminé** : le bloc « Phase du vol » dit qu'il n'y a plus d'étape à confirmer, au lieu de rester vide, et la barre affiche 100 % au lieu de 0 %.

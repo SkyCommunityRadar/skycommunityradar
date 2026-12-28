@@ -255,7 +255,7 @@ class FlightDetail(FlightSummary):
     route_string: str | None
     full_route: str | None = None  # « LSGG/04 SID ... STAR LFPG/27R »
     can_delete: bool = False  # administrator / creator
-    abandon_at: datetime | None = None  # landed and not moving: cancelled at that time (pilot only, in the last 15 minutes)
+    abandon_at: datetime | None = None  # not moving, landed or still at its departure: cancelled at that time (pilot only, in the last 15 minutes)
     can_stop_taxi: bool = False  # « Stop / Reprendre » while taxiing (ATC if controlled, pilot otherwise)
     can_edit_dep_rwy: bool = False  # the controller may correct the runway (route re-planned)
     can_edit_arr_rwy: bool = False
@@ -314,7 +314,6 @@ class FlightDetail(FlightSummary):
     dep_rwy: str | None = None
     arr_rwy: str | None = None
     has_pdf: bool = False
-    can_replay: bool = False  # replay: the pilot of the flight, the responsables and the administrators
 
 
 class FlightsResponse(BaseModel):
@@ -546,6 +545,7 @@ class Strip(BaseModel):
     updated_at: datetime | None
     can_edit: bool = False
     controller_callsign: str | None = None
+    side: Literal["dep", "arr", "transit"] | None = None  # for the filter asked (airport or my sector); None = not concerned
 
 
 FREQ_PATTERN = r"^1(1[89]|2\d|3[0-6])\.\d{2,3}$"

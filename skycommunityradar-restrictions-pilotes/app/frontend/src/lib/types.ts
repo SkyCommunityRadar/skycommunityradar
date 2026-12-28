@@ -336,7 +336,7 @@ export interface FlightDetail extends FlightSummary {
   controlled: boolean;
   can_edit_taxi_out: boolean;
   can_edit_taxi_in: boolean;
-  abandon_at?: string | null; // landed and not moving: cancelled at that time
+  abandon_at?: string | null; // not moving, landed or still at its departure: cancelled at that time
   can_edit_dep_gate: boolean;
   can_edit_arr_gate: boolean;
   can_pick_holding: boolean;
@@ -350,7 +350,6 @@ export interface FlightDetail extends FlightSummary {
   reject_until?: string | null;
   lineup?: number[][] | null;
   lineup_backtrack?: boolean;
-  can_replay?: boolean; // the pilot of the flight, the responsables and the administrators
   toc_nm?: number | null;
   tod_nm?: number | null;
   can_edit_strip: boolean;
@@ -451,6 +450,7 @@ export interface Strip extends StripIn {
   updated_by: string | null;
   updated_at: string | null;
   can_edit: boolean; // server-side: the flight concerns one of my positions
+  side: "dep" | "arr" | "transit" | null; // section of the board for the airport / sector asked
   controller_callsign: string | null;
 }
 

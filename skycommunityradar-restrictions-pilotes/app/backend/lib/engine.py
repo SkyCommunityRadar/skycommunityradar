@@ -192,13 +192,31 @@ def arrival_taxi_open(f: dict) -> bool:
 ABANDON_S = 20 * 60  # landed, then nothing: the pilot has left
 
 
+DEPARTURE_ABANDON_S = 60 * 60  # not taken off yet, then nothing: longer, preparing the aircraft in the simulator takes time
+
+
+def waiting_departure(f: dict) -> bool:
+    """Still at its departure airport and not moving: at the stand, stopped while taxiing, at the holding point, lined up,
+    or back at the stand after an interrupted departure."""
+    if f["phase"] == "parking":
+        return bool(f.get("returned_to_stand"))
+    phase = f.get("prev_phase") if f["phase"] == "suspendu" else f["phase"]
+    return phase in ("preparation", "repoussage", "point_attente") or (
+        phase in ("roulage", "alignement", "retour_parking") and not is_moving(f))
+
+
 def abandon_at(f: dict) -> datetime | None:
-    """When a flight that landed and does not move any more will be cancelled; None when it does not apply. Any action on
-    the flight, by its pilot or its controller, starts the 20 minutes again. At the stand the flight is not concerned."""
-    if f["phase"] != "atterrissage" and not (f["phase"] == "roulage_arrivee" and not is_moving(f)):
+    """When a flight nobody takes care of any more will be cancelled; None when it does not apply: 20 minutes without
+    moving once landed, 1 hour at the departure. Any action on the flight, by its pilot or its controller, starts the time
+    again. A flight at its arrival stand is not concerned."""
+    if waiting_departure(f):
+        delay = DEPARTURE_ABANDON_S
+    elif f["phase"] == "atterrissage" or (f["phase"] == "roulage_arrivee" and not is_moving(f)):
+        delay = ABANDON_S
+    else:
         return None
     last = [aware(t) for t in (f.get("updated_at"), f.get("alive_at")) if t]
-    return max(last) + timedelta(seconds=ABANDON_S) if last else None
+    return max(last) + timedelta(seconds=delay) if last else None
 
 
 def is_moving(f: dict) -> bool:
@@ -1323,7 +1341,7 @@ def pilot_action_block(f: dict, action: str, now: datetime) -> str | None:
 
 # --- Controlled flight: the pilot confirms the steps, the controller gives the instructions --------------------------
 # The controller may confirm a step for a pilot who does not react, CONTROLLER_WAIT_S after the step became possible.
-CONTROLLER_WAIT_S = 120.0
+CONTROLLER_WAIT_S = 60.0
 PILOT_CONFIRMS = ("repoussage", "roulage", "point_attente", "alignement", "remonter_piste", "decollage", "approche",
                   "atterrissage", "roulage_arrivee", "retour_poste", "repartir", "parking", "terminer")
 PILOT_DECIDES = ("go_around", "interrompre_decollage", "retour_parking")  # safety: the pilot or the controller, at once

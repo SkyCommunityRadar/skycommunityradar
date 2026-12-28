@@ -17,7 +17,6 @@ from lib.engine import abandon_at, REJECT_WINDOW_S, ACTIONS, ACTIVE, step_for, T
 from lib.runways import change_runways, find as find_runway, runway_idents
 from lib.engine import resume_point, PILOT_CONFIRMS, pilot_may, pilot_fix_info, confirm_block, controller_may_confirm_at, pilot_moves_left
 from lib.hours import skipped
-from lib.tracks import can_replay
 from models.schemas import Access, FlightDetail, FlightSummary, Position, TaxiRoute, UserOut
 
 
@@ -252,7 +251,10 @@ def flight_actions(f: dict, user: dict, owner: bool, may_act: bool, r: dict | No
         return out
     if owner and r and user["role"] in ("pilote", "formation_pilote"):
         return [{**a, "blocked": confirm_block(f, a["code"], now) if a["code"] in PILOT_CONFIRMS else a["blocked"]}
-                for a in allowed_actions(f, user["role"], owner, True) if pilot_may(f, a["code"])]
+                for a in allowed_actions(f, user["role"], owner, True) if pilot_may(f, a["code"])
+                # pushback given, not started: the taxi comes after it (« Roulage pas encore saisi » next to it was
+                # read as « the controller did not give the pushback »)
+                and not (a["code"] == "roulage" and f["phase"] == "preparation" and f.get("push_plan"))]
     return []
 
 
@@ -344,7 +346,6 @@ def detail(f: dict, user: dict, now: datetime, ctx: Ctx) -> FlightDetail:
         dep_name=meta.get("dep_name") or f["route"][0].get("name"), arr_name=meta.get("arr_name") or f["route"][-1].get("name"),
         dep_rwy=pi["dep_rwy"], arr_rwy=pi["arr_rwy"],
         has_pdf=bool(meta.get("pdf_url")),
-        can_replay=can_replay(user, f),
         skipped=owner and f["phase"] in ("parking", "termine") and not f.get("returned_to_stand") and skipped(f),
     )
 

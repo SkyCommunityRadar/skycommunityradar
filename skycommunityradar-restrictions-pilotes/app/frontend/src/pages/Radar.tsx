@@ -141,6 +141,20 @@ function RadarView({ user, mode }: { user: User; mode: UiMode }) {
   };
   const list = flights.data?.flights ?? [];
   const selected = sel.data && sel.data.id === selectedId ? sel.data : null;
+  // flight opened from another page (history, replay, notification): shown where it is, or its whole route once finished
+  const [showId, setShowId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!showId || selected?.id !== showId) return;
+    setShowId(null);
+    if (!["termine", "annule"].includes(selected.phase) || selected.route.length < 2) {
+      setFocus({ c: [selected.position.lat, selected.position.lon], z: selected.position.on_ground ? 15 : 8, k: `show-${showId}` });
+      return;
+    }
+    const la = selected.route.map((w) => w.lat), lo = selected.route.map((w) => w.lon);
+    const [s, n, w, e] = [Math.min(...la), Math.max(...la), Math.min(...lo), Math.max(...lo)];
+    const span = Math.max(e - w, (n - s) * 1.6, 0.5);
+    setFocus({ c: [(s + n) / 2, (w + e) / 2], z: Math.max(3, Math.min(9, Math.floor(Math.log2((360 * (desktop ? 2.4 : 1)) / span)))), k: `show-${showId}` });
+  }, [showId, selected, desktop]);
   const depGround = useGround(selected?.departure);
   const arrGround = useGround(selected?.arrival);
   const ed = useFlightEditing(selected, depGround.data, "view", undefined, arrGround.data);
@@ -181,7 +195,10 @@ function RadarView({ user, mode }: { user: User; mode: UiMode }) {
   const nav = useNavigate();
   useEffect(() => {
     const target = loc.state as RadarTarget | null;
-    if (target?.flight) {
+    if (target?.show) {
+      select(target.show); // also clears the request
+      setShowId(target.show); // the map goes there once the flight is loaded
+    } else if (target?.flight) {
       const { id, lat, lon } = target.flight;
       select(id); // also clears the request
       setFocus({ c: [lat, lon], z: 8, k: `fl-${id}-${Date.now()}` });
@@ -205,7 +222,7 @@ function RadarView({ user, mode }: { user: User; mode: UiMode }) {
     <div className="flex h-full min-h-0 flex-col overflow-hidden lg:flex-row">
       <section className="relative min-h-[16dvh] flex-1 bg-radar">
         <RadarMap
-          flights={list}
+          flights={selected && !list.some((x) => x.id === selected.id) ? [...list, selected] : list}
           selectedId={selectedId}
           onSelect={(id) => select(id)}
           route={selected?.route}
@@ -374,7 +391,7 @@ function RadarView({ user, mode }: { user: User; mode: UiMode }) {
                   onCenter={() => setFocus({ c: [selected.position.lat, selected.position.lon], z: selected.position.on_ground ? 15 : 8, k: `fl-${Date.now()}` })}
                 />
               ) : activeTab === "strips" && isAtc ? (
-                <StripBoard selectedId={selectedId} onSelect={(id) => select(id)} myAirport={atcQ.data?.find((p) => p.controller === user.display_name)?.airport ?? null} />
+                <StripBoard selectedId={selectedId} onSelect={(id) => select(id)} mine={atcQ.data?.find((p) => p.user_id === user.id)} />
               ) : activeTab === "atc" ? (
                 <div className="space-y-5 p-4">
                   <AtcPositionPanel user={user} canOpen={isAtc && !isFormation} training={isFormation} />

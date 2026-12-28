@@ -63,14 +63,14 @@ export default function FlightStrip({ flight: f }: { flight: FlightDetail }) {
           </div>
         </div>
         <div className="mt-2 flex justify-between text-[10px] uppercase tracking-wider text-muted-foreground">
-          <span>{f.phase === "repoussage" ? tr("Repoussage") : f.phase === "atterrissage" ? tr("Sur la piste") : p.track && !["parking", "preparation"].includes(f.phase) ? TRACK_LABEL[p.track] : tr("Au poste de stationnement")}</span>
+          <span>{f.phase === "repoussage" ? tr("Repoussage") : f.phase === "atterrissage" ? tr("Sur la piste") : p.track && !["parking", "preparation", "termine"].includes(f.phase) ? TRACK_LABEL[p.track] : tr("Au poste de stationnement")}</span>
           <span className="font-mono" data-testid="detail-progress">
             {p.track === "air"
               ? `${fmtDuration(p.elapsed_s ?? 0)} / ${fmtDuration(p.total_s ?? 0)} · `
               : p.track
                 ? `${fmtMeters(p.distance_nm)} / ${fmtMeters(p.total_nm)} · `
                 : ""}
-            {Math.round(p.progress_pct)}%
+            {Math.round(pct)}%
           </span>
         </div>
         {(p.kind === "manuelle" || (f.hold && f.phase !== "point_attente") || (p.paused && MOVING_PHASES.has(f.phase))) && (

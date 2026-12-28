@@ -107,6 +107,8 @@ function RouteRow({ f, kind, ed }: { f: FlightDetail; kind: "taxi_out" | "taxi_i
   const canEdit = out ? f.can_edit_taxi_out : f.can_edit_taxi_in;
   const gate = out ? f.dep_gate?.ref : f.arr_gate?.ref;
   const names = (t?.names ?? []).filter((n) => n && n !== "Stand");
+  // the holding point usually has the name of its taxiway: « E » once, not « E > E »
+  if (out && f.holding_point && names[names.length - 1] === f.holding_point.ref) names.pop();
   const action = canEdit && !editing && (
     <Button size="sm" variant="outline" onClick={() => ed.startEdit(kind)} data-testid={`taxi-${kind}-edit`}>
       <Pencil className="h-3.5 w-3.5" /> {t ? tr("Modifier") : tr("Tracer")}

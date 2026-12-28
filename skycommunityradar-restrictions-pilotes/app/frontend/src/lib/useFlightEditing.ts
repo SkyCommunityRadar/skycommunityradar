@@ -55,6 +55,9 @@ function nearestWithin<T extends { lat: number; lon: number }>(items: T[], lat: 
   return best;
 }
 
+/** Pushback on the map: where the aircraft stops, where its nose points; `from` = the stand it leaves. */
+export interface PushHint { lat: number; lon: number; hdg: number; label?: string; from?: [number, number] }
+
 export interface FlightEditing {
   mode: MapMode;
   setMode: (m: MapMode) => void;
@@ -94,7 +97,7 @@ export interface FlightEditing {
   onTaxiwayClick?: (icao: string, lat: number, lon: number, name?: string | null) => void;
   onGateClick?: (icao: string, ref: string) => void;
   crosshair: boolean;
-  pushHint?: { lat: number; lon: number; hdg: number; label?: string } | null;
+  pushHint?: PushHint | null;
   focusAt: [number, number] | null;
   focusKey: string;
   banner: string | null;
@@ -182,7 +185,7 @@ export function useFlightEditing(f: FlightDetail | null | undefined, dep?: Groun
     setPoints(pts);
     setDraftPath([]);
     setDestination(hp);
-    setDestGate(null); // arrival: the stand is clicked again, as the last point of the route
+    setDestGate(kind === "taxi_in" ? f.arr_gate?.ref ?? null : null); // arrival: the stand already chosen, another one can be clicked
     setMode(kind);
     setFocusKey(`${kind}-${Date.now()}`);
   };
@@ -323,13 +326,13 @@ export function useFlightEditing(f: FlightDetail | null | undefined, dep?: Groun
   const PUSH_HDG: Record<string, number> = { N: 0, NE: 45, E: 90, SE: 135, S: 180, SW: 225, W: 270, NW: 315 };
   // temporary: the arrow disappears as soon as the aircraft has reached its pushback point and turned
   const pushDone = !!f?.pushback_to && Math.abs(f.position.lat - f.pushback_to.lat) < 2e-5 && Math.abs(f.position.lon - f.pushback_to.lon) < 2e-5;
-  const pushHint =
+  const pushHint: PushHint | null =
     mode === "pushback" && push && f?.dep_gate
       ? { lat: f.dep_gate.lat, lon: f.dep_gate.lon, hdg: PUSH_HDG[push.dir] ?? 0, label: push.label }
       : f?.phase === "repoussage" && f.dep_gate && f.pushback_dir && !pushDone
         ? { lat: f.position.lat, lon: f.position.lon, hdg: PUSH_HDG[f.pushback_dir] ?? 0, label: tr("Repoussage") }
         : f?.push_plan && mode === "view"
-          ? { ...f.push_plan.to, hdg: PUSH_HDG[f.push_plan.dir] ?? 0, label: tr("Repoussage prévu") }
+          ? { ...f.push_plan.to, hdg: PUSH_HDG[f.push_plan.dir] ?? 0, label: tr("Repoussage prévu"), from: f.dep_gate ? [f.dep_gate.lat, f.dep_gate.lon] : undefined }
           : null;
 
   return {
@@ -404,6 +407,8 @@ export function useFlightEditing(f: FlightDetail | null | undefined, dep?: Groun
           : editingKind === "taxi_in" || rejecting
             ? points.length === 0
               ? tr("Cliquez le taxiway de sortie de piste")
+              : editingKind === "taxi_in" && destGate
+                ? tr("Cliquez les voies à emprunter, ou un autre poste")
               : mode === "reject_hold"
                 ? tr("Cliquez les voies suivantes, puis le point d'attente (cercle orange)")
                 : tr("Cliquez les voies suivantes, puis le poste d'arrivée")

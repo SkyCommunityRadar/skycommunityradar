@@ -515,6 +515,35 @@ class _Stops:
         raw = next((nm for v, _, nm in self.g.adj.get(a, []) + self.links.get(a, []) if v == b), "")
         return re.sub(r"\s*\(\d+\)\s*$", "", raw or "").strip()
 
+    def names_along(self, seq: list[int]) -> list[str]:
+        """Taxiways used, in order. OpenStreetMap often leaves the last metres of a taxiway without a name: when the
+        route follows such an unnamed end in the axis of the taxiway (LFRB: the south end of D), its name is given too."""
+        out: list[str] = []
+        for i in range(len(seq) - 1):
+            if i and not self.name(seq[i - 1], seq[i]) and not self.name(seq[i], seq[i + 1]):
+                out += self._ends_here(seq[i - 1], seq[i], seq[i + 1])
+            out.append(self.name(seq[i], seq[i + 1]))
+        return out
+
+    def _ends_here(self, u: int, n: int, v: int) -> list[str]:
+        """Taxiways that stop at `n` and that the way u -> n -> v prolongs (less than 35 degrees off their axis)."""
+        if n < 0:
+            return []
+        lat0 = self.at(n)[0]
+        here = _xy(lat0, self.at(n))
+        by_name: dict[str, list[int]] = {}
+        for w, _, raw in self.g.adj.get(n, []):
+            if raw and self.kind(n, w) != "runway":
+                by_name.setdefault(self.name(n, w), []).append(w)
+
+        def turn(a: tuple, b: tuple, c: tuple) -> float:
+            d = math.atan2(c[1] - b[1], c[0] - b[0]) - math.atan2(b[1] - a[1], b[0] - a[0])
+            return abs(math.degrees((d + math.pi) % (2 * math.pi) - math.pi))
+
+        pu, pv = _xy(lat0, self.at(u)), _xy(lat0, self.at(v))
+        return [name for name, ws in by_name.items() if len(ws) == 1
+                and min(turn(pu, here, _xy(lat0, self.at(ws[0]))), turn(pv, here, _xy(lat0, self.at(ws[0])))) < 35]
+
 
 async def _airport_ref(icao: str) -> tuple[str, float, float]:
     from routers.airports import ref_lookup  # local import: avoid cycle
@@ -741,7 +770,7 @@ async def build_taxi_path(icao: str, points: list[list[float]], start_gate: str 
     if len(pts) < 2:
         raise HTTPException(400, "Cliquez au moins un point de destination sur les voies de circulation.")
     names: list[str] = []
-    for n in seg:
+    for n in (["Stand"] if head and not origin else []) + net.names_along(seq) + ([tail_name] if tail else []):
         if n and (not names or names[-1] != n):
             names.append(n)
     return {"airport": icao, "path": [list(p) for p in pts], "seg_names": seg, "names": names,

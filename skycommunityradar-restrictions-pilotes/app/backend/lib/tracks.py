@@ -10,7 +10,6 @@ import math
 from datetime import datetime
 
 from lib.db import db, world
-from lib.discord_roles import access_of
 from lib.engine import ACTIVE, AIR_PHASES, compute_position
 from lib.geo import bearing_deg, cumulative, haversine_nm, locate, project
 
@@ -122,13 +121,3 @@ def refine(rows: list[list], f: dict) -> list[list]:
                             round((a[4] + dh * u) % 360), a[5], a[6], False])
         out.append([*b, jump])
     return out
-
-
-def is_staff(user: dict) -> bool:
-    a = access_of(user)
-    return bool(a["admin"] or a["creator"] or a["atc_lead"] or a["pilot_lead"])
-
-
-def can_replay(user: dict, f: dict) -> bool:
-    """The pilot of the flight, the responsables (ATC / pilotes) and the administrators — not the other members."""
-    return f.get("pilot_id") == user["id"] or is_staff(user)

@@ -13,6 +13,7 @@ import NavPanel, { VectorStatus } from "@/components/NavPanel";
 import RouteTab from "@/components/RouteTab";
 import TaxiTab from "@/components/TaxiTab";
 import StillHere from "@/components/StillHere";
+import { ReplayLink } from "@/lib/replay";
 import ReportPilot, { ReportController } from "@/components/ReportPilot";
 import { Money } from "@/components/Style";
 import { Button } from "@/components/ui/button";
@@ -97,9 +98,10 @@ export default function FlightPanel({
           <Link to={`/pilotes/${f.pilot_id}`} className="text-sm text-muted-foreground hover:text-[color:var(--sc-accent)]" data-testid="selected-pilot-link">{tr("Pilote :")}{" "}<span className="font-semibold text-foreground underline-offset-2 hover:underline">{f.pilot_name}</span>
           </Link>
           <div className="flex items-center gap-1.5">
+            {f.phase !== "preparation" && <ReplayLink flightId={f.id} label />}
             <span
               className={cn(
-                "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold",
+                "inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold",
                 f.controller_callsign ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300" : "border-border text-muted-foreground",
               )}
               data-testid="selected-controller"
