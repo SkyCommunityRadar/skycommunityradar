@@ -24,6 +24,7 @@ import { DONATE_URL } from "@/lib/siteConfig";
 import VersionBadge from "@/components/VersionBadge";
 import { ThemeGarland, ThemeHat, ThemeScene, useLogoSrc } from "@/components/ThemeDecor";
 import { ReviewPrompt, reviewKey } from "@/components/Reviews";
+import InstallBar from "@/components/InstallBar";
 import PartnerBar from "@/components/PartnerBar";
 import AtisBanner from "@/components/AtisBanner";
 export const DISCORD_INVITE = "https://discord.gg/xjhTqW3N7d";
@@ -731,6 +732,7 @@ export default function AppShell({ children }: { children: (user: User, mode: Ui
     <div className="sc-shell flex h-dvh flex-col overflow-hidden">
       <TopBar user={me.data} />
       {me.data && !training && loc.pathname === "/" && <PartnerBar />}
+      {me.data && !training && loc.pathname === "/" && <InstallBar />}
       {me.data && training && <TrainingBar user={me.data} />}
       {me.data && mode === "atc" && ["atc", "admin", "instructeur"].includes(me.data.role) && <AtisBanner />}{/* ATIS des aéroports contrôlés */}
       {/* seasonal garland: its own thin strip under the top bar and the ATIS, never drawn over information */}
