@@ -11,7 +11,7 @@ import { errMsg } from "@/lib/hooks";
 import type { AtcPosition, AtcPositionIn, FrequencyInfo, Preopening, User } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-import { labels, locale, tr } from "@/lib/i18n";
+import { labels, locale, tr, trServer } from "@/lib/i18n";
 export const useAtcPositions = () =>
   useQuery<AtcPosition[]>({ queryKey: ["atc-positions"], queryFn: () => apiGet<AtcPosition[]>("/atc/positions"), refetchInterval: 10_000 });
 
@@ -199,6 +199,7 @@ export function OpenForm({ onDone, training = false }: { onDone: () => void; tra
       {later && (
         <div className="space-y-1.5 rounded border border-border/70 bg-card/60 p-2 text-xs" data-testid="atc-preopen-time">
           <p className="text-muted-foreground">{tr("Annoncez à l'avance l'ouverture d'une position (au moins")}{" "}<b className="text-foreground">{tr("1 heure avant")}</b>{tr(", une seule à la fois). L'annonce est publiée sur le radar et sur le Discord.")}</p>
+          <p className="font-semibold text-foreground">{tr("À l'heure prévue, la fréquence s'ouvre toute seule. Soyez sur SkyRadar : sans vous, elle se ferme après 10 minutes.")}</p>
           <div className="flex flex-wrap items-center gap-2">
             <input type="date" value={start.date} onChange={(e) => setStart({ ...start, date: e.target.value })}
               className="rounded border border-border bg-background px-1.5 py-1 font-mono" data-testid="atc-preopen-date" />
@@ -401,6 +402,9 @@ export function PreopeningItem({ p, user, showReason = false }: { p: Preopening;
         <span className="font-mono text-base font-bold leading-none text-amber-200">{p.frequency}</span>
         <span className={cn("rounded-md px-2 py-1 text-[11px] font-semibold", soon.now ? "bg-emerald-500/15 text-emerald-300" : "bg-secondary text-muted-foreground")} data-testid={`atc-preopening-soon-${p.callsign}`}>{soon.text}</span>
       </div>
+      {p.auto_error && (
+        <p className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-amber-100" data-testid={`atc-preopening-error-${p.callsign}`}>{tr("Pas encore ouverte :")} {trServer(p.auto_error)}</p>
+      )}
       {!!p.staff?.length && (
         <div className="grid grid-cols-3 gap-1.5" data-testid={`atc-preopening-staff-${p.callsign}`}>
           {p.staff.map((s) => {

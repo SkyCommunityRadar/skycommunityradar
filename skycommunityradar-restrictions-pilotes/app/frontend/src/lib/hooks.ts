@@ -99,13 +99,16 @@ export const useLoadedAirports = () =>
   useQuery<GroundSummary[]>({ queryKey: ["airports"], queryFn: () => apiGet<GroundSummary[]>("/airports"), staleTime: 30_000 });
 
 /** Mutation on a flight: writes the server's answer to the cache and refreshes lists + history. */
+/** Message after moving an aircraft: controlled, the move is only proposed to its pilot. */
+export const movedText = (done: string) => (f: FlightDetail) => (f.atc_move?.pending ? tr("Position proposée au pilote") : done);
+
 export function useFlightMutation(flightId: string | null | undefined) {
   const qc = useQueryClient();
-  return useMutation<FlightDetail, unknown, { fn: () => Promise<FlightDetail>; success?: string }>({
+  return useMutation<FlightDetail, unknown, { fn: () => Promise<FlightDetail>; success?: string | ((f: FlightDetail) => string) }>({
     mutationFn: ({ fn }) => fn(),
     onSuccess: (data, vars) => {
       qc.setQueryData(["flight", flightId], data);
-      if (vars.success) toast.success(vars.success);
+      if (vars.success) toast.success(typeof vars.success === "string" ? vars.success : vars.success(data));
       // « Terminer le vol »: the end-of-flight opinions open immediately
       if (data?.phase === "termine") {
         qc.invalidateQueries({ queryKey: ["interactions"] });

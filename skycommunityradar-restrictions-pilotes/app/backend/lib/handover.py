@@ -68,18 +68,26 @@ async def close_positions(docs: list[dict], reason: str, actor: dict | None) -> 
         res = await db.atc_positions.delete_one({"id": d["id"]})
         if not res.deleted_count:
             continue  # already closed by a concurrent request
+        # opened by itself at the time of a pre-opening, and its controller never came: no activity, no session, no report
+        absent = reason == "connexion" and bool(d.get("auto")) and aware(d["last_seen"]) <= aware(d["opened_at"])
         # activity on the network (lib/activity): the controller was on position until now
-        await db.users.update_one({"id": d["user_id"]}, {"$set": {"atc_last_active": min(now, aware(d["last_seen"]) or now)}})
+        if not absent:
+            await db.users.update_one({"id": d["user_id"]}, {"$set": {"atc_last_active": min(now, aware(d["last_seen"]) or now)}})
         # hours of control: from the opening to the closing (connection lost: until the last sign of life)
         end = min(now, aware(d["last_seen"]) or now) if reason == "connexion" else now
-        await add_atc_time(d["user_id"], d["opened_at"], end)
-        await atc_levels.add_session(d, end)
-        await atc_week.opened(d, end)
-        if reason == "connexion":
+        if not absent:
+            await add_atc_time(d["user_id"], d["opened_at"], end)
+            await atc_levels.add_session(d, end)
+            await atc_week.opened(d, end)
+        else:
+            await db.preopenings.update_one({"user_id": d["user_id"], "callsign": d["callsign"], "status": "ouverte", "opened_at": d["opened_at"]},
+                                            {"$set": {"status": "expiree"}})
+        if reason == "connexion" and not absent:
             await db.users.update_one({"id": d["user_id"]}, {"$set": {"atc_lost": await early_close.lost(d, now, end, bool(RESTART_S) and end < _started_at)}})
         who = actor or {"id": d["user_id"], "display_name": d["controller"], "role": "atc"}
         label = ("Fermeture de position ATC" if reason == "fermeture"
                  else "Position ATC fermée (relève : le contrôleur passe sur la position reprise)" if reason == "releve"
+                 else "Position ATC fermée : contrôleur absent à l'heure de sa pré-ouverture" if absent
                  else "Position ATC libérée (connexion perdue)")
         await log_event("atc", label, who, None, d["callsign"])
         await db.atc_handovers.delete_many({"to_position_id": d["id"]})  # it can no longer take anything over

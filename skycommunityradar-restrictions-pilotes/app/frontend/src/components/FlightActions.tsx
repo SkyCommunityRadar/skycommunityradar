@@ -59,6 +59,7 @@ function given(f: FlightDetail, code: string): string | null {
 // actions that end or interrupt the flight: kept apart, in red, never next to the normal progression
 const DANGER = new Set(["annuler", "suspendre"]);
 // given by the controller, nothing to choose: the pilot confirms in one click
+const RUNWAY = new Set(["alignement", "remonter_piste", "decollage"]);
 const ONE_CLICK = new Set(["repoussage", "roulage", "alignement", "remonter_piste", "decollage", "roulage_arrivee"]);
 
 type Circuit = "left" | "right";
@@ -139,7 +140,8 @@ function PilotSteps({ actions, disabled, onConfirm }: { actions: ActionInfo[]; d
   );
 }
 
-/** Controller: line-up and take-off are chosen here, the pilot confirms when they start. */
+/** Line-up or backtrack, then hold or take off. The controller chooses here and the pilot confirms when they start; without
+ * a controller, the pilot chooses and starts. */
 function RunwayChoice({ flight, disabled, onGive }: { flight: FlightDetail; disabled: boolean; onGive: (p: { backtrack: boolean; takeoff: boolean }) => void }) {
   const plan = flight.runway_plan;
   const base = "flex min-h-12 items-center gap-2 rounded-xl border px-3 py-1.5 text-left text-sm font-semibold leading-tight transition-colors disabled:opacity-50";
@@ -218,7 +220,9 @@ export default function FlightActions({ flight, ed, part }: { flight: FlightDeta
   const progress = flight.allowed_actions.filter((a) => !DANGER.has(a.code));
   // after landing, taxiing to the gate is the normal next step: it comes first, before the go-around
   const pilotSteps = progress.filter((a) => a.for_pilot);
-  const uniqProgress = progress.filter((a) => !a.for_pilot).filter((a, i, arr) => arr.findIndex((x) => x.code === a.code) === i)
+  // no controller at the holding point: the same four choices as a controller
+  const freeRunway = flight.phase === "point_attente" && !flight.can_give_runway && ["alignement", "decollage"].every((c) => progress.some((a) => a.code === c && !a.for_pilot && !a.blocked));
+  const uniqProgress = progress.filter((a) => !a.for_pilot && !(freeRunway && RUNWAY.has(a.code))).filter((a, i, arr) => arr.findIndex((x) => x.code === a.code) === i)
     .sort((x, y) => Number(GREEN_ACTIONS.has(y.code)) - Number(GREEN_ACTIONS.has(x.code)));
   const danger = flight.allowed_actions.filter((a) => DANGER.has(a.code));
   const notStarted = flight.position.distance_nm === 0; // waiting at the start of its route (exit after an interrupted take-off)
@@ -230,7 +234,7 @@ export default function FlightActions({ flight, ed, part }: { flight: FlightDeta
   const nothing = over
     || (!consulting && progress.length === 0 && !flight.can_stop_taxi && !flight.can_give_push && !flight.can_give_runway && !waitRunway && !["alignement"].includes(flight.phase) && !(canStep && (flight.step_prev || flight.step_next)));
 
-  const action = (code: string, label: string, extra: Record<string, string> = {}) => (circ?: Circuit) =>
+  const action = (code: string, label: string, extra: Record<string, string | boolean> = {}) => (circ?: Circuit) =>
     m.mutate({ fn: () => apiPost<FlightDetail>(`/flights/${flight.id}/actions`, { action: code, version: flight.version, ...extra, ...(circ ? { circuit: circ } : {}) }), success: label });
   const step = (direction: "prev" | "next") => () =>
     m.mutate({
@@ -452,6 +456,12 @@ export default function FlightActions({ flight, ed, part }: { flight: FlightDeta
                 fn: () => apiPut<FlightDetail>(`/flights/${flight.id}/runway-plan`, { ...p, version: flight.version }),
                 success: flight.phase === "alignement" && !p.takeoff ? tr("Autorisation annulée") : tr("Autorisation donnée au pilote"),
               })} />
+            )}
+            {freeRunway && (
+              <RunwayChoice flight={flight} disabled={m.isPending} onGive={(c) => {
+                const label = runwayText(c);
+                setPending({ label, danger: false, run: action(c.takeoff ? "decollage" : c.backtrack ? "remonter_piste" : "alignement", label, c.takeoff && c.backtrack ? { backtrack: true } : {}) });
+              }} />
             )}
             {waitRunway && <Notice tone="info" icon={Hand} testId="wait-runway">{tr("Attendez le contrôleur : il choisit l'alignement ou le décollage, vous confirmez quand vous commencez.")}</Notice>}
             {pilotSteps.length > 0 && <PilotSteps actions={pilotSteps} disabled={m.isPending} onConfirm={click} />}

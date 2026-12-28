@@ -2,15 +2,16 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
-import { BellRing, SquareParking, Volume2, VolumeX, X } from "lucide-react";
+import { BellRing, Check, Map as MapIcon, SquareParking, Volume2, VolumeX, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { moveText } from "@/components/AtcControls";
 import { CONFIRM, DIRS, ICONS, runwayText } from "@/components/FlightActions";
 import type { RadarTarget } from "@/components/TopSearch";
 import { apiGet, apiPost } from "@/lib/api";
 import { chime, DEFAULT_VOLUME, getVolume, setVolume, unlockOnFirstClick } from "@/lib/alertSound";
 import BeatWorker from "@/lib/beat.worker?worker";
 import { useFlightMutation } from "@/lib/hooks";
-import type { FlightDetail } from "@/lib/types";
+import type { AtcMove, FlightDetail } from "@/lib/types";
 import { toward, tr } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -26,6 +27,7 @@ interface NextStep {
   push_dir: string | null;
   to: string | null;
   runway: { backtrack: boolean; takeoff: boolean } | null; // chosen by the controller at the holding point
+  move?: AtcMove; // new place proposed by the controller
 }
 
 // seconds after the first alert: the controller may confirm instead of the pilot after one minute
@@ -40,8 +42,15 @@ const TITLES: Record<string, string> = {
   terminer: "Vous êtes au parking",
 };
 
+// no controller: the pilot chooses among these
+const FREE: Record<string, { backtrack: boolean; takeoff: boolean }> = {
+  alignement: { backtrack: false, takeoff: false }, remonter_piste: { backtrack: true, takeoff: false },
+  decollage: { backtrack: false, takeoff: true }, remonter_decoller: { backtrack: true, takeoff: true },
+};
+
 function explain(s: NextStep): string {
   const code = s.codes[0];
+  if (s.move?.pending) return [moveText(s.move.pending), tr("Votre avion continue normalement tant que vous n'acceptez pas.")].filter(Boolean).join(" · ");
   if (code === "terminer") return tr("Terminez votre vol, sinon vos heures ne comptent pas.");
   if (code === "choose_gate") return tr("Choisissez votre poste : le roulage se trace tout seul.");
   if (s.push_dir) {
@@ -80,7 +89,7 @@ export default function PilotAlert() {
   const ringing = useOnlyTab();
   const [later, show] = useState(alarm.later ? alarm.key : null); // « Plus tard »: hidden until the next reminder
   const setLater = (k: string | null) => { alarm.later = !!k; show(k); };
-  const [sure, setSure] = useState(false);
+  const [sure, setSure] = useState<string | null>(null); // take-off waiting for a second click
   const [muted, setMuted] = useState(() => !getVolume());
   const [refused, setRefused] = useState(false); // sound still refused by the browser
   const step = q.data ?? null;
@@ -131,7 +140,7 @@ export default function PilotAlert() {
 
   const key = step?.key;
   useEffect(() => {
-    setSure(false);
+    setSure(null);
     if (!key || key === alarm.key) return;
     Object.assign(alarm, { key, at: Date.now(), done: 0 });
     setLater(null);
@@ -151,27 +160,39 @@ export default function PilotAlert() {
 
   const act = (code: string) => {
     if (!step) return;
+    if (step.move) {
+      const ok = code === "move_ok", id = step.move.id;
+      m.mutate({ fn: () => apiPost<FlightDetail>(`/flights/${step.flight_id}/position-answer`, { id, ok }), success: ok ? tr("Votre avion est replacé") : tr("Position refusée : le contrôleur est prévenu") },
+        { onSettled: () => void refetch() });
+      return;
+    }
     if (code === "choose_gate") {
       setLater(step.key);
       nav("/", { state: { show: step.flight_id } satisfies RadarTarget });
       return;
     }
-    if (code === "decollage" && !step.controlled && !sure) { // not given by a controller: the only step that cannot be taken back
-      setSure(true);
+    if ((code === "decollage" || code === "remonter_decoller") && !step.controlled && sure !== code) { // not given by a controller: the only step that cannot be taken back
+      setSure(code);
       return;
     }
     m.mutate(
       {
         fn: async () => { // the engine may have saved the flight since the last answer
           const fresh = await apiGet<NextStep | null>("/flights/next-step");
-          return apiPost<FlightDetail>(`/flights/${step.flight_id}/actions`, { action: code, version: fresh?.key === step.key ? fresh.version : step.version });
+          return apiPost<FlightDetail>(`/flights/${step.flight_id}/actions`, { ...(code === "remonter_decoller" ? { action: "decollage", backtrack: true } : { action: code }), version: fresh?.key === step.key ? fresh.version : step.version });
         },
         success: tr("C'est confirmé"),
       },
-      { onSettled: () => { setSure(false); void refetch(); } },
+      { onSettled: () => { setSure(null); void refetch(); } },
     );
   };
 
+  const see = () => {
+    const to = step?.move?.pending;
+    if (!to) return;
+    const d = Math.max(Math.abs(to.nm ?? 0), 0.05); // the aircraft and its proposed place together on the screen
+    nav("/", { state: { flight: { id: step!.flight_id, lat: to.lat, lon: to.lon, z: Math.max(6, Math.min(16, Math.floor(12.5 - Math.log2(d)))) } } satisfies RadarTarget });
+  };
   const visible = step && later !== step.key;
   const now = step?.tone === "now";
   // the small messages of the site go above the banner: they would cover its button (index.css)
@@ -203,7 +224,7 @@ export default function PilotAlert() {
               <BellRing className={cn("h-5 w-5", now && "motion-safe:animate-pulse")} />
             </span>
             <div className="min-w-0 flex-1 leading-tight">
-              <p className="text-[15px] font-bold">{step.runway ? runwayText(step.runway, step.key.includes(":alignement:")) : tr(TITLES[step.codes[0]] ?? "Une étape vous attend")}</p>
+              <p className="text-[15px] font-bold">{step.move ? tr("{0} veut replacer votre avion", [step.move.by]) : step.runway ? runwayText(step.runway, step.key.includes(":alignement:")) : tr(TITLES[step.codes[0]] ?? "Une étape vous attend")}</p>
               <p className="mt-0.5 text-sm text-muted-foreground"><span className="font-mono font-semibold text-foreground">{step.callsign}</span> · {explain(step)}</p>
             </div>
             <button type="button" onClick={() => setVolume(muted ? DEFAULT_VOLUME : 0)} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground"
@@ -216,15 +237,18 @@ export default function PilotAlert() {
             </button>
           </div>
           {refused && !muted && <p className="mt-2 text-xs text-amber-200" data-testid="pilot-alert-refused">{tr("Votre navigateur bloque le son : cliquez une fois sur la page pour l'activer.")}</p>}
-          <div className={cn("mt-3 grid gap-2", step.codes.length > 1 && "sm:grid-cols-2")}>
+          {step.move?.pending && (
+            <Button type="button" variant="outline" className="mt-3 h-10 w-full" onClick={see} data-testid="pilot-alert-see"><MapIcon className="h-4 w-4" /> {tr("Voir la position sur la carte")}</Button>
+          )}
+          <div className={cn("mt-3 grid gap-2", step.move ? "grid-cols-2" : step.codes.length > 1 && "sm:grid-cols-2")}>
             {step.codes.map((code, i) => {
-              const Icon = code === "choose_gate" ? SquareParking : ICONS[code] ?? BellRing;
+              const Icon = code === "choose_gate" ? SquareParking : code === "move_ok" ? Check : code === "move_no" ? X : ICONS[code === "remonter_decoller" ? "decollage" : code] ?? BellRing;
               return (
-                <Button key={code} type="button" size="lg" variant={(sure ? code === "decollage" : i === 0) ? "default" : "outline"}
-                  className={cn("h-12 w-full text-[15px] font-bold", step.codes.length === 3 && i === 2 && "sm:col-span-2", now && "bg-amber-400 text-black hover:bg-amber-300")}
+                <Button key={code} type="button" size="lg" variant={(sure ? code === sure : i === 0) ? "default" : "outline"}
+                  className={cn("h-12 w-full text-[15px] font-bold", step.codes.length === 3 && i === 2 && "sm:col-span-2", now && code !== "move_no" && "bg-amber-400 text-black hover:bg-amber-300")}
                   disabled={m.isPending} onClick={() => act(code)} data-testid={`pilot-alert-${code}`}>
                   <Icon className="h-5 w-5" />
-                  {code === "choose_gate" ? tr("Choisir mon poste") : code === "terminer" ? tr("Terminer le vol") : sure && code === "decollage" ? tr("Oui, je décolle") : tr(CONFIRM[code])}
+                  {code === "choose_gate" ? tr("Choisir mon poste") : code === "terminer" ? tr("Terminer le vol") : sure === code ? tr("Oui, je décolle") : code === "move_ok" ? tr("Accepter") : code === "move_no" ? tr("Refuser") : step.codes.includes("alignement") && !step.controlled ? runwayText(FREE[code]) : tr(CONFIRM[code])}
                 </Button>
               );
             })}

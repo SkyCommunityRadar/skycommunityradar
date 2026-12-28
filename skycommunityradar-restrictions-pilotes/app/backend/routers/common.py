@@ -15,6 +15,7 @@ from lib.conflicts import ensure_not_controlling
 from lib.control import Ctx, ctx_for
 from lib.engine import abandon_at, REJECT_WINDOW_S, ACTIONS, ACTIVE, step_for, TAXI_PHASES, aware, holding_info, vector_info, route_speed_kt, VECTOR_PHASES, allowed_actions, compute_position, procedures, rebase, snap_distance, utcnow
 from lib.runways import change_runways, find as find_runway, runway_idents
+from routers.moves import pending_view
 from lib.engine import RUNWAY_STEPS, backtrack_useful, runway_step, resume_point, PILOT_CONFIRMS, pilot_may, pilot_fix_info, confirm_block, controller_may_confirm_at, pilot_moves_left
 from lib.hours import skipped
 from models.schemas import Access, FlightDetail, FlightSummary, Position, TaxiRoute, UserOut
@@ -81,7 +82,10 @@ def atc_move_view(f: dict, user: dict, r: dict | None, now: datetime) -> dict | 
     pilot = f["pilot_id"] == user["id"] and (user["role"] in ("pilote", "formation_pilote") or m["user_id"] != user["id"])
     if not pilot and user["id"] != m["user_id"] and not (r and r["user_id"] == user["id"]):
         return None
-    return {**{k: m[k] for k in ("id", "by", "answer")}, "at": aware(m["at"]), "mine": pilot, "ask": pilot and m["answer"] is None}
+    pending = None
+    if m.get("pending") and not m["answer"] and not (pending := pending_view(f, m, now)):
+        return None
+    return {**{k: m[k] for k in ("id", "by", "answer")}, "at": aware(m["at"]), "pending": pending, "mine": pilot, "ask": pilot and m["answer"] is None}
 
 
 def summary(f: dict, now: datetime, ctx: Ctx | None = None) -> FlightSummary:

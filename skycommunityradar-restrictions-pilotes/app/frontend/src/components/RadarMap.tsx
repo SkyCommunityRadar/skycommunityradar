@@ -1378,6 +1378,21 @@ export default function RadarMap(p: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pl == null, sig(pl?.path), pl?.resume?.label, pl?.resume?.lat, pl?.resume?.lon, pl?.resume && pl.from[0], pl?.resume && pl.from[1]]);
 
+  // place proposed by the controller, not done yet: seen by the pilot and the controller, tied to the aircraft
+  const moves = (p.flights ?? []).filter((f) => f.atc_move?.pending).map((f) => ({ cs: f.callsign, from: [f.position.lat, f.position.lon] as [number, number], to: f.atc_move!.pending! }));
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !moves.length) return;
+    const g = L.layerGroup().addTo(m);
+    for (const x of moves) {
+      L.polyline([x.from, [x.to.lat, x.to.lon]], { color: "#FBBF24", weight: 2, dashArray: "4 7", interactive: false }).addTo(g);
+      L.marker([x.to.lat, x.to.lon], { interactive: false, keyboard: false, zIndexOffset: 900, icon: L.divIcon({ className: "move-ghost", iconSize: [34, 34],
+        html: `<svg width="34" height="34" viewBox="0 0 64 64" style="transform:rotate(${x.to.heading}deg)"><path d="${planeShape(null).d}" fill="#FBBF24" fill-opacity=".35" stroke="#FBBF24" stroke-width="3.5"/></svg><span>${esc(x.cs)} · ${esc(tr("Position proposée"))}</span>` }) }).addTo(g);
+    }
+    return () => { g.remove(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [JSON.stringify(moves)]);
+
   useEffect(() => {
     const tx = layers.current.taxi;
     if (!tx) return;

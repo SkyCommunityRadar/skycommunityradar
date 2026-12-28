@@ -10,7 +10,7 @@ import type { AirportRef, FlightsResponse } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 /** What the search asks the radar page to do (read once, then cleared). */
-export type RadarTarget = { show?: string; ap?: string; flight?: { id: string; lat: number; lon: number } };
+export type RadarTarget = { show?: string; ap?: string; flight?: { id: string; lat: number; lon: number; z?: number } };
 
 type Hit = { key: string; icon: typeof Plane; code: string; text: string; go: RadarTarget };
 

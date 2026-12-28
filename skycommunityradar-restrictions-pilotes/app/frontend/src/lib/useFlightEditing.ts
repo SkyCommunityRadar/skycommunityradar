@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import type { MapMode } from "@/components/AtcControls";
 import type { MapTaxi } from "@/components/RadarMap";
 import { apiPost, apiPut } from "@/lib/api";
-import { useFlightMutation } from "@/lib/hooks";
+import { movedText, useFlightMutation } from "@/lib/hooks";
 import type { FlightDetail, Ground, Holding } from "@/lib/types";
 
 import { toward, tr } from "@/lib/i18n";
@@ -318,7 +318,7 @@ export function useFlightEditing(f: FlightDetail | null | undefined, dep?: Groun
     const cur = f;
     m.mutate({
       fn: () => apiPost<FlightDetail>(`/flights/${cur.id}/control`, { op: "set_position", lat, lon, mode, version: cur.version }),
-      success: mode === "snap" ? tr("Avion replacé sur sa route") : tr("Avion placé : il attend « Continuer »"),
+      success: movedText(mode === "snap" ? tr("Avion replacé sur sa route") : tr("Avion placé : il attend « Continuer »")),
     });
     setMode("view");
   };

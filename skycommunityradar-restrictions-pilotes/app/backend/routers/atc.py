@@ -182,7 +182,8 @@ async def open_position(body: AtcPositionIn, request: Request, user: dict = Depe
         return await _open_position(body, user)
 
 
-async def _open_position(body: AtcPositionIn, user: dict) -> AtcPosition:
+async def _open_position(body: AtcPositionIn, user: dict, auto: bool = False) -> AtcPosition:
+    """`auto`: opened by the site at the time of a pre-opening; its controller may not be there yet."""
     await ensure_not_flying(user)  # pilote en vol = pas de position ATC
     icao = body.icao.strip().upper()
     kind = "CTR" if body.kind == "center" else body.position
@@ -269,10 +270,13 @@ async def _open_position(body: AtcPositionIn, user: dict) -> AtcPosition:
             doc["discord_freq_id"] = bot_freq["id"]
 
     doc |= await early_close.resume(user["id"], cs, now)
+    if auto:
+        doc["auto"] = True
     await db.atc_positions.insert_one(dict(doc))
-    await db.users.update_one({"id": user["id"]}, {"$set": {"atc_last_active": now}})
+    if not auto:
+        await db.users.update_one({"id": user["id"]}, {"$set": {"atc_last_active": now}})
     await db.atc_handovers.delete_many({"callsign": cs})  # reopened: nothing to take over any more
-    await log_event("atc", "Ouverture de position ATC", user, None, f"{cs} {freq}")
+    await log_event("atc", "Ouverture automatique de position ATC (pré-ouverture)" if auto else "Ouverture de position ATC", user, None, f"{cs} {freq}")
     # the controller's own pre-opening of this position is now done
     async for p in db.preopenings.find({"user_id": user["id"], "callsign": cs, "status": "prevue",
                                         "start_at": {"$lte": now + timedelta(minutes=30)}}, {"_id": 0}):
@@ -643,6 +647,43 @@ async def cancel_preopening(pre_id: str, body: CancelReasonIn, user: dict = Depe
     return _pre_out({**d, "status": "annulee"}, user)
 
 
+AUTO_LATE = timedelta(minutes=30)  # the position stays reserved for that long: the opening is tried again until then
+AUTO_RETRY_S = 20.0
+_tried: dict[str, datetime] = {}
+
+
+async def open_preopened() -> None:
+    """At its time, a pre-opening opens by itself, exactly like a click on « Ouvrir » (radar, and channels and announcement on
+    Discord). Not possible yet (position above still closed, controller in flight…): tried again, the reason is shown.
+    Waiting for the answer to a cancellation request: not opened. Real network only."""
+    now = utcnow()
+    docs = await db.preopenings.find({"status": "prevue", "cancel_request": None,
+                                      "start_at": {"$lte": now, "$gte": now - AUTO_LATE}}, {"_id": 0}).to_list(100)
+    for k in [k for k, t in _tried.items() if now - t > AUTO_LATE * 2]:
+        del _tried[k]
+    # APP before TWR before GND: the mandatory order
+    for p in sorted(docs, key=lambda d: (AIRPORT_ORDER.index(d["type"]) if d["type"] in AIRPORT_ORDER else 9, d["start_at"])):
+        if p["id"] in _tried and (now - _tried[p["id"]]).total_seconds() < AUTO_RETRY_S:
+            continue
+        _tried[p["id"]] = now
+        user = await db.users.find_one({"id": p["user_id"]}, {"_id": 0, "password_hash": 0})
+        if not user or user.get("disabled") or not access_of(user)["atc"]:
+            continue
+        user["role"] = "atc"
+        cs = p["callsign"]
+        try:
+            with once("Cette fréquence est en train d'être ouverte : patientez quelques secondes.", f"atc:{user['id']}", f"cs:{cs}"):
+                await _open_position(AtcPositionIn(kind="center" if p["type"] == "CTR" else "airport", icao=p["icao"],
+                                                   position=None if p["type"] == "CTR" else p["type"],
+                                                   frequency=p.get("frequency"), languages=p.get("languages")), user, auto=True)
+        except HTTPException as e:
+            if e.detail != p.get("auto_error"):
+                await db.preopenings.update_one({"id": p["id"], "status": "prevue"}, {"$set": {"auto_error": e.detail}})
+                await log_event("atc", "Pré-ouverture : ouverture automatique impossible pour l'instant", user, None, f"{cs} — {e.detail}", scope="atc")
+        except Exception:  # the next ones still open
+            log.exception("pre-opening %s", cs)
+
+
 async def expire_preopenings() -> None:
     """A pre-opening not opened within 1 h of its time is recorded as missed."""
     async for p in db.preopenings.find({"status": "prevue", "start_at": {"$lt": utcnow() - timedelta(hours=1)}}, {"_id": 0}):
@@ -779,14 +820,14 @@ async def alive(user: dict = Depends(require("flight:read"))) -> dict:
     `lost`: their frequency closed because these signs stopped, until they open one again (`before`: when to, to avoid an
     automatic report, lib/early_close)."""
     if world():  # training positions have no connection to watch
-        return {"open": [], "lost": None}
+        return {"open": [], "auto": [], "lost": None}
     now = utcnow()
     await heartbeat(user, now)
-    docs = await db.atc_positions.find({"user_id": user["id"]}, {"_id": 0, "callsign": 1}).to_list(10)
+    docs = await db.atc_positions.find({"user_id": user["id"]}, {"_id": 0, "id": 1, "callsign": 1, "auto": 1}).to_list(10)
     old = None if docs else user.get("atc_lost")
     if old and now - aware(old["at"]) > timedelta(hours=12):
         old = None
-    return {"open": [d["callsign"] for d in docs], "lost": {"callsign": old["callsign"], "at": aware(old["at"]), "reported": bool(old.get("reported")),
+    return {"open": [d["callsign"] for d in docs], "auto": [{"id": d["id"], "callsign": d["callsign"]} for d in docs if d.get("auto")], "lost": {"callsign": old["callsign"], "at": aware(old["at"]), "reported": bool(old.get("reported")),
                                                                  "before": aware(old["at"]) + early_close.BACK_WITHIN if old.get("early") else None} if old else None}
 
 

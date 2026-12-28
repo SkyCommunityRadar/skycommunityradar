@@ -754,7 +754,7 @@ export default function AppShell({ children }: { children: (user: User, mode: Ui
       {me.data && <div className="md:hidden" aria-hidden><div className="theme-stripe" /></div>}
       {me.data && <MobileNav user={me.data} mode={mode} />}
       {(me.data?.role === "atc" || me.data?.role === "admin") && <HandoverNotice />}
-      {(me.data?.role === "atc" || me.data?.role === "admin") && <StayOnline />}
+      {(me.data?.role === "atc" || me.data?.role === "admin" || (me.data?.role === "pilote" && me.data.access.atc)) && <StayOnline atc={me.data.role !== "pilote"} />}
       {me.data && ["pilote", "formation_pilote", "admin"].includes(me.data.role) && <PilotAlert />}
       {me.data && <Notepad key={`${me.data.id}${training}`} userId={me.data.id} training={training} atc={mode === "atc"} />}
       {me.data && <NotifSplash user={me.data} />}

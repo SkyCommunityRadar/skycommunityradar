@@ -140,6 +140,24 @@ async def slow_sweep() -> None:
     await atc_week.sweep()  # nothing on the planning, or announced and not opened
 
 
+_opening: asyncio.Task | None = None
+
+
+def open_preopened() -> None:
+    """Apart from the engine: the Discord bot may take several seconds to answer, the aircraft keep moving."""
+    global _opening
+    if _opening and not _opening.done():
+        return
+    from routers.atc import open_preopened as run
+
+    async def safe() -> None:
+        try:
+            await run()
+        except Exception as exc:
+            logger.exception("pre-openings failed: %s", exc)
+    _opening = asyncio.create_task(safe())
+
+
 async def run_forever() -> None:
     interval = float(os.environ.get("ENGINE_TICK_SECONDS", "3"))
     last_sweep = 0.0
@@ -160,6 +178,7 @@ async def run_forever() -> None:
             await tick_training()
         except Exception as exc:
             logger.exception("training tick failed: %s", exc)
+        open_preopened()
         try:
             await handover.process()  # lost connections freed + automatic handover after 2 min
             await record_controllers(utcnow())  # « vols contrôlés » of each controller

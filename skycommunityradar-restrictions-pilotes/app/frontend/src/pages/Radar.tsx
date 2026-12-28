@@ -199,9 +199,9 @@ function RadarView({ user, mode }: { user: User; mode: UiMode }) {
       select(target.show); // also clears the request
       setShowId(target.show); // the map goes there once the flight is loaded
     } else if (target?.flight) {
-      const { id, lat, lon } = target.flight;
+      const { id, lat, lon, z = 8 } = target.flight;
       select(id); // also clears the request
-      setFocus({ c: [lat, lon], z: 8, k: `fl-${id}-${Date.now()}` });
+      setFocus({ c: [lat, lon], z, k: `fl-${id}-${Date.now()}` });
     } else if (target?.ap) {
       nav(loc.pathname + loc.search, { replace: true, state: null });
       void searchAirport(target.ap);

@@ -32,6 +32,8 @@ def next_step(f: dict, controlled: bool, now: datetime) -> dict | None:
         if f.get("takeoff_cleared") or (phase == "alignement" and lined_up_since(f, now) is None):
             return None
         codes = [a["code"] for a in allowed_actions(f, "pilote", True) if a["code"] in RUNWAY_STEPS]
+        if "remonter_piste" in codes:
+            codes.append("remonter_decoller")  # the take-off with `backtrack`
         return {**out, "key": f"{f['id']}:{phase}", "codes": codes, "tone": "when"} if codes else None
     if phase == "atterrissage" and not ready:
         if controlled or now - aware(f["updated_at"]) < timedelta(seconds=ROLLOUT_S):

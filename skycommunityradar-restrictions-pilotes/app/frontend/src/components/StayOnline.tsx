@@ -1,11 +1,13 @@
 import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { chime } from "@/lib/alertSound";
 import { apiPost } from "@/lib/api";
 import { tr } from "@/lib/i18n";
 
 const SEEN = "sc.atc-lost-seen";
 const TOAST = "atc-lost";
+const AUTO = "sc.atc-auto-seen";
 
 interface Lost {
   callsign: string;
@@ -17,9 +19,9 @@ const hhmm = (d: string) => new Date(d).toISOString().slice(11, 16);
 
 /** Sign of life of a controller, from every page and even when the page is hidden (simulator in full screen, other tab):
  * without it the server believes the connection is lost and closes the frequency after 10 min. */
-export default function StayOnline() {
+export default function StayOnline({ atc }: { atc: boolean }) {
   const qc = useQueryClient();
-  const q = useQuery<{ open: string[]; lost: Lost | null }>({
+  const q = useQuery<{ open: string[]; auto: { id: string; callsign: string }[]; lost: Lost | null }>({
     queryKey: ["atc-alive"],
     queryFn: () => apiPost("/atc/alive"),
     refetchInterval: 30_000,
@@ -34,6 +36,20 @@ export default function StayOnline() {
     void navigator.locks.request("sc-atc-open", { mode: "shared" }, () => (over ? undefined : new Promise<void>((r) => { free = r; }))).catch(() => {});
     return () => { over = true; free(); };
   }, [open]);
+
+  // opened by itself at the time of the pre-opening: its controller is told, once
+  const auto = q.data?.auto[0];
+  useEffect(() => {
+    if (!auto || localStorage.getItem(AUTO) === auto.id) return;
+    localStorage.setItem(AUTO, auto.id);
+    void qc.invalidateQueries({ queryKey: ["atc-positions"] });
+    void qc.invalidateQueries({ queryKey: ["atc-preopenings"] });
+    void chime(false);
+    toast.success(tr("Votre fréquence {0} est ouverte", [auto.callsign]), {
+      duration: 60_000,
+      description: `${tr("Elle s'est ouverte toute seule, à l'heure de votre pré-ouverture.")}${atc ? "" : ` ${tr("Passez en mode ATC pour contrôler.")}`}`,
+    });
+  }, [auto?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const lost = q.data?.lost;
   const key = lost && `${lost.at}${lost.reported ? "-reported" : ""}`;

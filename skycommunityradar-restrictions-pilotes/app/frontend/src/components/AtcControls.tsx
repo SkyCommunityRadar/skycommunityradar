@@ -1,9 +1,11 @@
-import { MapPin, Pause, Play, Route, type LucideIcon } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Hourglass, MapPin, Pause, Play, Route, X, type LucideIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { apiPost } from "@/lib/api";
 import { useFlightMutation } from "@/lib/hooks";
-import type { ControlIn, FlightDetail } from "@/lib/types";
+import { fmtMeters } from "@/lib/phases";
+import type { AtcMove, ControlIn, FlightDetail } from "@/lib/types";
 import { trackPath, type FlightEditing } from "@/lib/useFlightEditing";
 import { cn } from "@/lib/utils";
 
@@ -29,6 +31,39 @@ function Tool({ icon: Icon, title, text, active, disabled, onClick, testId }: {
   );
 }
 
+/** « 12 NM plus loin », « 80 m en arrière » */
+export function moveText(p: NonNullable<AtcMove["pending"]>): string {
+  if (p.nm == null) return p.stops ? tr("L'avion s'arrêtera à cet endroit.") : "";
+  const d = Math.abs(p.nm);
+  const txt = d >= 1 ? `${Math.round(d * 10) / 10} NM` : fmtMeters(d);
+  return p.nm >= 0 ? tr("{0} plus loin sur sa trajectoire", [txt]) : tr("{0} en arrière sur sa trajectoire", [txt]);
+}
+
+/** Place proposed to the pilot: the aircraft goes on meanwhile. The controller may take it back, or force it after a delay. */
+function Proposed({ flight: f, move }: { flight: FlightDetail; move: AtcMove & { pending: NonNullable<AtcMove["pending"]> } }) {
+  const m = useFlightMutation(f.id);
+  const at = Date.parse(move.pending.force_at);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    setNow(Date.now());
+    const t = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, [at]);
+  const wait = Math.min(60, Math.max(0, Math.ceil((at - now) / 1000)));
+  const send = (cancel: boolean) => m.mutate({ fn: () => apiPost<FlightDetail>(`/flights/${f.id}/position-force`, { id: move.id, cancel, version: f.version }), success: cancel ? tr("Proposition annulée") : tr("Avion déplacé sans réponse du pilote") });
+  return (
+    <div className="space-y-2 rounded-lg border border-amber-400/50 bg-amber-400/[0.07] p-3" data-testid="ctl-proposed">
+      <p className="flex items-center gap-2 text-sm font-semibold text-amber-200"><Hourglass className="h-4 w-4 shrink-0" />{tr("Position proposée au pilote")}</p>
+      <p className="text-muted-foreground">{[moveText(move.pending), tr("L'avion continue normalement tant que le pilote n'a pas accepté.")].filter(Boolean).join(" · ")}</p>
+      <div className="grid grid-cols-2 gap-2">
+        <Button size="sm" variant="outline" disabled={m.isPending} onClick={() => send(true)} data-testid="ctl-proposed-cancel"><X className="h-3.5 w-3.5" /> {tr("Annuler")}</Button>
+        <Button size="sm" disabled={m.isPending || wait > 0} onClick={() => send(false)} data-testid="ctl-proposed-force">{wait > 0 ? tr("Forcer dans {0} s", [wait]) : tr("Forcer la position")}</Button>
+      </div>
+      <p className="text-muted-foreground">{tr("À forcer seulement si le pilote ne répond pas : c'est noté dans l'historique avec votre nom.")}</p>
+    </div>
+  );
+}
+
 /** Controller tools (ATC/Admin only — enforced server-side too). */
 export default function AtcControls({ flight: f, ed }: { flight: FlightDetail; ed: FlightEditing }) {
   const m = useFlightMutation(f.id);
@@ -44,9 +79,10 @@ export default function AtcControls({ flight: f, ed }: { flight: FlightDetail; e
   return (
     <div className="space-y-2 text-xs" data-testid="atc-controls">
       <div className="text-[11px] text-muted-foreground">{tr("Déplacer l'avion sur la carte (ATC)")}</div>
-      {move && !move.ask && (
-        <p className={cn("rounded-lg border px-3 py-2 font-semibold", move.answer === "wrong" ? "border-red-400/50 bg-red-500/10 text-red-300" : move.answer === "ok" ? "border-emerald-400/40 bg-emerald-500/10 text-emerald-300" : "border-border text-muted-foreground")} data-testid="ctl-move-answer">
-          {move.answer === "wrong" ? tr("Le pilote signale une mauvaise position") : move.answer === "ok" ? tr("Position confirmée par le pilote") : tr("Position pas encore confirmée par le pilote")}
+      {move?.pending && <Proposed flight={f} move={{ ...move, pending: move.pending }} />}
+      {move && !move.ask && !move.pending && (
+        <p className={cn("rounded-lg border px-3 py-2 font-semibold", move.answer === "wrong" || move.answer === "refused" ? "border-red-400/50 bg-red-500/10 text-red-300" : move.answer === "ok" ? "border-emerald-400/40 bg-emerald-500/10 text-emerald-300" : "border-border text-muted-foreground")} data-testid="ctl-move-answer">
+          {move.answer === "refused" ? tr("Le pilote a refusé la nouvelle position") : move.answer === "wrong" ? tr("Le pilote signale une mauvaise position") : move.answer === "ok" ? tr("Position confirmée par le pilote") : tr("Position pas encore confirmée par le pilote")}
         </p>
       )}
       {manual && (

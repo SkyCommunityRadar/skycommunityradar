@@ -86,6 +86,7 @@ export interface Absence {
 }
 
 export interface Preopening {
+  auto_error?: string | null; // why it could not open by itself at its time (tried again)
   id: string;
   user_id: string;
   controller: string;
@@ -245,9 +246,19 @@ export interface ActionInfo {
   for_pilot?: boolean; // controller: confirms the step in the pilot's place
 }
 
+/** Place proposed by the controller, now: the aircraft only goes there once its pilot accepts. */
+export interface PendingMove {
+  lat: number; lon: number; heading: number;
+  stops: boolean; // placed off its route: it waits there for « Continuer »
+  nm: number | null; // along its track, from where the aircraft is (negative = back)
+  force_at: string; // the controller may do without the answer from then on
+}
+export interface AtcMove {
+  id: string; at: string; by: string; answer: "ok" | "wrong" | "refused" | null; mine: boolean; ask: boolean; pending: PendingMove | null;
+}
 export interface FlightSummary {
   /** aircraft moved by its controller; `ask`: this pilot has not said yet whether the place is right */
-  atc_move?: { id: string; at: string; by: string; answer: "ok" | "wrong" | null; mine: boolean; ask: boolean } | null;
+  atc_move?: AtcMove | null;
   pilot_fixed?: { at: string; nm: number } | null; // responsible controller: last move made by the pilot
   returned_to_stand?: boolean;
   id: string;

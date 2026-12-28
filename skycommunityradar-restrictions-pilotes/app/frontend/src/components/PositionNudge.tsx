@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ChevronsLeft, ChevronLeft, ChevronRight, ChevronsRight, Crosshair, SkipBack, SkipForward } from "lucide-react";
 import { apiPost } from "@/lib/api";
-import { useFlightMutation } from "@/lib/hooks";
+import { movedText, useFlightMutation } from "@/lib/hooks";
 import type { FlightDetail } from "@/lib/types";
 import { fmtMeters } from "@/lib/phases";
 
@@ -37,7 +37,7 @@ export default function PositionNudge({ flight: f }: { flight: FlightDetail }) {
   const big = takeoff ? 1 : air ? fix?.max_nm ?? 25 : 200 * M;
   const locked = fix ? !!fix.blocked || wait > 0 : f.pilot_moves_left === 0;
   const send = (body: { delta_nm?: number; waypoint?: "prev" | "next"; from_index?: number; from_nm?: number }, success?: string) =>
-    m.mutate({ fn: () => apiPost<FlightDetail>(`/flights/${f.id}/nudge`, { ...body, version: f.version }), ...(success ? { success } : {}) });
+    m.mutate({ fn: () => apiPost<FlightDetail>(`/flights/${f.id}/nudge`, { ...body, version: f.version }), success: (d) => movedText(success ?? tr("Avion déplacé"))(d) });
   const nm = Number(fromNm.replace(",", "."));
   const nmOk = fromNm.trim() !== "" && Number.isFinite(nm) && nm >= 0 && nm <= 500;
   const canFix = air && !takeoff && !inVector && !inHold;

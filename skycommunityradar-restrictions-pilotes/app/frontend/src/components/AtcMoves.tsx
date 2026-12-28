@@ -9,8 +9,8 @@ import { errMsg } from "@/lib/hooks";
 import type { FlightSummary } from "@/lib/types";
 
 import { tr } from "@/lib/i18n";
-/** The controller moved an aircraft by hand: its pilot is asked whether the place is right (nothing waits for the
- * answer), and the controller is told what the pilot answered. */
+/** The aircraft was moved without the answer of its pilot: they are asked whether the place is right. A place only
+ * proposed is asked by PilotAlert, on every page. The controller is told what the pilot answered. */
 export default function AtcMoves({ flights }: { flights: FlightSummary[] | undefined }) {
   const qc = useQueryClient();
   const answer = useMutation({
@@ -28,13 +28,14 @@ export default function AtcMoves({ flights }: { flights: FlightSummary[] | undef
       const m = x.atc_move;
       if (!m || m.mine || !m.answer || seen.has(m.id)) continue;
       seen.add(m.id);
-      if (first && m.answer === "ok") continue; // already answered when the page opened
-      if (m.answer === "ok") toast.success(tr("{0} : le pilote confirme sa position", [x.callsign]));
+      if (first && m.answer !== "wrong") continue; // already answered when the page opened
+      if (m.answer === "ok") toast.success(tr("{0} : le pilote a confirmé sa position", [x.callsign]));
+      else if (m.answer === "refused") toast.warning(tr("{0} : le pilote refuse la nouvelle position", [x.callsign]), { duration: 30_000 });
       else toast.warning(tr("{0} : le pilote signale une mauvaise position", [x.callsign]), { duration: 30_000 });
     }
   }, [flights]);
 
-  const f = flights?.find((x) => x.atc_move?.ask);
+  const f = flights?.find((x) => x.atc_move?.ask && !x.atc_move.pending);
   if (!f) return null;
   const m = f.atc_move!;
   const send = (ok: boolean) => answer.mutate({ flight: f.id, id: m.id, ok });
