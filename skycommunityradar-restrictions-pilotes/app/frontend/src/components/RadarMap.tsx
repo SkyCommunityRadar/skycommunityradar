@@ -863,6 +863,26 @@ export default function RadarMap(p: Props) {
     // a pinch sends dozens of zooms per second: the ground plan is refreshed once per image, the page once it settles
     let frame = 0;
     let viewTimer = 0;
+    // Safari keeps a picture of each marker and, after a zoom, sometimes stopped showing them until the map moved: aircraft
+    // and airport codes were gone while the zones stayed. Taking them out and back makes it draw them again (nothing blinks:
+    // both happen before the next image).
+    let redrawTimer = 0;
+    const redrawMarkers = () => {
+      if (map.current !== m || zooming.current) return;
+      const pane = m.getPanes().markerPane;
+      pane.style.display = "none";
+      void pane.offsetHeight;
+      pane.style.display = "";
+    };
+    if (L.Browser.webkit && !L.Browser.chrome) {
+      m.on("zoomend", () => {
+        window.clearTimeout(redrawTimer);
+        redrawTimer = window.setTimeout(() => {
+          redrawMarkers();
+          redrawTimer = window.setTimeout(redrawMarkers, 700);
+        }, 60);
+      });
+    }
     m.on("zoomend moveend", () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(syncGraph);
@@ -940,6 +960,7 @@ export default function RadarMap(p: Props) {
       ro.disconnect();
       cancelAnimationFrame(frame);
       zoomer.remove();
+      window.clearTimeout(redrawTimer);
       window.clearTimeout(viewTimer);
       // detach the WebGL layer first: removing the map with it attached lets a pending frame read a null map
       try {
