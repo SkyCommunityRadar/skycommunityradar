@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion } from "motion/react";
-import { ChevronDown, Crosshair, Flag, Gauge, Headset, MapPin, Navigation, TrendingUp, X } from "lucide-react";
+import { ChevronDown, Crosshair, Flag, Gauge, MapPin, Navigation, TrendingUp, X } from "lucide-react";
 import AtcControls from "@/components/AtcControls";
 import DeleteButton from "@/components/DeleteButton";
 import EventTimeline from "@/components/EventTimeline";
@@ -95,19 +95,10 @@ export default function FlightPanel({
           <p className="rounded-md border border-sky-500/40 bg-sky-500/10 px-2.5 py-2 text-xs text-sky-100" data-testid="flight-finish-hint">{tr("Touchez « Terminer le vol » : c'est là que vos heures sont comptées.")}</p>
         )}
         <div className="flex items-center justify-between gap-2">
-          <Link to={`/pilotes/${f.pilot_id}`} className="text-sm text-muted-foreground hover:text-[color:var(--sc-accent)]" data-testid="selected-pilot-link">{tr("Pilote :")}{" "}<span className="font-semibold text-foreground underline-offset-2 hover:underline">{f.pilot_name}</span>
+          <Link to={`/pilotes/${f.pilot_id}`} title={f.pilot_name} className="min-w-0 flex-1 truncate text-sm text-muted-foreground hover:text-[color:var(--sc-accent)]" data-testid="selected-pilot-link">{tr("Pilote :")}{" "}<span className="font-semibold text-foreground underline-offset-2 hover:underline">{f.pilot_name}</span>
           </Link>
-          <div className="flex items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1.5">
             {f.phase !== "preparation" && <ReplayLink flightId={f.id} label />}
-            <span
-              className={cn(
-                "inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold",
-                f.controller_callsign ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300" : "border-border text-muted-foreground",
-              )}
-              data-testid="selected-controller"
-            >
-              <Headset className="h-3 w-3" /> {f.controller_callsign ?? tr("Non contrôlé")}
-            </span>
             {onClose && (
               <button onClick={onClose} className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground" title={tr("Fermer")} data-testid="close-flight-panel">
                 <X className="h-4 w-4" />

@@ -1,5 +1,5 @@
 import { aircraftName } from "@/lib/aircraft";
-import { Plane } from "lucide-react";
+import { Headset, Plane } from "lucide-react";
 import { PhaseBadge } from "@/components/Badges";
 import { MOVING_PHASES, PHASE_COLORS, PHASE_LABELS, fmtAlt, fmtMeters } from "@/lib/phases";
 import type { FlightDetail } from "@/lib/types";
@@ -31,15 +31,18 @@ export default function FlightStrip({ flight: f }: { flight: FlightDetail }) {
   const pct = Math.max(0, Math.min(100, p.track === "air" ? p.progress_pct : p.track === "taxi_in" || ["parking", "termine"].includes(f.phase) ? 100 : 0));
   return (
     <div className="space-y-3">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="font-mono text-2xl font-bold leading-none tracking-tight text-[color:var(--sc-accent)]" data-testid="detail-callsign">
-            {f.callsign}
-          </div>
-          <div className="mt-1 text-xs text-muted-foreground">{tr("Appareil")}{" "}<span className="font-mono">{aircraftName(f.aircraft_type)}</span>
-          </div>
+      {/* two lines, each with its right side: callsign and phase, then aircraft and who controls it */}
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0 truncate font-mono text-2xl font-bold leading-none tracking-tight text-[color:var(--sc-accent)]" data-testid="detail-callsign">{f.callsign}</div>
+          <span className="flex shrink-0 whitespace-nowrap"><PhaseBadge phase={f.phase} testId="detail-phase" /></span>
         </div>
-        <PhaseBadge phase={f.phase} testId="detail-phase" />
+        <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
+          <div className="min-w-0 truncate" title={aircraftName(f.aircraft_type)}>{tr("Appareil")}{" "}<span className="font-mono">{aircraftName(f.aircraft_type)}</span></div>
+          <span className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap ${f.controller_callsign ? "font-semibold text-emerald-300" : ""}`} data-testid="selected-controller">
+            <Headset className="h-3 w-3 shrink-0" />{f.controller_callsign ?? tr("Non contrôlé")}
+          </span>
+        </div>
       </div>
       {f.phase === "suspendu" && f.prev_phase && (
         <p className="text-xs text-yellow-300" data-testid="suspended-note">{tr("Vol suspendu (phase précédente : {0})", [PHASE_LABELS[f.prev_phase]])}</p>
