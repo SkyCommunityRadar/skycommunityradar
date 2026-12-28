@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from pymongo.errors import DuplicateKeyError
 
-from lib import atc_levels, atc_week, badges, companies, meetings, shop
+from lib import atc_levels, atc_week, badges, companies, meetings, planning_order, shop
 from lib.auth import is_creator, require
 from lib.db import db, set_world, world
 from lib.discord_roles import access_of, held_roles
@@ -308,6 +308,7 @@ async def my_notifications(user: dict = Depends(require("flight:read"))):
         items += await meetings.notifications(user)
         items += await atc_levels.notifications(user)
         items += await atc_week.notifications(user)
+        items += await planning_order.notifications(user)
     # signalements : reçus, clôturés (avec le mot de clôture), à traiter pour les responsables
     from routers.reports import report_notifications
     items += await report_notifications(user)

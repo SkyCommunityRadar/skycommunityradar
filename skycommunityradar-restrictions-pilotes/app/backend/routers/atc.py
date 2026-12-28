@@ -418,7 +418,10 @@ async def list_preopenings(user: dict = Depends(require("flight:read"))):
 async def create_preopening(body: PreopeningIn, user: dict = Depends(require("atc:position"))):
     now = utcnow()
     start = aware(body.start_at).astimezone(timezone.utc).replace(second=0, microsecond=0)
-    if start < now + PREOPEN_MIN - timedelta(seconds=30):
+    if is_creator(user):  # the Créateur tests with a few minutes' notice (the present minute is still accepted)
+        if start < now.replace(second=0, microsecond=0):
+            raise HTTPException(422, "Cette heure est déjà passée : choisissez une heure plus tardive.")
+    elif start < now + PREOPEN_MIN - timedelta(seconds=30):
         raise HTTPException(422, "Une pré-ouverture s'annonce au moins 1 heure à l'avance : choisissez une heure plus tardive.")
     if start > now + PREOPEN_MAX:
         raise HTTPException(422, "Une pré-ouverture s'annonce 14 jours à l'avance au maximum.")

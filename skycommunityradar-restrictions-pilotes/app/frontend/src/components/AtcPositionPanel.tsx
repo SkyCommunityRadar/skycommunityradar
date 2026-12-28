@@ -90,7 +90,7 @@ function useDebounced<T>(value: T, ms = 350): T {
 }
 
 /** Opening form: option 1 = a position on an airport (APP → TWR → GND), option 2 = a centre (CTR). */
-export function OpenForm({ onDone, training = false }: { onDone: () => void; training?: boolean }) {
+export function OpenForm({ onDone, training = false, creator = false }: { onDone: () => void; training?: boolean; creator?: boolean }) {
   const [kind, setKind] = useState<"airport" | "center">("airport");
   const [icao, setIcao] = useState("");
   const [position, setPosition] = useState<"APP" | "TWR" | "GND">("APP");
@@ -139,7 +139,7 @@ export function OpenForm({ onDone, training = false }: { onDone: () => void; tra
   const levelBlock = training ? null : info.data?.level_block; // for a pre-opening the server also looks at who announced the approach
   const freqOk = training ? !freq || FREQ_RE.test(freq) : FREQ_RE.test(freq); // fictif : fréquence facultative
   const startIso = `${start.date}T${start.time}:00Z`;
-  const tooSoon = later && (Number.isNaN(Date.parse(startIso)) || Date.parse(startIso) < Date.now() + 60 * 60_000);
+  const tooSoon = later && (Number.isNaN(Date.parse(startIso)) || Date.parse(startIso) < Date.now() + (creator ? -1 : 60) * 60_000); // the Créateur may test at once
   // a tower or a ground is only announced under somebody: open, pre-opened or on the planning at that time (server rule)
   const above = useQuery<NonNullable<Preopening["staff"]>>({
     queryKey: ["atc-preopenings", "above", code, pos, startIso],
@@ -207,7 +207,8 @@ export function OpenForm({ onDone, training = false }: { onDone: () => void; tra
               className="rounded border border-border bg-background px-1.5 py-1 font-mono" data-testid="atc-preopen-hour" />
             <span className="text-muted-foreground">{tr("UTC")}</span>
           </div>
-          {tooSoon && <p className="text-amber-300" data-testid="atc-preopen-too-soon">{tr("L'heure doit être au moins 1 heure plus tard que maintenant.")}</p>}
+          {creator && <p className="text-muted-foreground" data-testid="atc-preopen-creator">{tr("Créateur : pas de délai minimum, pour vos essais.")}</p>}
+          {tooSoon && <p className="text-amber-300" data-testid="atc-preopen-too-soon">{creator ? tr("Cette heure est déjà passée : choisissez une heure plus tardive.") : tr("L'heure doit être au moins 1 heure plus tard que maintenant.")}</p>}
         </div>
       )}
 
@@ -638,7 +639,7 @@ export default function AtcPositionPanel({ user, canOpen: allowed = true, traini
       {canOpen && mine.length > 1 && (
         <Button size="xs" variant="outline" onClick={() => void mayClose().then((ok) => ok && close.mutate({}))} disabled={close.isPending || check.isPending} data-testid="atc-close-position">{tr("Fermer toutes mes positions")}</Button>
       )}
-      {canOpen && <OpenForm training={training} onDone={done} />}
+      {canOpen && <OpenForm training={training} creator={user.access.creator} onDone={done} />}
       {early && (
         <EarlyCloseDialog e={early.e} busy={close.isPending} onStay={() => setEarly(null)}
           onClose={() => close.mutate({ cs: early.cs, warned: true }, { onSettled: () => setEarly(null) })} />

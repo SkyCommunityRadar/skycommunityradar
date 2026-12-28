@@ -253,13 +253,13 @@ function LogoutButton() {
 
 
 /** Notifications that open a page, and what the link says. */
-const NOTIF_LINK: Record<string, string> = { review_received: "Voir mes avis", badge: "Voir mes badges", company: "Voir la compagnie", cancelled: "Voir le vol" };
+const NOTIF_LINK: Record<string, string> = { review_received: "Voir mes avis", badge: "Voir mes badges", company: "Voir la compagnie", cancelled: "Voir le vol", planning: "Voir le planning" };
 const notifBody = (it: Notif) => {
   const b = it.badges ?? [];
   return b.length > 1 ? b.map((x) => trServer(x.name)).join(" · ") : b.length ? `${trServer(b[0].name)} — ${trServer(b[0].what)}` : trServer(it.body);
 };
 
-const NOTIF_ICON: Record<string, typeof Bell> = { review: Star, review_received: Star, badge: Award, company: Building2, event: PartyPopper, level: RadioTower, frequency: RadioTower, announcement: Megaphone, cancelled: CircleX };
+const NOTIF_ICON: Record<string, typeof Bell> = { review: Star, review_received: Star, badge: Award, company: Building2, event: PartyPopper, level: RadioTower, frequency: RadioTower, announcement: Megaphone, cancelled: CircleX, planning: CalendarDays };
 
 /** On arrival on the site, the new notifications (the ones behind the red badge) are shown in large for one minute,
  * then the panel goes away by itself (the timer pauses while the mouse is over it). Once per browser tab. */

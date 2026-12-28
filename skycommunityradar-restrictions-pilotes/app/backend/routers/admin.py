@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 import os
 
+from lib import planning_order
 from lib.auth import is_creator, require
 from lib.discord_roles import access_of, roles_with_bot, store_roles
 from lib.db import db
@@ -147,9 +148,11 @@ async def _delete_user(u: dict, actor: dict) -> int:
     await db.simbrief_drafts.delete_many({"user_id": u["id"]})
     await db.absences.delete_many({"user_id": u["id"]})
     await db.atc_sessions.delete_many({"user_id": u["id"]})
-    coming = await db.planning.distinct("id", {"user_id": u["id"], "date": {"$gte": utcnow().strftime("%Y-%m-%d")}})
+    gone = await db.planning.find({"user_id": u["id"], "date": {"$gte": utcnow().strftime("%Y-%m-%d")}}, {"_id": 0}).to_list(1000)
+    coming = [s["id"] for s in gone]
     await db.planning.delete_many({"id": {"$in": coming}})
     await db.planning_requests.delete_many({"slot_id": {"$in": coming}, "status": "pending"})
+    await planning_order.left(gone)  # those below move up
     await db.notepad_pages.delete_many({"user_id": u["id"]})
     await db.event_signups.delete_many({"user_id": u["id"]})
     # the company of a deleted CEO stays: an administrator hands it over

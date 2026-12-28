@@ -44,7 +44,8 @@ function useDebounced<T>(v: T, ms = 350) {
 }
 
 /** Availability form — used to publish a new one, or to request a change of a published one. */
-function SlotForm({ initial, submitLabel, busy, onSubmit, onCancel, withReason, from }: {
+function SlotForm({ slotId, initial, submitLabel, busy, onSubmit, onCancel, withReason, from }: {
+  slotId?: string; // the availability being changed
   initial?: Partial<PlanningIn>;
   submitLabel: string;
   busy: boolean;
@@ -76,7 +77,16 @@ function SlotForm({ initial, submitLabel, busy, onSubmit, onCancel, withReason, 
     if (!edited && info.data) setFreq(info.data.frequency ?? "");
   }, [info.data, edited]);
   const late = !!from && date < from;
-  const valid = ready && !!info.data && FREQ_RE.test(freq) && end > start && !late;
+  // order APP → TWR → GND: the positions above must be on the planning. Not asked again when only the end or the frequency changes.
+  const same = !!slotId && initial?.date === date && initial?.icao === code && initial?.position === pos && initial?.start === start;
+  const under = kind === "airport" && position !== "APP" && code.length === 4 && !!info.data && /^\d{2}:\d{2}$/.test(start) && !!date && !same;
+  const above = useQuery<{ position: "APP" | "TWR" | "GND"; controller: string | null; at: string | null }[]>({
+    queryKey: ["planning", "above", code, pos, date, start, slotId ?? ""],
+    queryFn: () => apiGet(`/planning/above?icao=${code}&position=${pos}&day=${date}&start=${encodeURIComponent(start)}${slotId ? `&slot_id=${slotId}` : ""}`),
+    enabled: under,
+  });
+  const alone = under ? (above.data ?? []).filter((r) => !r.controller).map((r) => r.position) : [];
+  const valid = ready && !!info.data && FREQ_RE.test(freq) && end > start && !late && alone.length === 0;
 
   return (
     <form
@@ -163,6 +173,20 @@ function SlotForm({ initial, submitLabel, busy, onSubmit, onCancel, withReason, 
       )}
       {end <= start && <p className="text-xs text-red-400">{tr("L'heure de fin doit être après l'heure de début.")}</p>}
       {late && <p className="text-xs text-red-400" data-testid="planning-late">{tr("Le planning de cette semaine est fermé. Prochain jour possible : {0}.", [label(from)])}</p>}
+      {alone.length > 0 && (
+        <div className="space-y-2 rounded-lg border border-amber-400/40 bg-amber-400/10 p-3 text-xs" data-testid="planning-alone">
+          <p className="font-semibold text-amber-200">{tr("Il manque {0} au planning", [alone.map((p) => `${code}_${p}`).join(" + ")])}</p>
+          <p className="leading-relaxed text-foreground/90">{tr("Une position s'inscrit seulement si celles du dessus sont déjà prises par d'autres contrôleurs à {0} UTC.", [start])}</p>
+          <Button type="button" size="sm" className="w-full" onClick={() => { setPosition(alone[0]); setEdited(false); }} data-testid="planning-instead">{tr("S'inscrire plutôt en {0}", [`${code}_${alone[0]}`])}</Button>
+        </div>
+      )}
+      {under && above.isSuccess && alone.length === 0 && (
+        <ul className="space-y-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs" data-testid="planning-above">
+          {above.data.map((r) => (
+            <li key={r.position} className="flex items-center gap-2"><Check className="h-3.5 w-3.5 shrink-0 text-emerald-300" /><b className="font-mono">{r.position}</b><span className="truncate">{r.controller}</span>{r.at && <span className="ml-auto shrink-0 text-muted-foreground">{r.at}</span>}</li>
+          ))}
+        </ul>
+      )}
       {withReason && (
         <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} placeholder={tr("Motif de la modification (facultatif)")} className="w-full rounded-md border border-border bg-card px-2 py-1.5 text-sm outline-none focus:border-[color:var(--sc-accent)]" data-testid="planning-reason" />
       )}
@@ -331,10 +355,10 @@ function SlotRow({ s, me, now, onChanged }: { s: PlanningSlot; me: User; now: nu
             ))}
           </dl>
           {s.pending_request && <p className="text-xs font-semibold text-amber-300">{tr("Modification en attente de validation")}</p>}
-          {s.last_change_by && !s.pending_request && <p className="text-xs text-emerald-300/80">{tr("Modifiée · validée par {0}", [s.last_change_by])}</p>}
+          {s.last_change_by && !s.pending_request && <p className="text-xs text-emerald-300/80">{s.last_change_by === "SkyRadar" ? tr("Position changée automatiquement") : tr("Modifiée · validée par {0}", [s.last_change_by])}</p>}
           {editing ? (
             <div className="max-w-md rounded-lg border border-[color:var(--sc-primary)]/40 bg-card p-3">
-              <SlotForm initial={{ ...s, position: s.position as PlanningIn["position"] }} withReason={!creator} submitLabel={creator ? tr("Enregistrer") : tr("Envoyer la demande")} busy={req.isPending} onSubmit={(v) => req.mutate(v)} onCancel={() => setEditing(false)} />
+              <SlotForm slotId={s.id} initial={{ ...s, position: s.position as PlanningIn["position"] }} withReason={!creator} submitLabel={creator ? tr("Enregistrer") : tr("Envoyer la demande")} busy={req.isPending} onSubmit={(v) => req.mutate(v)} onCancel={() => setEditing(false)} />
             </div>
           ) : confirmDel ? (
             <div className="flex flex-wrap items-center gap-2">
