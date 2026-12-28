@@ -64,7 +64,7 @@ export function ProfileCard({ p }: { p: PublicProfile }) {
   return (
     <div className="space-y-4">
       <div className="overflow-hidden rounded-xl border border-border bg-card">
-        <div className={p.style?.banner ? "h-24 sm:h-28" : "h-16 opacity-80"} style={bannerStyle(p.style)} data-testid="profile-banner" data-banner={p.style?.banner} />
+        <div className={p.style?.banner ? "h-28 sm:h-40" : "h-16 opacity-80"} style={bannerStyle(p.style)} data-testid="profile-banner" data-banner={p.style?.banner} />
         <div className="flex flex-col gap-x-5 gap-y-3 px-5 pb-5 sm:flex-row">
           <Avatar url={p.avatar_url} name={p.display_name} className="relative -mt-10 h-24 w-24 text-3xl ring-4 ring-[color:var(--card)]" look={p.style} thick={4} testId="profile-avatar" />
           <div className="min-w-0 flex-1 sm:pt-3">

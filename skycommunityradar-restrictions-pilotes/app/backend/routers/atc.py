@@ -201,6 +201,8 @@ async def _open_position(body: AtcPositionIn, user: dict) -> AtcPosition:
         )
     cs = f"{icao}_{kind}"
     taken = next((d for d in online if d["callsign"] == cs), None)
+    if not taken:  # just after a restart: its controller is coming back (lib/handover, RESTART_S)
+        taken = await db.atc_positions.find_one({"callsign": cs, "user_id": {"$ne": user["id"]}}, {"_id": 0})
     if taken:
         if taken["user_id"] == user["id"]:
             raise HTTPException(409, f"Vous avez déjà ouvert {cs}.")
@@ -665,7 +667,7 @@ async def _close_mine(docs: list[dict], user: dict, warned: bool) -> None:
         raise HTTPException(409, "Cette fréquence n'a pas atteint son temps minimum d'ouverture.")
     await close_positions(docs, "fermeture", user)
     for d, e in short:
-        await early_close.report(d, e, user)
+        await early_close.report(d["id"], e, user)
 
 
 @router.delete("/atc/positions/me")
@@ -769,6 +771,23 @@ async def close_one_training_position(callsign: str, user: dict = Depends(requir
     if not res.deleted_count:
         raise HTTPException(404, "Vous n'avez pas ouvert cette position de formation.")
     return {"ok": True}
+
+
+@router.post("/atc/alive")
+async def alive(user: dict = Depends(require("flight:read"))) -> dict:
+    """Sign of life of a controller, sent by every page of the site, even hidden behind the simulator or in another tab.
+    `lost`: their frequency closed because these signs stopped, until they open one again (`before`: when to, to avoid an
+    automatic report, lib/early_close)."""
+    if world():  # training positions have no connection to watch
+        return {"open": [], "lost": None}
+    now = utcnow()
+    await heartbeat(user, now)
+    docs = await db.atc_positions.find({"user_id": user["id"]}, {"_id": 0, "callsign": 1}).to_list(10)
+    old = None if docs else user.get("atc_lost")
+    if old and now - aware(old["at"]) > timedelta(hours=12):
+        old = None
+    return {"open": [d["callsign"] for d in docs], "lost": {"callsign": old["callsign"], "at": aware(old["at"]), "reported": bool(old.get("reported")),
+                                                                 "before": aware(old["at"]) + early_close.BACK_WITHIN if old.get("early") else None} if old else None}
 
 
 @router.get("/atc/handovers/me", response_model=list[Handover])

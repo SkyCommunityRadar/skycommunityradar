@@ -34,7 +34,7 @@ type Report = {
   can_close: boolean;
   decision?: "accept" | "refuse"; // absent on the reports handled before version 2.0
   direct?: boolean; // written by the Créateur: valid at once
-  auto?: { callsign: string; since: string; closed_at: string; minutes: number; required: number; traffic: string[] } // written by the site: frequency closed too early
+  auto?: { callsign: string; since: string; closed_at: string; minutes: number; required: number; traffic: string[]; lost?: boolean } // written by the site: frequency closed too early
     | { week: string; deadline: string; slots: string[] }; // nothing on the planning of the week, or announced and not opened
 };
 type Filter = "open" | "closed";
@@ -98,6 +98,7 @@ const autoFacts = (a: NonNullable<Report["auto"]>): [string, string][] => "week"
   [tr("Fermée à"), fmtDateTime(a.closed_at)],
   [tr("Durée"), tr("{0} au lieu de {1}", [duration(a.minutes), duration(a.required)])],
   [tr("Trafic"), a.traffic.length ? a.traffic.join(", ") : tr("Aucun")],
+  ...(a.lost ? [[tr("Cause"), tr("Fermée automatiquement : aucune activité de l'ATC pendant 10 minutes, et pas rouverte dans les 15 minutes suivantes")] as [string, string]] : []),
 ];
 
 function ReportCard({ r, me }: { r: Report; me: User }) {
@@ -131,7 +132,7 @@ function ReportCard({ r, me }: { r: Report; me: User }) {
         {r.auto ? (
           <dl className={cn("grid gap-px overflow-hidden rounded-lg border border-border bg-border", "week" in r.auto ? "sm:grid-cols-3" : "grid-cols-2 sm:grid-cols-4")} data-testid="report-auto">
             {autoFacts(r.auto).map(([k, v]) => (
-              <div key={k} className="min-w-0 bg-card px-3 py-2"><dt className="text-[11px] text-muted-foreground">{k}</dt><dd className="break-words text-sm font-semibold">{v}</dd></div>
+              <div key={k} className={cn("min-w-0 bg-card px-3 py-2", k === tr("Cause") && "col-span-full")}><dt className="text-[11px] text-muted-foreground">{k}</dt><dd className="break-words text-sm font-semibold">{v}</dd></div>
             ))}
           </dl>
         ) : <p className={cn("whitespace-pre-line rounded-lg bg-background/60 px-3 py-2.5", !r.comment && "italic text-muted-foreground")}>{r.comment || tr("Sans commentaire")}</p>}
@@ -196,7 +197,7 @@ function SignalementsView({ user }: { user: User; mode: UiMode }) {
         <p className="mt-2 text-muted-foreground">
           {tr("Les contrôleurs peuvent signaler un pilote (HRP, phraséologie, vitesse de roulage…) et les pilotes un contrôleur (non-respect des procédures, phraséologie…), depuis le panneau du vol. Le Responsable Pilotes traite les signalements visant des pilotes, le Responsable ATC ceux visant des contrôleurs.")}
         </p>
-        <p className="mt-2 text-muted-foreground">{tr("SkyRadar envoie aussi un signalement automatique quand un contrôleur ferme sa fréquence trop tôt : avant 1 heure s'il a eu du trafic, avant 30 minutes sinon. C'est pareil quand un ATC n'inscrit aucune fréquence de la semaine au planning, ou n'ouvre pas celle qu'il a inscrite.")}</p>
+        <p className="mt-2 text-muted-foreground">{tr("SkyRadar envoie aussi un signalement automatique quand un contrôleur ferme sa fréquence trop tôt : avant 1 heure s'il a eu du trafic, avant 30 minutes sinon. C'est aussi le cas si elle se ferme pour inactivité et qu'il ne la rouvre pas dans les 15 minutes. C'est pareil quand un ATC n'inscrit aucune fréquence de la semaine au planning, ou n'ouvre pas celle qu'il a inscrite.")}</p>
       </details>
     </div>
   );

@@ -6,19 +6,20 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from lib.auth import PERMS, authorize, require
-from lib.db import db
+from lib.db import db, world
 from lib.engine import abandon_at, arrival_taxi_open, pilot_fix_block, record_pilot_fix, end_vector, fmt_alt, give_vector, next_point_after_vector, nudge_vector, go_around, go_around_possible, hold_lap_s, next_point_after_hold, nudge_in_hold, place_in_hold, reconcile_holding, reject_window_open, compute_position, ask_hold_exit, hold_entered_at, start_holding, lined_up_since, marker_nm, move_marker, PUSH_MAX_M, PUSH_MIN_M, push_distance_m, TAXI_PHASES, ACTIONS, ACTIVE, AIR_PHASES, PHASES, taxi_origin, direct_to, taxi_block, enter_phase, rebase, snap_distance, \
     step_for, step_target, track_length, utcnow, aware
 from lib.engine import off_track_nm, resume_point, pilot_move_block, record_pilot_move, pilot_action_block
-from lib.engine import PILOT_CONFIRMS, pilot_may, add_backtrack, confirm_block, set_track
+from lib.engine import RUNWAY_STEPS, backtrack_useful, PILOT_CONFIRMS, pilot_may, add_backtrack, confirm_block, set_track
 from lib.tracks import refine
 from lib.events import log_event
 from lib.geo import haversine_nm
 from lib.osm import on_airport, build_taxi_path, gate_ref, get_graph, get_ground
 from models.schemas import (LatLon, PositionAnswerIn, NavIn, ProfileMarkerIn, TaxiStopIn, RunwaysIn, ActionIn, HoldingIn, ControlIn, FlightDetail, FlightEvent, FlightsResponse, ForcePhaseIn, GatesIn,
-                            NoteIn, NudgeIn, PushPlanIn, StepIn, TaxiIn)
+                            NoteIn, NudgeIn, PushPlanIn, RunwayPlanIn, StepIn, TaxiIn)
 from routers.atc import heartbeat as atc_heartbeat
 from lib import money
+from lib.next_step import STEPS, next_step
 from lib.badges import award_id
 from lib.control import ctx_for
 from routers.common import mark_atc_move, controller_block, pilot_confirms_first, delete_flights_data, apply_runway_change, plan_info, ensure_control, check_version, detail, detail_for, load_flight, save, summary
@@ -166,6 +167,21 @@ async def list_flights(scope: str = Query("active", pattern="^(active|all|mine)$
     return FlightsResponse(server_time=now, flights=[summary(f, now, ctx) for f in docs])
 
 
+@router.get("/next-step")
+async def my_next_step(user: dict = Depends(require("flight:read"))) -> dict | None:
+    """The step of my flight that waits for me (lib/next_step), asked by every page of a pilot, even hidden."""
+    if user["role"] not in ("pilote", "formation_pilote", "admin"):
+        return None
+    f = await db.flights.find_one({"pilot_id": user["id"], "phase": {"$in": list(STEPS)}}, {"_id": 0}, sort=[("updated_at", -1)])
+    if not f:
+        return None
+    now = utcnow()
+    r = (await ctx_for(user, now)).responsible(f)
+    if r and r["user_id"] == user["id"] and not world():
+        return None  # an administrator who controls their own flight
+    return next_step(f, bool(r), now)
+
+
 @router.get("/{flight_id}", response_model=FlightDetail)
 async def get_flight(flight_id: str, user: dict = Depends(require("flight:read"))):
     return await detail_for(await load_flight(flight_id), user)
@@ -236,6 +252,33 @@ async def give_pushback(flight_id: str, body: PushPlanIn, user: dict = Depends(r
     f["ready_at"] = {k: v for k, v in (f.get("ready_at") or {}).items() if k != "preparation:repoussage"}  # new instruction: the delay starts again
     await save(f, body.version)
     await log_event("controle", "Repoussage donné", user, f, f"nez vers {DIR_FR[body.pushback_dir]}, au pilote de confirmer")
+    return detail(f, user, now, ctx)
+
+
+@router.put("/{flight_id}/runway-plan", response_model=FlightDetail)
+async def give_runway(flight_id: str, body: RunwayPlanIn, user: dict = Depends(require("flight:control"))):
+    """Controlled flight at the holding point: the controller chooses (line up or backtrack, then hold or take off), the
+    pilot confirms when they start. Lined up and holding: only the take-off is given, or taken back."""
+    f = await load_flight(flight_id)
+    check_version(f, body.version)
+    now = utcnow()
+    ensure_control(f, user, ctx := await ctx_for(user, now))
+    if f["phase"] not in ("point_attente", "alignement"):
+        raise HTTPException(409, "L'alignement et le décollage se donnent au point d'attente ou sur la piste.")
+    if f.get("takeoff_cleared"):
+        raise HTTPException(409, "Décollage déjà confirmé : l'avion s'aligne puis décolle tout seul.")
+    if f["phase"] == "point_attente":
+        if body.backtrack and not backtrack_useful(f):
+            raise HTTPException(409, "L'avion entre déjà au début de la piste : il n'a pas à la remonter.")
+        what = f"{'remonter la piste' if body.backtrack else 's' + chr(39) + 'aligner'} et {'décoller' if body.takeoff else 'maintenir'}"
+    else:
+        body.backtrack = bool((f.get("runway_plan") or {}).get("backtrack"))
+        what = "décoller" if body.takeoff else "maintenir sur la piste"
+    f["runway_plan"] = {"backtrack": body.backtrack, "takeoff": body.takeoff}
+    # new instruction: the delay starts again
+    f["ready_at"] = {k: v for k, v in (f.get("ready_at") or {}).items() if k.split(":")[1] not in RUNWAY_STEPS}
+    await save(f, body.version)
+    await log_event("controle", "Autorisation donnée", user, f, f"{what}, au pilote de confirmer")
     return detail(f, user, now, ctx)
 
 
@@ -325,7 +368,8 @@ async def do_action(flight_id: str, body: ActionIn, user: dict = Depends(require
             enter_phase(f, to, now)
         if to == "alignement" and body.action != "reprendre":
             await lineup_on_taxiways(f)
-            if body.action == "remonter_piste" and add_backtrack(f):
+            by_plan = r and body.action == "decollage" and (f.get("runway_plan") or {}).get("backtrack")
+            if (body.action == "remonter_piste" or by_plan) and add_backtrack(f):
                 set_track(f, "lineup", 0.0, now)  # the path changed: start it from the holding point
         if cleared_lineup:
             f["takeoff_cleared"] = True

@@ -1,4 +1,11 @@
 import type { CSSProperties } from "react";
+import ciel from "@/assets/bannieres/fond_ciel.webp";
+import couchant from "@/assets/bannieres/fond_couchant.webp";
+import radar from "@/assets/bannieres/fond_radar.webp";
+import nuit from "@/assets/bannieres/fond_nuit.webp";
+import piste from "@/assets/bannieres/fond_piste.webp";
+import aurore from "@/assets/bannieres/fond_aurore.webp";
+import or from "@/assets/bannieres/fond_or.webp";
 import { getLang, locale, tr } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -37,20 +44,15 @@ export const frameStyle = (look?: Look | null, width = 2): CSSProperties | undef
   return f && { border: `${width}px solid transparent`, background: `linear-gradient(var(--card),var(--card)) padding-box, ${f.image} border-box`, ...(f.glow ? { boxShadow: f.glow } : {}) };
 };
 
-const dot = (x: number, y: number, r = 1, c = "#fff") => `radial-gradient(circle at ${x}% ${y}%, ${c} 0 ${r}px, transparent ${r + 0.6}px)`;
-const STARS = [[4, 22], [11, 58], [17, 14], [24, 40], [31, 70], [38, 20], [44, 52], [52, 12], [58, 36], [63, 66], [69, 18], [75, 48], [81, 10], [86, 62], [92, 30], [97, 54]].map(([x, y], i) => dot(x, y, i % 4 === 0 ? 1.4 : 0.7));
-const LAMPS = [0, 1, 2, 3, 4, 5, 6, 7].flatMap((i) => {
-  const y = 48 + i * i * 1.05, d = 1.5 + i * i * 0.72; // two rows of lights going away towards the horizon
-  return [dot(50 - d, y, 0.8 + i * 0.22, "#FDE68A"), dot(50 + d, y, 0.8 + i * 0.22, "#FDE68A")];
-});
+// pictures drawn for SkyRadar (tools/bannieres), the main subject stays in the middle whatever the crop; behind: their colour while loading
 const BANNERS: Record<string, string> = {
-  fond_ciel: "radial-gradient(60% 40% at 18% 88%, rgba(255,255,255,.75), transparent 70%), radial-gradient(45% 34% at 66% 96%, rgba(255,255,255,.7), transparent 70%), linear-gradient(180deg,#2F7FC4,#8CC4EC 65%,#F3DDB5)",
-  fond_couchant: "radial-gradient(22% 60% at 72% 92%, #FFE9A8, transparent 70%), linear-gradient(180deg,#201A4D,#7B2F74 42%,#E8633A 76%,#FBC46B)",
-  fond_radar: "conic-gradient(from 300deg at 22% 50%, rgba(52,211,153,.5), transparent 45deg), repeating-radial-gradient(circle at 22% 50%, transparent 0 25px, rgba(52,211,153,.4) 25px 26px), linear-gradient(90deg,#04150F,#062A1D)",
-  fond_nuit: `${STARS.join(",")}, radial-gradient(40% 90% at 80% 0%, rgba(99,102,241,.45), transparent 70%), linear-gradient(180deg,#050A1F,#141B45)`,
-  fond_piste: `${LAMPS.join(",")}, linear-gradient(180deg,#0A1026 0 44%,#26304F 44% 46%,#0B0F18 46%)`,
-  fond_aurore: "radial-gradient(36% 90% at 22% 12%, rgba(52,211,153,.75), transparent 70%), radial-gradient(34% 100% at 52% 0%, rgba(45,212,191,.6), transparent 72%), radial-gradient(34% 90% at 80% 16%, rgba(167,139,250,.7), transparent 72%), linear-gradient(180deg,#04111F,#0B2138)",
-  fond_or: "linear-gradient(112deg, transparent 0 30%, rgba(255,255,255,.35) 30% 33%, transparent 33% 52%, rgba(255,255,255,.22) 52% 58%, transparent 58%), linear-gradient(100deg,#8A5A14,#E3B04B 40%,#FBE8A6 55%,#C98F2B)",
+  fond_ciel: `#8C8398 url(${ciel}) center/cover`,
+  fond_couchant: `#A3472F url(${couchant}) center/cover`,
+  fond_radar: `#04201C url(${radar}) center/cover`,
+  fond_nuit: `#0B1326 url(${nuit}) center/cover`,
+  fond_piste: `#10111C url(${piste}) center/cover`,
+  fond_aurore: `#0C3A3A url(${aurore}) center/cover`,
+  fond_or: `#0B0A0E url(${or}) center/cover`,
 };
 const PLAIN = "linear-gradient(110deg,var(--sc-primary),var(--sc-glow) 60%,transparent)";
 export const bannerStyle = (look?: Look | null): CSSProperties => ({ background: (look?.banner && BANNERS[look.banner]) || PLAIN });

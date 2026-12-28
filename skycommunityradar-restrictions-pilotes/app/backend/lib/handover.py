@@ -6,6 +6,8 @@ gets a blocking notice « Reprendre maintenant »; without an answer the takeove
 """
 
 import json
+import os
+import time
 import uuid
 from datetime import timedelta
 from functools import lru_cache
@@ -20,6 +22,9 @@ from lib.hours import add_atc_time
 from lib import atc_levels, atc_week, discord_bot_client, early_close
 
 HANDOVER_S = 120
+# after a restart of the site nobody has been able to give a sign of life: the open pages get this time to come back
+RESTART_S = float(os.environ.get("ATC_RESTART_SECONDS", "120"))
+_started, _started_at = time.monotonic(), utcnow()
 FREQ_FILE = Path(__file__).resolve().parent.parent / "data" / "frequencies.json"
 
 
@@ -71,7 +76,7 @@ async def close_positions(docs: list[dict], reason: str, actor: dict | None) -> 
         await atc_levels.add_session(d, end)
         await atc_week.opened(d, end)
         if reason == "connexion":
-            await db.users.update_one({"id": d["user_id"]}, {"$set": {"atc_lost": early_close.lost(d, now)}})
+            await db.users.update_one({"id": d["user_id"]}, {"$set": {"atc_lost": await early_close.lost(d, now, end, bool(RESTART_S) and end < _started_at)}})
         who = actor or {"id": d["user_id"], "display_name": d["controller"], "role": "atc"}
         label = ("Fermeture de position ATC" if reason == "fermeture"
                  else "Position ATC fermée (relève : le contrôleur passe sur la position reprise)" if reason == "releve"
@@ -195,8 +200,9 @@ async def process(now=None) -> None:
     now = now or utcnow()
     stale = await db.atc_positions.find({"last_seen": {"$lt": now - timedelta(seconds=ONLINE_S)}},
                                         {"_id": 0}).to_list(200)
-    if stale:
+    if stale and time.monotonic() - _started >= RESTART_S:
         await close_positions(stale, "connexion", None)
+    await early_close.sweep(now)
     due = await db.atc_handovers.find({"deadline": {"$lte": now}}, {"_id": 0}).to_list(100)
     for h in sorted(due, key=handover_rank):  # highest position first (APP before TWR before GND)
         await accept_handover(h, automatic=True)

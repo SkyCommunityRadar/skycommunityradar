@@ -144,7 +144,7 @@ async def logout(response: Response, request: Request):
         short = [(d, e) for d in docs if (e := await early_close.early(d, u))]  # the site warns before logging out
         await close_positions(docs, "fermeture", u)  # freed at once, handover to the position below
         for d, e in short:
-            await early_close.report(d, e, u)
+            await early_close.report(d["id"], e, u)
         await leave_training(u["id"])  # espace de formation : simple nettoyage
     except HTTPException:
         pass

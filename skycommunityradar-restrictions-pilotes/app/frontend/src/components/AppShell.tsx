@@ -8,6 +8,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { motion } from "motion/react";
 import HandoverNotice from "@/components/HandoverNotice";
+import StayOnline from "@/components/StayOnline";
+import PilotAlert from "@/components/PilotAlert";
 import { CircleX, Award, Bell, Building2, Megaphone, LogOut, Radar, RadioTower, Star, X, PlusCircle, History, UserRound, ShieldCheck, Trophy, PanelLeftClose, PanelLeftOpen, Lock, CalendarDays, Activity, AlertTriangle, Heart, Menu, PartyPopper, ShoppingBag } from "lucide-react";
 import { ApiError, apiGet, apiPost, getModeLock } from "@/lib/api";
 import { canTrain, errMsg, useMe } from "@/lib/hooks";
@@ -750,6 +752,8 @@ export default function AppShell({ children }: { children: (user: User, mode: Ui
       {me.data && <div className="md:hidden" aria-hidden><div className="theme-stripe" /></div>}
       {me.data && <MobileNav user={me.data} mode={mode} />}
       {(me.data?.role === "atc" || me.data?.role === "admin") && <HandoverNotice />}
+      {(me.data?.role === "atc" || me.data?.role === "admin") && <StayOnline />}
+      {me.data && ["pilote", "formation_pilote", "admin"].includes(me.data.role) && <PilotAlert />}
       {me.data && <Notepad key={`${me.data.id}${training}`} userId={me.data.id} training={training} atc={mode === "atc"} />}
       {me.data && <NotifSplash user={me.data} />}
       {me.data && <BadgeParty />}

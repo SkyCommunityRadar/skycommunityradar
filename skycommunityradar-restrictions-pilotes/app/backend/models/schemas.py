@@ -282,6 +282,9 @@ class FlightDetail(FlightSummary):
     pushback_to: dict | None = None
     push_plan: dict | None = None  # pushback given by the controller, started by the pilot
     can_give_push: bool = False
+    runway_plan: dict | None = None  # line-up / take-off chosen by the controller, started by the pilot
+    can_give_runway: bool = False
+    can_backtrack: bool = False
     can_nudge: bool = False
     pilot_fix: dict | None = None  # controlled pilot: limits of their own moves (engine.pilot_fix_info)
     can_control: bool
@@ -364,6 +367,12 @@ class PushPlanIn(BaseModel):
     version: int
     pushback_dir: Literal["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
     pushback_to: LatLon
+
+
+class RunwayPlanIn(BaseModel):
+    version: int
+    backtrack: bool = False  # backtrack the runway to its end first
+    takeoff: bool = False  # then take off, instead of holding on the runway
 
 
 class ControlIn(BaseModel):

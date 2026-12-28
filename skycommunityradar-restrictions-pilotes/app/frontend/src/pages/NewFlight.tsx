@@ -1,3 +1,4 @@
+import SoundSetting from "@/components/SoundSetting";
 import { useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -268,6 +269,7 @@ function SimbriefTab({ user }: { user: User }) {
           <Step n={step + 2} done={depKnown} title={tr("Votre poste de stationnement")} className="order-2 desk:order-none">
             <p className="text-xs text-muted-foreground">{tr("Écrivez son numéro, ou touchez-le sur la carte.")}</p>
             <div className="grid grid-cols-2 gap-2">{stand("dep")}{stand("arr")}</div>
+            <SoundSetting className="rounded-lg border border-border bg-background/40 p-3" />
             <Button size="lg" className="h-11 w-full text-base" onClick={() => confirmM.mutate(p.draft_id)} disabled={confirmM.isPending || !!missing} data-testid="simbrief-confirm-button">
               {confirmM.isPending ? tr("Création…") : missing ?? tr("Créer le vol {0}", [p.callsign])}
             </Button>

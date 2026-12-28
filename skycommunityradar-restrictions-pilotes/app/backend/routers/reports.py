@@ -36,7 +36,6 @@ CATEGORIES: dict[str, dict[str, str]] = {
     "atc": {"non_respect_procedures": "Non-respect des procédures", "phraseologie": "Phraséologie",
             "instructions": "Instructions erronées ou dangereuses", "comportement": "Comportement / HRP", "autre": "Autre"},
 }
-AUTO = auto_reports.LABELS  # written by the site itself, cannot be chosen
 KIND_FR = {"pilote": "pilote", "atc": "contrôleur"}
 
 
@@ -88,7 +87,7 @@ async def flight_controllers(flight_id: str) -> dict[str, str]:
 
 def _label(d: dict) -> str | None:
     c = d.get("category")
-    return AUTO.get(c) if d.get("auto") else CATEGORIES[_kind(d)].get(c, c)
+    return auto_reports.label(d) if d.get("auto") else CATEGORIES[_kind(d)].get(c, c)
 
 
 def _can_close(d: dict, user: dict) -> bool:

@@ -7,7 +7,7 @@ import {
   Plane, PlaneTakeoff, Play, Redo2, Route, ShieldCheck, SquareParking, Undo2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { apiPost } from "@/lib/api";
+import { apiPost, apiPut } from "@/lib/api";
 import { useFlightMutation, useIsTraining } from "@/lib/hooks";
 import type { FlightEditing } from "@/lib/useFlightEditing";
 import RejectedTakeoff from "@/components/RejectedTakeoff";
@@ -21,25 +21,31 @@ const ACTIVE = new Set([
   "atterrissage", "roulage_arrivee", "retour_parking", "parking", "suspendu",
 ]);
 // laid out as a compass rose (3 x 3, centre left empty); the choice is where the nose ends up pointing
-const DIRS = [
+export const DIRS = [
   ["NW", "Nord-Ouest"], ["N", "Nord"], ["NE", "Nord-Est"],
   ["W", "Ouest"], null, ["E", "Est"],
   ["SW", "Sud-Ouest"], ["S", "Sud"], ["SE", "Sud-Est"],
 ] as const;
-const ICONS: Record<string, LucideIcon> = {
+export const ICONS: Record<string, LucideIcon> = {
   repoussage: MoveDown, roulage: Route, point_attente: Hand, alignement: MoveRight, remonter_piste: Undo2, decollage: PlaneTakeoff, approche: Navigation,
   go_around: Undo2, atterrissage: PlaneLanding, roulage_arrivee: Route, parking: SquareParking, reprendre: Play,
   suspendre: Pause, terminer: Flag, annuler: CircleX, interrompre_decollage: Undo2, retour_parking: SquareParking, retour_poste: SquareParking, repartir: PlaneTakeoff,
 };
 const DEG: Record<string, number> = { N: 0, NE: 45, E: 90, SE: 135, S: 180, SW: 225, W: 270, NW: 315 };
 /** Controlled flight, pilot's side: the controller did his part, the pilot only has to confirm. */
-const CONFIRM: Record<string, string> = {
+export const CONFIRM: Record<string, string> = {
   repoussage: "Confirmer le repoussage", roulage: "Confirmer le début du roulage", point_attente: "Confirmer l'arrivée au point d'attente",
   alignement: "Confirmer l'alignement", remonter_piste: "Confirmer la remontée de piste", decollage: "Confirmer le décollage",
   approche: "Confirmer l'entrée en approche", atterrissage: "Confirmer l'atterrissage", roulage_arrivee: "Confirmer le roulage au poste",
   retour_poste: "Confirmer l'arrivée au poste", parking: "Confirmer l'arrivée au parking",
 };
-/** Under the button: what the controller entered for this step (or that it waits for his clearance on the radio). */
+/** What the controller chose at the holding point (or on the runway). */
+export function runwayText(p: { backtrack: boolean; takeoff: boolean }, linedUp = false): string {
+  if (linedUp) return tr("Décollage autorisé");
+  return p.backtrack ? (p.takeoff ? tr("Remonter la piste et décoller") : tr("Remonter la piste et maintenir"))
+    : p.takeoff ? tr("S'aligner et décoller") : tr("S'aligner et maintenir");
+}
+/** Under the button: what the controller entered for this step. */
 function given(f: FlightDetail, code: string): string | null {
   if (code === "repoussage" && f.push_plan) {
     const d = DIRS.find((x) => x?.[0] === f.push_plan!.dir);
@@ -47,11 +53,13 @@ function given(f: FlightDetail, code: string): string | null {
   }
   if (code === "roulage" && f.holding_point) return tr("Vers le point d'attente {0}", [f.holding_point.ref]);
   if (code === "roulage_arrivee" && f.arr_gate) return tr("Vers le poste {0}", [f.arr_gate.ref]);
-  if (["alignement", "remonter_piste", "decollage"].includes(code)) return tr("Quand le contrôleur l'autorise");
+  if (["alignement", "remonter_piste", "decollage"].includes(code) && f.runway_plan) return runwayText(f.runway_plan, f.phase === "alignement");
   return null;
 }
 // actions that end or interrupt the flight: kept apart, in red, never next to the normal progression
 const DANGER = new Set(["annuler", "suspendre"]);
+// given by the controller, nothing to choose: the pilot confirms in one click
+const ONE_CLICK = new Set(["repoussage", "roulage", "alignement", "remonter_piste", "decollage", "roulage_arrivee"]);
 
 type Circuit = "left" | "right";
 // go-around: the side of the circuit is chosen in the confirmation (run receives it)
@@ -131,6 +139,41 @@ function PilotSteps({ actions, disabled, onConfirm }: { actions: ActionInfo[]; d
   );
 }
 
+/** Controller: line-up and take-off are chosen here, the pilot confirms when they start. */
+function RunwayChoice({ flight, disabled, onGive }: { flight: FlightDetail; disabled: boolean; onGive: (p: { backtrack: boolean; takeoff: boolean }) => void }) {
+  const plan = flight.runway_plan;
+  const base = "flex min-h-12 items-center gap-2 rounded-xl border px-3 py-1.5 text-left text-sm font-semibold leading-tight transition-colors disabled:opacity-50";
+  if (flight.phase === "alignement") {
+    return (
+      <button type="button" disabled={disabled} onClick={() => onGive({ backtrack: false, takeoff: !plan?.takeoff })}
+        className={cn(base, "w-full justify-center", plan?.takeoff ? "border-border bg-background/40 hover:bg-secondary" : "border-transparent bg-[color:var(--sc-primary)] text-white hover:bg-[color:var(--sc-primary-hover)]")}
+        data-testid="give-takeoff">
+        {plan?.takeoff ? <Hand className="h-5 w-5" /> : <PlaneTakeoff className="h-5 w-5" />}
+        {plan?.takeoff ? tr("Annuler l'autorisation de décollage") : tr("Autoriser le décollage")}
+      </button>
+    );
+  }
+  const choices = [false, ...(flight.can_backtrack ? [true] : [])].flatMap((backtrack) => [{ backtrack, takeoff: false }, { backtrack, takeoff: true }]);
+  return (
+    <div className="space-y-2" data-testid="runway-choice">
+      <p className="text-sm font-semibold">{plan ? tr("Autorisation donnée au pilote") : tr("Que doit faire l'avion ?")}</p>
+      <div className="grid grid-cols-2 gap-2">
+        {choices.map((c) => {
+          const on = !!plan && plan.backtrack === c.backtrack && plan.takeoff === c.takeoff;
+          const Icon = c.takeoff ? PlaneTakeoff : c.backtrack ? Undo2 : MoveRight;
+          return (
+            <button key={`${c.backtrack}${c.takeoff}`} type="button" aria-pressed={on} disabled={disabled || on} onClick={() => onGive(c)}
+              className={cn(base, on ? "border-[color:var(--sc-accent)] bg-[color:var(--sc-primary)] text-white disabled:opacity-100" : "border-border bg-background/40 hover:border-[color:var(--sc-accent)]/60 hover:bg-secondary")}
+              data-testid={`runway-${c.backtrack ? "backtrack" : "lineup"}-${c.takeoff ? "takeoff" : "hold"}`}>
+              <Icon className="h-5 w-5 shrink-0" /><span className="min-w-0">{runwayText(c)}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 /** Phase buttons (only what the SERVER allows), grouped by function: move the flight forward (big, blue),
  * adjust (outline), end / interrupt (red, separate). Confirmations are INLINE (no modal that could freeze the page). */
 /** part="main": phase buttons, Stop, previous / next step. part="end": end or interruption of the flight (kept apart,
@@ -182,9 +225,10 @@ export default function FlightActions({ flight, ed, part }: { flight: FlightDeta
 
   // no button to show: a sentence says why, an empty card would look like a bug
   const over = flight.phase === "termine" || flight.phase === "annule";
+  const waitRunway = flight.phase === "point_attente" && flight.controlled && flight.is_owner && !flight.is_controller && !flight.runway_plan && progress.length === 0;
   const consulting = !flight.is_owner && (flight.controlled ? !flight.is_controller : locked); // already told by a notice
   const nothing = over
-    || (!consulting && progress.length === 0 && !flight.can_stop_taxi && !flight.can_give_push && !(canStep && (flight.step_prev || flight.step_next)));
+    || (!consulting && progress.length === 0 && !flight.can_stop_taxi && !flight.can_give_push && !flight.can_give_runway && !waitRunway && !["alignement"].includes(flight.phase) && !(canStep && (flight.step_prev || flight.step_next)));
 
   const action = (code: string, label: string, extra: Record<string, string> = {}) => (circ?: Circuit) =>
     m.mutate({ fn: () => apiPost<FlightDetail>(`/flights/${flight.id}/actions`, { action: code, version: flight.version, ...extra, ...(circ ? { circuit: circ } : {}) }), success: label });
@@ -203,7 +247,9 @@ export default function FlightActions({ flight, ed, part }: { flight: FlightDeta
       : a.code === "go_around"
       ? (setCircuit(String(flight.arr_rwy ?? "").toUpperCase().endsWith("R") ? "right" : "left"),
         setPending({ label: tr(a.label), danger: false, circuit: true, run: action(a.code, tr(a.label)) }))
-      : setPending({ label: tr(a.label), title: toConfirm(a), danger: DANGER.has(a.code), run: action(a.code, tr(a.label)) }); // every step asks first
+      : toConfirm(a) && ONE_CLICK.has(a.code)
+      ? action(a.code, tr(a.label))()
+      : setPending({ label: tr(a.label), title: toConfirm(a), danger: DANGER.has(a.code), run: action(a.code, tr(a.label)) }); // the other steps ask first
 
   const confirmBox = pending && (
           <motion.div
@@ -401,6 +447,13 @@ export default function FlightActions({ flight, ed, part }: { flight: FlightDeta
                 <MoveDown className="h-5 w-5" /> {flight.push_plan ? tr("Modifier le repoussage donné") : tr("Donner le repoussage")}
               </button>
             )}
+            {flight.can_give_runway && (
+              <RunwayChoice flight={flight} disabled={m.isPending} onGive={(p) => m.mutate({
+                fn: () => apiPut<FlightDetail>(`/flights/${flight.id}/runway-plan`, { ...p, version: flight.version }),
+                success: flight.phase === "alignement" && !p.takeoff ? tr("Autorisation annulée") : tr("Autorisation donnée au pilote"),
+              })} />
+            )}
+            {waitRunway && <Notice tone="info" icon={Hand} testId="wait-runway">{tr("Attendez le contrôleur : il choisit l'alignement ou le décollage, vous confirmez quand vous commencez.")}</Notice>}
             {pilotSteps.length > 0 && <PilotSteps actions={pilotSteps} disabled={m.isPending} onConfirm={click} />}
             {uniqProgress.length > 0 && (
               <div className={cn("grid gap-2", uniqProgress.length > 1 ? "grid-cols-2" : "grid-cols-1")} data-testid="flight-actions">

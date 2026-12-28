@@ -18,7 +18,7 @@ const PANEL = "rounded-xl border border-border bg-card";
 const KINDS = [["banner", "Bannière du profil"], ["frame", "Cadre de la photo"], ["name", "Couleur du nom"]] as const;
 
 function Swatch({ item, user }: { item: ShopItem; user: User }) {
-  if (item.kind === "banner") return <span className="block h-16 w-full rounded-md" style={bannerStyle({ banner: item.key })} />;
+  if (item.kind === "banner") return <span className="block h-20 w-full rounded-md" style={bannerStyle({ banner: item.key })} />;
   if (item.kind === "frame") return <span className="flex h-16 items-center justify-center"><Avatar url={user.avatar_url} name={user.display_name} className="h-14 w-14 text-xl" look={{ frame: item.key }} thick={3} /></span>;
   return <span className="flex h-16 items-center justify-center"><span className="max-w-full truncate text-lg font-bold" style={nameStyle({ name: item.key })}>{user.display_name}</span></span>;
 }
@@ -48,7 +48,7 @@ function View({ user }: { user: User }) {
       {d && (
         <>
           <section className={cn(PANEL, "sticky top-2 z-10 overflow-hidden shadow-xl")} data-testid="shop-preview">
-            <div className="h-20 sm:h-24" style={bannerStyle(look)} />
+            <div className="h-24 sm:h-32" style={bannerStyle(look)} />
             <div className="flex flex-wrap items-end gap-x-4 gap-y-3 px-4 pb-4">
               <Avatar url={user.avatar_url} name={user.display_name} className="relative -mt-8 h-16 w-16 text-2xl ring-4 ring-[color:var(--card)]" look={look} thick={3} />
               <p className="min-w-32 flex-1 truncate pt-2 text-xl font-bold" style={nameStyle(look)}>{user.display_name}</p>

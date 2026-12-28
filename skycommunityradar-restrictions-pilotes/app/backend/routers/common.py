@@ -15,7 +15,7 @@ from lib.conflicts import ensure_not_controlling
 from lib.control import Ctx, ctx_for
 from lib.engine import abandon_at, REJECT_WINDOW_S, ACTIONS, ACTIVE, step_for, TAXI_PHASES, aware, holding_info, vector_info, route_speed_kt, VECTOR_PHASES, allowed_actions, compute_position, procedures, rebase, snap_distance, utcnow
 from lib.runways import change_runways, find as find_runway, runway_idents
-from lib.engine import resume_point, PILOT_CONFIRMS, pilot_may, pilot_fix_info, confirm_block, controller_may_confirm_at, pilot_moves_left
+from lib.engine import RUNWAY_STEPS, backtrack_useful, runway_step, resume_point, PILOT_CONFIRMS, pilot_may, pilot_fix_info, confirm_block, controller_may_confirm_at, pilot_moves_left
 from lib.hours import skipped
 from models.schemas import Access, FlightDetail, FlightSummary, Position, TaxiRoute, UserOut
 
@@ -173,6 +173,7 @@ def apply_runway_change(f: dict, dep_rwy: str | None, arr_rwy: str | None, now: 
         meta["dep_rwy"] = dep_rwy
         meta["atc_changed"] = ",".join(sorted(set(filter(None, str(meta.get("atc_changed") or "").split(","))) | {"dep_rwy"}))
         strip.pop("dep_rwy", None)
+        f["runway_plan"] = None  # given for the other runway
         if f.get("taxi_out") and phase in ("preparation", "repoussage"):
             f["taxi_out"], f["holding_point"] = None, None
             notes.append("roulage de départ effacé : à refaire vers la nouvelle piste")
@@ -245,6 +246,8 @@ def flight_actions(f: dict, user: dict, owner: bool, may_act: bool, r: dict | No
             if a["code"] in PILOT_CONFIRMS:
                 if a["code"] == "repoussage" and not f.get("push_plan"):
                     continue  # « Donner le repoussage » is shown instead
+                if _runway_hidden(f, a["code"]):
+                    continue  # same thing: the choice of the controller is shown instead
                 a["for_pilot"] = True
                 a["blocked"], a["wait_until"] = controller_block(f, a["code"], now)
             out.append(a)
@@ -254,8 +257,14 @@ def flight_actions(f: dict, user: dict, owner: bool, may_act: bool, r: dict | No
                 for a in allowed_actions(f, user["role"], owner, True) if pilot_may(f, a["code"])
                 # pushback given, not started: the taxi comes after it (« Roulage pas encore saisi » next to it was
                 # read as « the controller did not give the pushback »)
-                and not (a["code"] == "roulage" and f["phase"] == "preparation" and f.get("push_plan"))]
+                and not (a["code"] == "roulage" and f["phase"] == "preparation" and f.get("push_plan"))
+                and not _runway_hidden(f, a["code"])]
     return []
+
+
+def _runway_hidden(f: dict, code: str) -> bool:
+    """Controlled flight: only the line-up or take-off chosen by the controller is offered."""
+    return code in RUNWAY_STEPS and f["phase"] in ("point_attente", "alignement") and not f.get("takeoff_cleared") and code != runway_step(f)
 
 
 def _company(f: dict, owner: bool, user: dict) -> dict | None:
@@ -296,6 +305,9 @@ def detail(f: dict, user: dict, now: datetime, ctx: Ctx) -> FlightDetail:
         is_controller=controls and user["role"] != "formation_pilote", sid=sid, star=star,
         approach_note=f.get("approach_note"), pushback_dir=f.get("pushback_dir"), pushback_to=f.get("pushback_to"),
         push_plan={k: f["push_plan"][k] for k in ("dir", "to")} if f.get("push_plan") and f["phase"] == "preparation" else None,
+        runway_plan=f.get("runway_plan") if r and f["phase"] in ("point_attente", "alignement") else None,
+        can_give_runway=active and wait_pilot and (f["phase"] == "point_attente" or (f["phase"] == "alignement" and not f.get("takeoff_cleared"))),
+        can_backtrack=f["phase"] == "point_attente" and backtrack_useful(f),
         can_give_push=active and wait_pilot and f["phase"] == "preparation", can_nudge=active and may_act,
         pilot_fix=pilot_fix_info(f, now) if owner and r and user["role"] in ("pilote", "formation_pilote")
         and f["phase"] in ("en_route", "approche") else None,

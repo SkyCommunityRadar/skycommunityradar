@@ -431,3 +431,6 @@ html[data-theme="paques"] [data-testid="sidebar"] a[aria-current="page"]::before
 }
 }
 .place-ghost { pointer-events: none; }
+
+/* a step waits for the pilot (PilotAlert): messages above its banner, never on its button */
+[data-sonner-toaster][data-y-position="bottom"] { translate: 0 calc(-1 * var(--sc-alert-h, 0px)); transition: translate 0.2s; }

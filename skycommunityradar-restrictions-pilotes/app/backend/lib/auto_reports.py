@@ -14,6 +14,11 @@ AUTHOR = "SkyRadar"
 LABELS = {"fermeture_anticipee": "Fréquence fermée trop tôt",
           "planning_absent": "Aucune fréquence au planning",
           "planning_non_tenu": "Fréquence du planning pas ouverte"}
+INACTIVE = "Fréquence fermée pour inactivité"  # same category as « fermée trop tôt », but not closed by the controller
+
+
+def label(d: dict) -> str | None:
+    return INACTIVE if (d.get("auto") or {}).get("lost") else LABELS.get(d.get("category"))
 
 
 async def create(key: str, user: dict, category: str, text: str, auto: dict, callsign: str | None = None) -> dict | None:
@@ -24,7 +29,7 @@ async def create(key: str, user: dict, category: str, text: str, auto: dict, cal
     res = await db.reports.update_one({"id": d["id"]}, {"$setOnInsert": d}, upsert=True)
     if res.upserted_id is None:
         return None
-    await log_event("signalement", f"Signalement automatique : {LABELS[category].lower()}", None, None, f"{user['display_name']} — {text}")
+    await log_event("signalement", f"Signalement automatique : {label(d).lower()}", None, None, f"{user['display_name']} — {text}")
     return {**d, "discord_id": user.get("discord_id")}
 
 
@@ -32,7 +37,7 @@ async def alert(reports: list[dict]) -> None:
     """One message for all the reports of the same reason written together."""
     if not reports:
         return
-    reason = LABELS[reports[0]["category"]]
+    reason = label(reports[0])
     many = len(reports) > 1
     lines = [f"• {r['target_name']}" + (f" (<@{r['discord_id']}>)" if r["discord_id"] else "") + f" : {r['comment']}" for r in reports]
     shown, size = [], 0

@@ -320,7 +320,7 @@ export function OpenForm({ onDone, training = false }: { onDone: () => void; tra
         </ul>
       )}
       {!training && (
-        <p className="text-[11px] leading-relaxed text-muted-foreground" data-testid="atc-minimum">{tr("Temps minimum d'ouverture : {0}, ou {1} dès qu'il y a du trafic.", [duration(30), duration(60)])}</p>
+        <p className="text-[11px] leading-relaxed text-muted-foreground" data-testid="atc-minimum">{tr("Temps minimum d'ouverture : {0}, ou {1} dès qu'il y a du trafic.", [duration(30), duration(60)])}{" "}{tr("Si elle est fermée pour inactivité avant, vous avez 15 minutes pour la rouvrir.")}</p>
       )}
       <Button
         className="w-full"

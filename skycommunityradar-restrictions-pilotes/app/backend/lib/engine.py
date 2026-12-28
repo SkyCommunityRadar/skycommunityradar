@@ -555,6 +555,8 @@ def enter_phase(f: dict, to: str, now: datetime) -> None:
     f["phase"] = to
     if to != "alignement":
         f["takeoff_cleared"] = False
+        if to != "suspendu":
+            f["runway_plan"] = None  # an instruction for this line-up only
     # block times for the leaderboard (server clock only, never user input)
     if to in ("repoussage", "roulage") and not f.get("block_off_at"):
         f["block_off_at"] = now
@@ -1352,12 +1354,30 @@ def pilot_may(f: dict, code: str) -> bool:
     return code in PILOT_CONFIRMS + PILOT_DECIDES or (code == "annuler" and f["phase"] == "parking" and bool(f.get("returned_to_stand")))
 
 
+RUNWAY_STEPS = ("alignement", "remonter_piste", "decollage")
+
+
+def runway_step(f: dict) -> str | None:
+    """Controlled flight at the holding point or lined up: the step its controller chose (`runway_plan`: backtrack the
+    runway or not, hold there or take off). None as long as nothing is given."""
+    plan = f.get("runway_plan")
+    if not plan:
+        return None
+    if plan["takeoff"]:
+        return "decollage"
+    if f["phase"] != "point_attente":
+        return None  # lined up: only the take-off is left
+    return "remonter_piste" if plan["backtrack"] else "alignement"
+
+
 def confirm_block(f: dict, code: str, now: datetime) -> str | None:
     """Controlled flight: what is still missing before the pilot can confirm this step, or None."""
     if code == "repoussage" and not f.get("push_plan"):
         return "Repoussage pas encore donné : le contrôleur doit d'abord choisir la direction."
     if code == "decollage" and f.get("takeoff_cleared"):
         return "Décollage déjà confirmé : l'avion s'aligne puis décolle tout seul."
+    if code in RUNWAY_STEPS and f["phase"] in ("point_attente", "alignement") and code != runway_step(f):
+        return "Pas encore autorisé : le contrôleur doit d'abord choisir."
     return taxi_block(f, ACTIONS[code]["to"], True) or pilot_action_block(f, code, now)
 
 

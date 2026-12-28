@@ -16,6 +16,7 @@ import { ProfileCard, usePublicProfile } from "@/pages/PilotProfile";
 import { ReviewPanel } from "@/components/Reviews";
 import { MyAbsences } from "@/components/Absences";
 
+import SoundSetting from "@/components/SoundSetting";
 import { tr } from "@/lib/i18n";
 import { APP_VERSION } from "@/lib/siteConfig";
 function ProfileView({ user }: { user: User }) {
@@ -65,6 +66,7 @@ function ProfileView({ user }: { user: User }) {
             <span className="text-muted-foreground">{tr("Langue de l'interface")}</span>
             <LangSwitch />
           </div>
+          {(mode === "pilote" || user.access.pilote) && <SoundSetting />}
         </section>
       </div>
       <MyAbsences user={user} />

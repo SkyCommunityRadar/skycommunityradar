@@ -17,7 +17,7 @@ from lib.db import db
 from lib.engine import arrival_taxi_open, compute_position, current_distance, track_length
 from lib.geo import haversine_nm
 
-ONLINE_S = 600  # a position without heartbeat (radar polling every 2 s) for 10 min has lost its connection (tolerates hidden/throttled tabs)
+ONLINE_S = 600  # a position without sign of life (POST /atc/alive, every 30 s from any page, hidden or not) for 10 min has lost its connection
 AIRPORT_ORDER = ("APP", "TWR", "GND")  # mandatory opening order
 APP_RADIUS_NM = 30.0  # airports without a real approach boundary
 # Positions able to provide each airport service, best first.
