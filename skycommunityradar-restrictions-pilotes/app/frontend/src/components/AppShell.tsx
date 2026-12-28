@@ -728,7 +728,7 @@ export default function AppShell({ children }: { children: (user: User, mode: Ui
   // an ATC session on a phone (opened before, or from a link): back to the mode choice, where ATC is locked
   if ((me.data?.role === "atc" || me.data?.role === "instructeur") && isPhone()) return <Navigate to="/mode" replace />;
   return (
-    <div className="flex h-dvh flex-col overflow-hidden">
+    <div className="sc-shell flex h-dvh flex-col overflow-hidden">
       <TopBar user={me.data} />
       {me.data && !training && loc.pathname === "/" && <PartnerBar />}
       {me.data && training && <TrainingBar user={me.data} />}
