@@ -140,7 +140,7 @@ async def logout(response: Response, request: Request):
         u = await current_user(request)
         set_world(None)
         docs = await db.atc_positions.find({"user_id": u["id"]}, {"_id": 0}).to_list(10)
-        short = [(d, e) for d in docs if (e := await early_close.early(d))]  # the site warns before logging out
+        short = [(d, e) for d in docs if (e := await early_close.early(d, u))]  # the site warns before logging out
         await close_positions(docs, "fermeture", u)  # freed at once, handover to the position below
         for d, e in short:
             await early_close.report(d, e, u)

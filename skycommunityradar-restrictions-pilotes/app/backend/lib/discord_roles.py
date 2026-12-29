@@ -35,7 +35,7 @@ ROLE_PILOT_LEAD = os.environ.get("DISCORD_ROLE_PILOT_LEAD", "1566939537320575156
 ROLE_ADMIN = os.environ.get("DISCORD_ROLE_ADMIN", "1476255705500487871")
 # Instructeurs : un rôle par formation (lib/training). L'ancien réglage unique DISCORD_ROLE_INSTRUCTOR n'est plus lu.
 ROLE_INSTRUCTOR_ATC = os.environ.get("DISCORD_ROLE_INSTRUCTOR_ATC", "1541509569258197012")
-ROLE_INSTRUCTOR_PILOT = os.environ.get("DISCORD_ROLE_INSTRUCTOR_PILOT", "1541509919621255208")
+ROLE_INSTRUCTOR_PILOT = os.environ.get("DISCORD_ROLE_INSTRUCTOR_PILOT", "1476661078254551203")
 
 # CEO d'une compagnie virtuelle. Tant que l'ID est vide, personne n'est CEO.
 ROLE_CEO = os.environ.get("DISCORD_ROLE_CEO", "1558878443041722368").strip()
