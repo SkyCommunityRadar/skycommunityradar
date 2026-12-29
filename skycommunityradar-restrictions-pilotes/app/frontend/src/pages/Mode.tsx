@@ -11,7 +11,7 @@ import { EarlyCloseDialog, useEarlyCheck, type Early } from "@/components/EarlyC
 import { endSession } from "@/lib/session";
 import type { InactivityStatus, User } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { isPhone, PHONE_ATC_MSG, phoneAtcMsg } from "@/lib/device";
+import { phoneBlock } from "@/lib/device";
 
 import { locale, tr, trServer } from "@/lib/i18n";
 import { useLogoSrc } from "@/components/ThemeDecor";
@@ -104,11 +104,11 @@ export default function Mode() {
   if (!me.data) return <div className="p-8 font-mono text-sm text-muted-foreground">{tr("Chargement…")}</div>;
   const u = me.data;
   const isAdmin = u.access.admin || u.role === "admin";
-  const phone = isPhone();
 
   async function choose(mode: M) {
-    if (mode !== "pilote" && mode !== "formation_pilote" && isPhone()) {
-      toast.error(phoneAtcMsg());
+    const onPhone = phoneBlock(mode);
+    if (onPhone) {
+      toast.error(tr(onPhone));
       return;
     }
     try {
@@ -199,7 +199,7 @@ export default function Mode() {
               : !isAdmin && !u.access[mode as AM];
             const st = isFormation ? undefined : u.inactivity?.[mode as AM];
             const suspended = !isAdmin && !noRole && st?.state === "suspendu";
-            const phoneLock = mode !== "pilote" && mode !== "formation_pilote" && phone ? PHONE_ATC_MSG : null;
+            const phoneLock = phoneBlock(mode);
             const busyReason = !noRole && !suspended ? phoneLock ?? (isFormation ? null : lockQ.data?.[mode as AM]) ?? null : null;
             const locked = noRole || suspended || !!busyReason;
             return (

@@ -65,6 +65,7 @@ async def ensure_not_controlling(user: dict) -> None:
 
 # ---- pas de contrôle ATC sur téléphone (tablettes et ordinateurs autorisés) ----
 PHONE_ATC_MSG = "Le contrôle ATC se fait sur ordinateur ou tablette : il n'est pas disponible sur téléphone."
+PHONE_TRAINING_MSG = "La formation se fait sur ordinateur ou tablette : elle n'est pas disponible sur téléphone."
 _PHONE_UA = re.compile(r"iPhone|iPod|Windows Phone|Mobi", re.I)
 
 
@@ -75,6 +76,6 @@ def is_phone(request: Request | None) -> bool:
     return bool(_PHONE_UA.search(ua)) and "ipad" not in ua.lower()
 
 
-def ensure_not_phone(request: Request | None) -> None:
+def ensure_not_phone(request: Request | None, msg: str = PHONE_ATC_MSG) -> None:
     if is_phone(request):
-        raise HTTPException(403, PHONE_ATC_MSG)
+        raise HTTPException(403, msg)

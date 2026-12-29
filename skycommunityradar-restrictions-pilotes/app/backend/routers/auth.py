@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from lib.auth import blocked_reason, clear_session, revoke_request_tokens, current_user, effective_role, set_session
-from lib.conflicts import open_positions_of, PHONE_ATC_MSG, ensure_not_controlling, ensure_not_flying, ensure_not_phone, is_phone, mode_lock
+from lib.conflicts import open_positions_of, PHONE_ATC_MSG, PHONE_TRAINING_MSG, ensure_not_controlling, ensure_not_flying, ensure_not_phone, is_phone, mode_lock
 from lib.db import db, set_world
 from lib.training import TRAINING_ROLES, is_training, leave_training
 from lib import discord_roles
@@ -81,8 +81,7 @@ async def choose_mode(body: ModeIn, response: Response, request: Request, user: 
             raise HTTPException(403, "La Formation ATC nécessite le rôle Instructeur ATC sur le serveur Discord SkyCommunity."
                                 if body.mode == "instructeur" else
                                 "La Formation Pilote nécessite le rôle Instructeur Pilote sur le serveur Discord SkyCommunity.")
-        if body.mode == "instructeur":
-            ensure_not_phone(request)
+        ensure_not_phone(request, PHONE_TRAINING_MSG)
         pos = await open_positions_of(user["id"])
         if pos:  # nobody would answer the real pilots any more
             raise HTTPException(409, "Fermez d'abord votre fréquence réelle (" + ", ".join(p["callsign"] for p in pos)

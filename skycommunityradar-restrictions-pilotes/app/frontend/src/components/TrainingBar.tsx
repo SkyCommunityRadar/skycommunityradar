@@ -7,7 +7,6 @@ import { apiDelete, apiPost } from "@/lib/api";
 import { errMsg } from "@/lib/hooks";
 import type { User } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { isPhone } from "@/lib/device";
 import { tr } from "@/lib/i18n";
 
 const BTN = "sc-press flex h-7 items-center justify-center gap-1.5 rounded-md border border-border bg-background/50 px-2 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50 sm:px-2.5";
@@ -46,7 +45,7 @@ export default function TrainingBar({ user }: { user: User }) {
   });
   const sides = [
     { m: "formation_pilote" as const, label: tr("Côté pilote"), icon: Plane },
-    ...(isPhone() ? [] : [{ m: "instructeur" as const, label: tr("Côté ATC"), icon: RadioTower }]),
+    { m: "instructeur" as const, label: tr("Côté ATC"), icon: RadioTower },
   ];
   return (
     <div className="flex shrink-0 items-center gap-2 border-b border-violet-400/30 bg-violet-500/10 px-3 py-1.5 sm:gap-3 sm:px-4" data-testid="training-bar">

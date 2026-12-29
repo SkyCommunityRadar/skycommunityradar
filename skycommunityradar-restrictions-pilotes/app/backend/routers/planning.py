@@ -139,23 +139,21 @@ async def weekly_rule(user: dict = Depends(require("planning:read"))):
     now = utcnow()
     this = atc_week.monday_of(now.date())
     if world() is not None:
-        return {"weeks": [], "open_from": now.date().isoformat(), "can_edit": False}
+        return {"weeks": [], "can_edit": False}
     cfg, lead, held = await atc_week.settings(), is_atc_lead(user), activity.concerned(user, "atc")
-    weeks, open_from = [], None
+    weeks = []
     for monday in (this, atc_week.plus(this, 7)):
         w = atc_week.week(cfg, monday, now)
-        if not w["closed"] and not open_from:
-            open_from = max(monday, now.date().isoformat())
         mine = None
         if held and w["counted"]:
-            own = (await atc_week.slots(monday, user["id"], now)).get(user["id"]) or []
+            own = atc_week.in_time((await atc_week.slots(monday, user["id"], now)).get(user["id"]), w)
             why = await atc_week.excuse(user, w, atc_week.NOT_KEPT if own else atc_week.MISSING, None, own)
             mine = ("tenue" if any(s.get("kept") for s in own) else "absence" if why in ("absence", "ponctuelle") else "annoncee" if own
                     else "attente" if why == "attente" else "manquee" if w["closed"] else "a_inscrire")
         local = w["deadline"].astimezone(atc_week.PARIS)
         weeks.append({**w, "day": local.date().isoformat(), "time": local.strftime("%H:%M"), "mine": mine,
                       "missing": [u["display_name"] for u in await atc_week.missing(w, now)] if lead and w["counted"] else None})
-    return {"weeks": weeks, "open_from": open_from or atc_week.plus(this, 14), "can_edit": lead}
+    return {"weeks": weeks, "can_edit": lead}
 
 
 @router.put("/week")
@@ -188,8 +186,6 @@ async def move_deadline(body: WeekDeadlineIn, user: dict = Depends(require("plan
 @router.post("", response_model=PlanningSlot)
 async def create_slot(body: PlanningIn, user: dict = Depends(require("planning:write"))):
     fields = await _validate(body, user["id"])
-    if not is_atc_lead(user) and (why := await atc_week.refusal(fields["date"])):
-        raise HTTPException(403, why)
     await _check_level(fields, user)
     await _check_order(fields, user["id"])
     now = utcnow()

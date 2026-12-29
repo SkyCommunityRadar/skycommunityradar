@@ -18,7 +18,7 @@ import { endSession } from "@/lib/session";
 import type { Notif, User } from "@/lib/types";
 import { BadgeParty } from "@/components/Achievements";
 import { cn } from "@/lib/utils";
-import { isPhone, phoneAtcMsg } from "@/lib/device";
+import { isPhone, phoneBlock } from "@/lib/device";
 
 import { labels, locale, tr, trServer } from "@/lib/i18n";
 import { DONATE_URL } from "@/lib/siteConfig";
@@ -108,11 +108,12 @@ export function ModeSwitch({ user, mode }: { user: User; mode: UiMode }) {
   const pick = async (m: UiMode | TrainMode) => {
     if (busy) return;
     if (m === current) return;
+    const onPhone = phoneBlock(m);
+    if (onPhone) {
+      toast.error(tr(onPhone));
+      return;
+    }
     if (m === "instructeur" || m === "formation_pilote") {
-      if (m === "instructeur" && isPhone()) {
-        toast.error(phoneAtcMsg());
-        return;
-      }
       setBusy(true);
       try {
         const u = await apiPost<User>("/auth/mode", { mode: m });
@@ -126,10 +127,6 @@ export function ModeSwitch({ user, mode }: { user: User; mode: UiMode }) {
       } finally {
         setBusy(false);
       }
-      return;
-    }
-    if (m === "atc" && isPhone()) {
-      toast.error(phoneAtcMsg());
       return;
     }
     if (suspended(m)) {
@@ -198,7 +195,7 @@ export function ModeSwitch({ user, mode }: { user: User; mode: UiMode }) {
             <motion.span layoutId="mode-pill" className="absolute inset-0 -z-10 rounded-md bg-[color:var(--sc-primary)]" transition={{ type: "spring", stiffness: 500, damping: 38 }} />
           )}
           <span className="truncate">{labelOf(m)}</span>
-          {((m === "atc" && !canAtc) || (m === "pilote" && !canPilot)) && <Lock className="h-3 w-3 shrink-0" />}
+          {((m === "atc" && !canAtc) || (m === "pilote" && !canPilot) || phoneBlock(m)) && <Lock className="h-3 w-3 shrink-0" />}
         </button>
       ))}
     </div>
@@ -727,8 +724,8 @@ export default function AppShell({ children }: { children: (user: User, mode: Ui
     return <Navigate to="/login" replace state={{ from: loc.pathname + loc.search }} />;
   }
   if (me.data?.role === "aucun") return <Navigate to="/mode" replace state={{ from: loc.pathname + loc.search }} />;
-  // an ATC session on a phone (opened before, or from a link): back to the mode choice, where ATC is locked
-  if ((me.data?.role === "atc" || me.data?.role === "instructeur") && isPhone()) return <Navigate to="/mode" replace />;
+  // an ATC or training session on a phone (opened before, or from a link): back to the mode choice, where it is locked
+  if ((me.data?.role === "atc" || training) && isPhone()) return <Navigate to="/mode" replace />;
   return (
     <div className="sc-shell flex h-dvh flex-col overflow-hidden">
       <TopBar user={me.data} />

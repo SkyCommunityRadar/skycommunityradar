@@ -44,7 +44,7 @@ function useDebounced<T>(v: T, ms = 350) {
 }
 
 /** Availability form — used to publish a new one, or to request a change of a published one. */
-function SlotForm({ slotId, initial, submitLabel, busy, onSubmit, onCancel, withReason, from }: {
+function SlotForm({ slotId, initial, submitLabel, busy, onSubmit, onCancel, withReason, lateWeeks }: {
   slotId?: string; // the availability being changed
   initial?: Partial<PlanningIn>;
   submitLabel: string;
@@ -52,10 +52,10 @@ function SlotForm({ slotId, initial, submitLabel, busy, onSubmit, onCancel, with
   onSubmit: (b: PlanningIn & { reason?: string }) => void;
   onCancel?: () => void;
   withReason?: boolean;
-  /** first day still open to announcements */
-  from?: string;
+  /** weeks whose deadline is over (their Monday), for a controller who announced nothing in time */
+  lateWeeks?: string[];
 }) {
-  const [date, setDate] = useState(initial?.date ?? from ?? todayUtc());
+  const [date, setDate] = useState(initial?.date ?? todayUtc());
   const [kind, setKind] = useState<"airport" | "center">(initial?.kind ?? "airport");
   const [icao, setIcao] = useState(initial?.icao ?? "");
   const [position, setPosition] = useState<"APP" | "TWR" | "GND">((initial?.position as "APP") ?? "APP");
@@ -76,7 +76,7 @@ function SlotForm({ slotId, initial, submitLabel, busy, onSubmit, onCancel, with
   useEffect(() => {
     if (!edited && info.data) setFreq(info.data.frequency ?? "");
   }, [info.data, edited]);
-  const late = !!from && date < from;
+  const late = !!date && !!lateWeeks?.includes(mondayOf(date));
   // order APP → TWR → GND: the positions above must be on the planning. Not asked again when only the end or the frequency changes.
   const same = !!slotId && initial?.date === date && initial?.icao === code && initial?.position === pos && initial?.start === start;
   const under = kind === "airport" && position !== "APP" && code.length === 4 && !!info.data && /^\d{2}:\d{2}$/.test(start) && !!date && !same;
@@ -86,7 +86,7 @@ function SlotForm({ slotId, initial, submitLabel, busy, onSubmit, onCancel, with
     enabled: under,
   });
   const alone = under ? (above.data ?? []).filter((r) => !r.controller).map((r) => r.position) : [];
-  const valid = ready && !!info.data && FREQ_RE.test(freq) && end > start && !late && alone.length === 0;
+  const valid = ready && !!info.data && FREQ_RE.test(freq) && end > start && alone.length === 0;
 
   return (
     <form
@@ -115,7 +115,7 @@ function SlotForm({ slotId, initial, submitLabel, busy, onSubmit, onCancel, with
       <div className="grid grid-cols-2 gap-2">
         <label className="space-y-1">
           <span className="text-[11px] text-muted-foreground">{tr("Jour (UTC)")}</span>
-          <input type="date" value={date} min={from ?? todayUtc()} onChange={(e) => setDate(e.target.value)} required className="w-full rounded-md border border-border bg-card px-2 py-1.5 text-sm outline-none focus:border-[color:var(--sc-accent)]" data-testid="planning-date" />
+          <input type="date" value={date} min={todayUtc()} onChange={(e) => setDate(e.target.value)} required className="w-full rounded-md border border-border bg-card px-2 py-1.5 text-sm outline-none focus:border-[color:var(--sc-accent)]" data-testid="planning-date" />
         </label>
         <label className="space-y-1">
           <span className="text-[11px] text-muted-foreground">{kind === "airport" ? tr("Aéroport (OACI)") : tr("Centre (OACI)")}</span>
@@ -172,7 +172,7 @@ function SlotForm({ slotId, initial, submitLabel, busy, onSubmit, onCancel, with
         </p>
       )}
       {end <= start && <p className="text-xs text-red-400">{tr("L'heure de fin doit être après l'heure de début.")}</p>}
-      {late && <p className="text-xs text-red-400" data-testid="planning-late">{tr("Le planning de cette semaine est fermé. Prochain jour possible : {0}.", [label(from)])}</p>}
+      {late && <p className="rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-xs text-amber-100" data-testid="planning-late">{tr("La date limite de cette semaine est passée : ce créneau est bien ajouté, mais il ne compte pas comme votre fréquence de la semaine.")}</p>}
       {alone.length > 0 && (
         <div className="space-y-2 rounded-lg border border-amber-400/40 bg-amber-400/10 p-3 text-xs" data-testid="planning-alone">
           <p className="font-semibold text-amber-200">{tr("Il manque {0} au planning", [alone.map((p) => `${code}_${p}`).join(" + ")])}</p>
@@ -392,7 +392,7 @@ const MINE: Record<NonNullable<PlanningWeek["mine"]>, [string, string]> = {
   tenue: ["Fréquence ouverte", "border-emerald-400/40 bg-emerald-500/10 text-emerald-300"],
   absence: ["Absence déclarée", "border-border text-muted-foreground"],
   attente: ["Absence en attente de validation", "border-border text-muted-foreground"],
-  manquee: ["Aucune fréquence inscrite", "border-red-400/40 bg-red-500/10 text-red-300"],
+  manquee: ["Pas inscrite à temps", "border-red-400/40 bg-red-500/10 text-red-300"],
 };
 
 /** The obligation of the week: where the controller stands, and the deadline, which the responsables may move. */
@@ -416,7 +416,7 @@ function WeekRule({ rule }: { rule: PlanningRule }) {
     <section className="overflow-hidden rounded-xl border border-border bg-card" data-testid="planning-rule">
       <header className="border-b border-border px-4 py-3">
         <h2 className="flex items-center gap-2 text-sm font-semibold"><CalendarClock className="h-4 w-4 text-[color:var(--sc-accent)]" />{tr("Une fréquence par semaine")}</h2>
-        <p className="mt-1 text-xs text-muted-foreground">{tr("Chaque ATC inscrit au moins une fréquence au planning avant la date limite, puis l'ouvre sur l'horaire annoncé, au moins 1 heure s'il a du trafic (30 minutes sinon). Une ouverture non inscrite est un bonus. Une absence compte si elle est posée avant, et si elle couvre toute la semaine, le jour de la date limite ou le jour de la fréquence inscrite. Sinon, un signalement automatique est envoyé.")}</p>
+        <p className="mt-1 text-xs text-muted-foreground">{tr("Chaque ATC inscrit au moins une fréquence au planning avant la date limite, puis l'ouvre sur l'horaire annoncé, au moins 1 heure s'il a du trafic (30 minutes sinon). Une ouverture non inscrite est un bonus. Une absence compte si elle est posée avant, et si elle couvre toute la semaine, le jour de la date limite ou le jour de la fréquence inscrite. Sinon, un signalement automatique est envoyé. Après la date limite, on peut toujours ajouter des créneaux : ils sont en plus et n'enlèvent pas le signalement.")}</p>
       </header>
       {weeks.map((w) => {
         const editing = edit?.monday === w.monday;
@@ -426,7 +426,7 @@ function WeekRule({ rule }: { rule: PlanningRule }) {
               <div className="min-w-0 flex-1 basis-60 leading-snug">
                 <p className="text-sm font-semibold">{tr("Semaine du {0} au {1}", [label(w.monday), label(addDays(w.monday, 6))])}</p>
                 <p className="text-xs text-muted-foreground">
-                  {tr(w.closed ? "Fermé depuis le {0} à {1} (heure de Paris)" : "À inscrire avant le {0} à {1} (heure de Paris)", [long(w.day), w.time])}
+                  {tr(w.closed ? "Date limite passée le {0} à {1} (heure de Paris)" : "À inscrire avant le {0} à {1} (heure de Paris)", [long(w.day), w.time])}
                 </p>
               </div>
               {w.mine && <span className={cn("rounded-md border px-2.5 py-1 text-xs font-semibold", MINE[w.mine][1])} data-testid="planning-rule-mine">{tr(MINE[w.mine][0])}</span>}
@@ -445,7 +445,7 @@ function WeekRule({ rule }: { rule: PlanningRule }) {
             )}
             {w.missing && (
               <p className="text-xs text-muted-foreground" data-testid="planning-rule-missing">
-                {w.missing.length ? <><b className="text-foreground">{tr(w.closed ? "Rien au planning ({0}) :" : "Pas encore au planning ({0}) :", [w.missing.length])}</b>{" "}{w.missing.join(", ")}</> : tr("Tous les ATC concernés sont au planning.")}
+                {w.missing.length ? <><b className="text-foreground">{tr(w.closed ? "Pas inscrits à temps ({0}) :" : "Pas encore au planning ({0}) :", [w.missing.length])}</b>{" "}{w.missing.join(", ")}</> : tr("Tous les ATC concernés sont au planning.")}
               </p>
             )}
           </div>
@@ -524,7 +524,7 @@ function PlanningView({ user }: { user: User }) {
           <div className="space-y-4">
             <section className="space-y-3 rounded-xl border border-[color:var(--sc-primary)]/40 bg-gradient-to-b from-[color:var(--sc-glow)] to-card p-4" data-testid="planning-create">
               <h2 className="flex items-center gap-2 text-sm font-semibold"><Radio className="h-4 w-4 text-[color:var(--sc-accent)]" />{" "}{tr("Annoncer une disponibilité")}</h2>
-              <SlotForm key={String(rule.isSuccess)} from={lead ? undefined : rule.data?.open_from} submitLabel={tr("Publier")} busy={create.isPending} onSubmit={(b) => create.mutate(b)} />
+              <SlotForm lateWeeks={rule.data?.weeks.filter((w) => w.closed && w.mine === "manquee").map((w) => w.monday)} submitLabel={tr("Publier")} busy={create.isPending} onSubmit={(b) => create.mutate(b)} />
               <p className="text-xs text-muted-foreground">{user.access.creator ? tr("Vos modifications sont appliquées tout de suite, sans validation.") : tr("Une fois publiée, toute modification passe par une demande validée par un administrateur ou le Responsable ATC.")}</p>
             </section>
             <RequestsPanel lead={lead} />

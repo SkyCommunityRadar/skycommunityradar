@@ -2,9 +2,9 @@
 
 - The week goes from Monday to Sunday (UTC, as the planning). It is announced before a deadline: by default the Sunday
   before, 23:59 in Paris. The Responsable ATC and the administrators may move the deadline of a week.
-- After the deadline nobody publishes on that week any more, except them. A change request stays possible: they validate it.
-- At the deadline, a controller with nothing on the planning is reported automatically. After the week, so is a controller
-  who opened none of the frequencies they had announced. One kept is enough; a frequency that was not announced is a bonus.
+- After the deadline everybody may still publish on that week, but it comes on top: it neither avoids nor removes a report.
+- A controller who had nothing on the planning at the deadline is reported automatically. After the week, so is a controller
+  who opened none of the frequencies announced in time. One kept is enough; a frequency that was not announced is a bonus.
 - Kept = the announced position held at least 1 hour, or 30 minutes without any traffic (as in lib/early_close), and open
   at some point of the announced hours.
 - Not concerned: administrators and the Responsable ATC (as for inactivity), a suspended access, an account younger than one
@@ -66,15 +66,9 @@ def week(cfg: dict, monday: str, now: datetime | None = None) -> dict:
             "closed": counted and (now or utcnow()) >= at + timedelta(minutes=1)}
 
 
-async def refusal(day: str, now: datetime | None = None) -> str | None:
-    """Why nothing can be announced on that day any more."""
-    if world() is not None:
-        return None
-    w = week(await settings(), monday_of(date.fromisoformat(day)), now)
-    if not w["closed"]:
-        return None
-    return (f"Le planning de la semaine du {fr(w['monday'])} est fermé depuis le "
-            f"{w['deadline'].astimezone(PARIS).strftime('%d/%m à %H:%M')} (heure de Paris).")
+def in_time(own: list[dict] | None, w: dict) -> list[dict]:
+    """The planning stays open after the deadline, but only what was announced before it counts for the rule."""
+    return [s for s in own or [] if aware(s["created_at"]) < w["deadline"] + timedelta(minutes=1)]
 
 
 async def set_deadline(monday: str, at: datetime | None) -> int:
@@ -191,15 +185,15 @@ async def _judge(w: dict, category: str, now: datetime) -> list[dict]:
     """Controllers in default for that week, with their `why` (see `excuse`; None = to report)."""
     cfg, have, out = await activity.settings(), await slots(w["monday"], now=now), []
     for u in await _members(w, now):
-        mine = have.get(u["id"])
-        if bool(mine) == (category == MISSING) or any(s.get("kept") for s in mine or []):
+        mine = in_time(have.get(u["id"]), w)
+        if bool(mine) == (category == MISSING) or any(s.get("kept") for s in mine):
             continue
-        out.append({**u, "why": await excuse(u, w, category, cfg, mine), "slots": mine or []})
+        out.append({**u, "why": await excuse(u, w, category, cfg, mine), "slots": mine})
     return sorted(out, key=lambda u: u["display_name"].lower())
 
 
 async def missing(w: dict, now: datetime | None = None) -> list[dict]:
-    """Who has nothing on the planning of that week and no excuse."""
+    """Who announced nothing in time for that week and has no excuse."""
     return [u for u in await _judge(w, MISSING, now or utcnow()) if u["why"] in (None, "attente")]
 
 
@@ -256,7 +250,7 @@ async def _report(w: dict, category: str, users: list[dict]) -> None:
         if u["id"] in judged:
             continue
         said = [f"{s['callsign']} le {fr(s['date'])} de {s['start']} à {s['end']} UTC" for s in u["slots"]]
-        text = (f"rien au planning pour la {label}, sans absence valable." if category == MISSING
+        text = (f"rien au planning à la date limite pour la {label}, sans absence valable." if category == MISSING
                 else f"annoncé au planning pour la {label} mais pas ouvert : {', '.join(said)}.")
         made.append(await auto_reports.create(
             f"week-{category}-{w['monday']}-{u['id']}-{int(w['deadline'].timestamp())}", u, category, text[0].upper() + text[1:],

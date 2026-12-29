@@ -893,7 +893,6 @@ export interface PlanningWeek {
 }
 export interface PlanningRule {
   weeks: PlanningWeek[];
-  open_from: string;
   can_edit: boolean;
 }
 
