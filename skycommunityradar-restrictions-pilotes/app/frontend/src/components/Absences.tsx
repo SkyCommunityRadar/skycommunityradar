@@ -36,7 +36,8 @@ function StatusChip({ a }: { a: Absence }) {
   return <span className={cn("rounded-md px-2 py-0.5 text-[11px] font-semibold ring-1", cls)}>{a.ongoing ? tr("En cours") : tr(label)}</span>;
 }
 
-/** Profile: the member declares his absences (pilots and controllers; the staff uses the Discord bot). */
+/** Profile: the member declares his absences (pilots and controllers; the staff uses the Discord bot).
+ * The acceptance rule is never told here: only the responsables see it (LeadAbsences). */
 export function MyAbsences({ user }: { user: User }) {
   const refresh = useRefresh();
   const q = useQuery<Absence[]>({ queryKey: ["absences", "me"], queryFn: () => apiGet<Absence[]>("/absences/me") });
@@ -45,8 +46,8 @@ export function MyAbsences({ user }: { user: User }) {
   const [reason, setReason] = useState("");
   const create = useMutation({
     mutationFn: () => apiPost<Absence>("/absences/me", { start, end, reason: reason.trim() }),
-    onSuccess: (a) => {
-      toast.success(a.status === "acceptee" ? tr("Absence enregistrée") : tr("Demande d'absence envoyée au responsable"));
+    onSuccess: () => {
+      toast.success(tr("Demande d'absence envoyée"));
       setReason("");
       refresh();
     },
@@ -73,7 +74,7 @@ export function MyAbsences({ user }: { user: User }) {
           {a.atc && !a.pilote
             ? tr("Prévenez quand vous ne pourrez pas contrôler : pendant une absence, la règle d'inactivité est en pause.")
             : tr("Prévenez quand vous ne pourrez pas voler : pendant une absence, la règle d'inactivité est en pause.")}{" "}
-          {tr("Jusqu'à 7 jours, c'est accepté tout de suite ; au-delà, la demande part au responsable.")}
+          {tr("Le responsable est prévenu de chaque demande.")}
         </p>
       </div>
       <div className="flex flex-wrap items-end gap-2 text-xs">
@@ -93,13 +94,11 @@ export function MyAbsences({ user }: { user: User }) {
             className="w-full rounded border border-border bg-background px-2 py-1" data-testid="absence-reason" />
         </label>
         <Button size="sm" onClick={() => create.mutate()} disabled={!valid || create.isPending} data-testid="absence-submit">
-          {days > 7 ? tr("Envoyer la demande") : tr("Déclarer l'absence")}
+          {tr("Envoyer la demande")}
         </Button>
       </div>
       {days >= 1 && (
-        <p className={cn("text-[11px]", days > 7 ? "text-amber-300" : "text-muted-foreground")}>
-          {days > 1 ? tr("{0} jours", [days]) : tr("1 jour")} — {days > 7 ? tr("plus de 7 jours : un responsable doit valider.") : tr("acceptée automatiquement.")}
-        </p>
+        <p className="text-[11px] text-muted-foreground">{days > 1 ? tr("{0} jours", [days]) : tr("1 jour")}</p>
       )}
       {(q.data?.length ?? 0) > 0 && (
         <ul className="space-y-1.5 text-xs">
@@ -210,7 +209,7 @@ export function LeadAbsences({ kind, todo = false }: { kind: "pilote" | "atc"; t
     refetchInterval: 60_000,
     enabled: !todo,
   });
-  const rule = tr("7 jours ou moins : acceptée automatiquement. Plus de 7 jours : à valider ici. Alerte si un membre s'absente souvent (3 absences ou 30 jours sur 90 jours).");
+  const rule = tr("7 jours ou moins : acceptée automatiquement. Plus de 7 jours : à valider ici. Alerte si un membre s'absente souvent (3 absences ou 30 jours sur 90 jours). Les membres ne voient pas cette règle : ne la communiquez pas.");
   if (todo) {
     if (!pending.data?.length) return null;
     return (

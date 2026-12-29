@@ -270,3 +270,7 @@ Le site reste en « Version 2.0 ».
 - **Avion replacé par l'ATC** : une position proposée sonnait déjà. Un avion déjà déplacé (position forcée, ou déplacé par un administrateur) sonne maintenant aussi, sur toutes les pages et plus seulement sur le radar.
 - **Appeler le pilote** : si le pilote ne répond plus, le contrôleur envoie une alerte rouge, plus forte, qui se répète jusqu'à « J'arrive ». Il voit si l'alerte est arrivée, si le son est coupé chez le pilote, ou si sa page semble fermée. Un nouvel appel est possible après 30 secondes.
 - **Limite** : la page SkyRadar doit rester ouverte chez le pilote, même derrière le simulateur. Un son coupé par le pilote reste coupé.
+
+## Absences (29 décembre 2026)
+
+- **Texte plus simple dans le profil** : même bouton, même message et même explication pour toutes les demandes d'absence. Les règles de traitement ne sont affichées qu'aux responsables et aux administrateurs, dans Activité → Absences.

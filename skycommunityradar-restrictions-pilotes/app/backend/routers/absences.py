@@ -92,6 +92,8 @@ def _out(a: dict, user: dict) -> Absence:
     now = utcnow()
     s, e = _bounds(a)
     lead = any(can_manage(user, k) for k in a["kinds"])
+    if a.get("auto") and not lead:  # the member is not told that nobody had to validate it
+        a = {**a, "auto": False, "decided_by": None}
     return Absence(**{k: a.get(k) for k in Absence.model_fields
                       if k not in ("created_at", "decided_at", "ongoing", "can_decide", "can_end", "avatar_url")},
                    avatar_url=avatar_url(a), created_at=aware(a["created_at"]), decided_at=aware(a.get("decided_at")),

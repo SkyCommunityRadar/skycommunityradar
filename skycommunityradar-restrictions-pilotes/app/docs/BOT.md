@@ -57,8 +57,8 @@ La réponse est une liste, du plus ancien au plus récent :
 | `activite_suspension` | accès suspendu pour inactivité : un message au membre et un message aux responsables |
 | `activite_demande` | un membre demande la réactivation de son accès (envoyé aux responsables) |
 | `activite_reactivate`, `activite_exempt`, `activite_suspend`, `activite_refuse_request` | décision d'un responsable, envoyée au membre |
-| `absence` | un pilote ou un ATC déclare une absence de 7 jours ou moins, acceptée automatiquement (pour information, aux responsables) |
-| `absence_demande` | demande d'absence de plus de 7 jours, à valider (aux responsables) |
+| `absence` | absence d'un pilote ou d'un ATC déjà acceptée (pour information, aux responsables) |
+| `absence_demande` | demande d'absence à valider (aux responsables) |
 | `absence_frequente` | alerte : ce membre s'absente souvent, soit 3 absences ou 30 jours sur 90 jours (aux responsables) |
 | `absence_accept`, `absence_refuse`, `absence_shorten` | décision du responsable, envoyée au membre |
 | `signalement_auto` | un ou plusieurs signalements écrits par le site lui-même (salon `validation_atc`, avec un ping de Responsable ATC et Administrateur). `payload` : `category`, `reason`, et `reports`, une liste avec `discord_id`, `name`, `detail`, `report_id` |
