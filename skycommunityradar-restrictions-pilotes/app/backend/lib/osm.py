@@ -6,6 +6,8 @@ Data © OpenStreetMap contributors (ODbL). Cached in Mongo collection `ground` p
 
 import asyncio
 import heapq
+import json
+import logging
 import math
 import os
 import re
@@ -29,6 +31,11 @@ TAXI_KINDS = {"taxiway", "taxilane", "runway"}
 RUNWAY_PENALTY = 4.0  # prefer taxiways over runways when routing
 _locks: dict[str, asyncio.Lock] = {}
 _graphs: dict[str, "Graph"] = {}
+_walls_tasks: dict[str, asyncio.Task] = {}
+_walls_retry: dict[str, float] = {}
+_walls_slot = asyncio.Semaphore(1)  # apart from the airports themselves, which people wait for
+WALLS_WAIT_S = 5
+log = logging.getLogger(__name__)
 
 
 GROUND_VERSION = 4  # bump when build_ground changes: older cached airports are rebuilt on next use
@@ -369,8 +376,65 @@ def apron_stands(areas: list[dict], lines: list[dict], real: list[dict], usable)
     return out
 
 
+EXIT_M = 400.0  # a stand is joined to a taxiway at most this far
+WALL_COST = 8.0  # one metre through a building counts as much as this many metres outside
+
+
+def _inside_m(p: tuple[float, float], q: tuple[float, float], rings: list) -> float:
+    """Metres of the straight line p -> q that are inside buildings (flat coordinates)."""
+    size = math.dist(p, q)
+    dx, dy = q[0] - p[0], q[1] - p[1]
+    total = 0.0
+    for ring in rings:
+        cuts = [0.0, 1.0]
+        for (x1, y1), (x2, y2) in zip(ring, ring[1:]):
+            ex, ey = x2 - x1, y2 - y1
+            det = ex * dy - ey * dx
+            if abs(det) < 1e-9:
+                continue
+            t = (ex * (y1 - p[1]) - ey * (x1 - p[0])) / det
+            u = (dx * (y1 - p[1]) - dy * (x1 - p[0])) / det
+            if 0 < t < 1 and 0 <= u <= 1:
+                cuts.append(t)
+        cuts.sort()
+        total += sum((b - a) * size for a, b in zip(cuts, cuts[1:])
+                     if b > a and _inside((p[0] + dx * (a + b) / 2, p[1] + dy * (a + b) / 2), ring))
+    return total
+
+
+def build_walls(raw: dict, gates: list[dict]) -> list[list[list[float]]]:
+    """Outlines of the buildings close to the stands (Overpass `out geom`). Big terminals are drawn in several pieces,
+    which are put back end to end."""
+    cells = {(round(g["lat"] / 0.004) + i, round(g["lon"] / 0.006) + j) for g in gates for i in (-1, 0, 1) for j in (-1, 0, 1)}
+    out = []
+    for e in raw.get("elements", []):
+        tags = e.get("tags", {})
+        if tags.get("building") in ("roof", "no") or tags.get("location") == "underground":  # aircraft and vehicles pass
+            continue
+        geoms = [e.get("geometry")] if e["type"] == "way" else [m.get("geometry") for m in e.get("members", []) if m.get("role") != "inner"]
+        parts = [[(round(p["lat"], 6), round(p["lon"], 6)) for p in g if p] for g in geoms if g]
+        parts = [x for x in parts if len(x) >= 2]
+        while parts:
+            ring = parts.pop()
+            while ring[0] != ring[-1]:
+                k = next((i for i, x in enumerate(parts) if ring[-1] in (x[0], x[-1])), None)
+                if k is None:
+                    break
+                x = parts.pop(k)
+                ring += x[1:] if x[0] == ring[-1] else x[::-1][1:]
+            if ring[0] != ring[-1] or len(ring) < 4 or not any((round(a / 0.004), round(b / 0.006)) in cells for a, b in ring):
+                continue
+            flat = [_xy(ring[0][0], p) for p in ring]
+            if abs(sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in zip(flat, flat[1:]))) / 2 >= 150:  # sheds are ignored
+                out.append([list(p) for p in ring])
+    return out
+
+
 class Graph:
-    def __init__(self, doc: dict):
+    def __init__(self, doc: dict, walls: list | None = None):
+        self.walls = walls or [a["path"] for a in doc.get("areas", []) if a["kind"] == "terminal" and a["path"][0] == a["path"][-1]]
+        self.has_walls = walls is not None
+        self._exits: dict[str, tuple[float, float] | None] = {}
         self.coords = {int(n[0]): (n[1], n[2]) for n in doc["nodes"]}
         self.adj: dict[int, list[tuple[int, float, str]]] = {n: [] for n in self.coords}
         self.kind: dict[tuple[int, int], str] = {}
@@ -385,6 +449,8 @@ class Graph:
         self.gates = {g["ref"]: g for g in doc["gates"]}
         self.segs = [(int(a), int(b), name, kind) for a, b, name, kind in doc["edges"]
                      if int(a) in self.coords and int(b) in self.coords]
+        self.main = _runway_network([(a, b, name, kind) for a, b, name, kind in self.segs],
+                                    {n: [v for v, _, _ in vs] for n, vs in self.adj.items()})
 
     def nearest(self, lat: float, lon: float) -> int:
         k = math.cos(math.radians(lat))
@@ -442,6 +508,63 @@ class Graph:
     def gate_node(self, ref: str) -> int:
         g = self.gates[ref]
         return int(g["link"]) if g.get("link") is not None else self.nearest(g["lat"], g["lon"])
+
+    def gate_exit(self, ref: str) -> tuple[float, float] | None:
+        """Point of the taxiways that a stand is joined to, when the nearest one is wrong: behind the terminal, or in
+        front of the nose (EDDF B23 was joined to the taxilane on the other side of its pier). None: the nearest is right."""
+        if ref not in self._exits:
+            self._exits[ref] = self._gate_exit(self.gates[ref])
+        return self._exits[ref]
+
+    def _gate_exit(self, g: dict) -> tuple[float, float] | None:
+        if g.get("link") is not None:  # its own line is drawn on the map
+            return None
+        lat0 = g["lat"]
+        p = _xy(lat0, (g["lat"], g["lon"]))
+        walls = [r for r in ([_xy(lat0, tuple(q)) for q in w] for w in self.walls
+                             if abs(w[0][0] - lat0) < 0.02 and abs(w[0][1] - g["lon"]) < 0.04)
+                 if min(x for x, _ in r) < p[0] + EXIT_M and max(x for x, _ in r) > p[0] - EXIT_M
+                 and min(y for _, y in r) < p[1] + EXIT_M and max(y for _, y in r) > p[1] - EXIT_M]
+        tail = None if g.get("hdg") is None else math.radians(g["hdg"] + 180)
+
+        def cost(q: tuple[float, float]) -> tuple[float, float, float]:
+            d = math.dist(p, q)
+            off = 0.0
+            if tail is not None and d > 1:
+                off = math.degrees(math.acos(max(-1.0, min(1.0, ((q[0] - p[0]) * math.sin(tail) + (q[1] - p[1]) * math.cos(tail)) / d))))
+            return d * (1 + max(0.0, off - 60) / 80), off, d
+
+        n = self.nearest(g["lat"], g["lon"])
+        near = _xy(lat0, self.coords[n])
+        base, off, _ = cost(near)
+        hidden = _inside_m(p, near, walls)
+        if hidden < 5 and (self.has_walls or off <= 100):  # the heading alone only decides while the buildings are unknown
+            return None
+        best, out = base + WALL_COST * hidden, None
+        found = []
+        for a, b, _, kind in self.segs:
+            if kind == "runway" or abs(self.coords[a][0] - lat0) > 0.02 or (self.main and a not in self.main):
+                continue
+            ca, cb = self.coords[a], self.coords[b]
+            pa, pb = _xy(lat0, ca), _xy(lat0, cb)
+            dx, dy = pb[0] - pa[0], pb[1] - pa[1]
+            if _seg_dist(p, pa, pb) > EXIT_M:
+                continue
+            size = math.hypot(dx, dy)
+            steps = max(1, int(size // 25))
+            ts = {i / steps for i in range(steps + 1)}
+            if size:
+                ts.add(max(0.0, min(1.0, ((p[0] - pa[0]) * dx + (p[1] - pa[1]) * dy) / size ** 2)))
+            for t in ts:
+                q = (pa[0] + dx * t, pa[1] + dy * t)
+                found.append((cost(q)[0], q, (ca[0] + (cb[0] - ca[0]) * t, ca[1] + (cb[1] - ca[1]) * t)))
+        for c, q, at in sorted(found, key=lambda x: x[0]):
+            if c >= best - 1:
+                break
+            total = c + WALL_COST * _inside_m(p, q, walls)
+            if total < best - 1:
+                best, out = total, at
+        return out
 
 
 class _Stops:
@@ -675,11 +798,42 @@ async def _get_ground(icao: str, refresh: bool = False, user: dict | None = None
         return doc
 
 
+async def _fetch_walls(icao: str, doc: dict) -> None:
+    """Buildings of one airport, downloaded once and kept in `ground_walls`. A taxi route waits for them a few
+    seconds at most: without them, the stands are joined to the taxiways with the terminals and the headings already known."""
+    try:
+        b = doc.get("bbox") or [f(n[i] for n in doc["nodes"]) for f, i in ((min, 1), (min, 2), (max, 1), (max, 2))]
+        box = ",".join(f"{v:.5f}" for v in b)
+        q = (f'[out:json][timeout:60][bbox:{box}];(way["building"];relation["building"];'
+             f'way["aeroway"="terminal"];relation["aeroway"="terminal"];);out geom;')
+        async with _walls_slot, httpx.AsyncClient(timeout=70, headers={"User-Agent": UA}) as client:
+            raw = await _post(client, q)
+        if raw.get("remark"):  # cut short by the server
+            raise ValueError(raw["remark"])
+        rings = build_walls(raw, doc["gates"])
+        # one text field: tens of thousands of points would otherwise be slow to decode
+        await db.ground_walls.replace_one({"icao": icao}, {"icao": icao, "fetched_at": utcnow(), "rings": json.dumps(rings)}, upsert=True)
+        _graphs.pop(icao, None)
+    except Exception as e:  # noqa: BLE001 — never blocks a taxi route
+        log.warning("Bâtiments de %s non chargés : %s", icao, type(e).__name__)
+        _walls_retry[icao] = time.time() + RETRY_S
+    finally:
+        _walls_tasks.pop(icao, None)
+
+
 async def get_graph(icao: str) -> Graph:
     icao = icao.upper()
-    if icao not in _graphs:
-        _graphs[icao] = Graph(await get_ground(icao))
-    return _graphs[icao]
+    hit = _graphs.get(icao)
+    if hit and (hit.has_walls or icao in _walls_tasks or time.time() < _walls_retry.get(icao, 0)):
+        return hit
+    doc = await get_ground(icao)
+    saved = await db.ground_walls.find_one({"icao": icao}, {"_id": 0})
+    if not saved and doc["gates"] and icao not in _walls_tasks and time.time() >= _walls_retry.get(icao, 0):
+        _walls_tasks[icao] = asyncio.create_task(_fetch_walls(icao, doc))
+    g = Graph(doc, json.loads(saved["rings"]) if saved else None)
+    g.has_walls = bool(saved) or not doc["gates"]
+    _graphs[icao] = g
+    return g
 
 
 def gate_ref(g: Graph, ref: str | None) -> dict | None:
@@ -718,6 +872,9 @@ async def build_taxi_path(icao: str, points: list[list[float]], start_gate: str 
     `exit_runway`: the first point is the taxiway used to leave this runway (arrival, interrupted take-off): the route
     starts where that taxiway meets the runway and goes on away from it."""
     g = await get_graph(icao)
+    if (start_gate or end_gate) and icao.upper() in _walls_tasks:
+        await asyncio.wait([_walls_tasks[icao.upper()]], timeout=WALLS_WAIT_S)
+        g = await get_graph(icao)
     net = _Stops(g)
     stops: list[int] = []
     head: list[tuple[float, float]] = []
@@ -728,18 +885,22 @@ async def build_taxi_path(icao: str, points: list[list[float]], start_gate: str 
         if not stops or stops[-1] != n:
             stops.append(n)
 
+    def at_gate(ref: str) -> int:
+        way_out = g.gate_exit(ref)
+        return net.stop(*way_out) if way_out else g.gate_node(ref)
+
     if origin:
         head = [(origin[0], origin[1])]
         add(net.stop(origin[0], origin[1]))
     if start_gate and start_gate in g.gates:
         s = g.gates[start_gate]
         head = [(s["lat"], s["lon"])]
-        add(g.gate_node(start_gate))
+        add(at_gate(start_gate))
     for lat, lon in points:
         add(net.stop(lat, lon))
     if end_gate and end_gate in g.gates:
         s = g.gates[end_gate]
-        add(g.gate_node(end_gate))
+        add(at_gate(end_gate))
         tail, tail_name = [(s["lat"], s["lon"])], "Stand"
     elif end_point:
         add(net.stop(end_point[0], end_point[1]))

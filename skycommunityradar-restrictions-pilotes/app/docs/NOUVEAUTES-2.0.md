@@ -275,3 +275,9 @@ Le site reste en « Version 2.0 ».
 ## Absences (29 décembre 2026)
 
 - **Texte plus simple dans le profil** : même bouton, même message et même explication pour toutes les demandes d'absence. Les règles de traitement ne sont affichées qu'aux responsables et aux administrateurs, dans Activité → Absences.
+
+## Roulage et bâtiments (30 décembre 2026)
+
+- **Le roulage ne traverse plus le terminal** : à certains postes (Francfort B23, plusieurs portes de Paris-CDG, Nice, Londres, Lyon…), le tracé partait vers la voie la plus proche, même si elle était de l'autre côté du bâtiment. Le site tient maintenant compte des vrais bâtiments, au départ comme à l'arrivée. Les postes qui étaient déjà bien reliés ne changent pas.
+- **Technique** : les contours des bâtiments viennent d'OpenStreetMap. Ils sont chargés une seule fois par aéroport, au premier roulage, et gardés dans la base (`ground_walls`). Rien à faire à l'installation. Si OpenStreetMap ne répond pas, le roulage marche quand même.
+- **Limite** : quelques portes sont placées à l'intérieur du bâtiment sur OpenStreetMap ; leur tracé en traverse encore un petit bout.
