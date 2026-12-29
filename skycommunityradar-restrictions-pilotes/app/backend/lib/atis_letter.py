@@ -87,21 +87,25 @@ async def fetch_metar(icao: str) -> dict:
         "temperature": {"celsius": None},
         "barometer": {"hpa": 0},
     }
-    try:
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            r = await client.get(
-                "https://aviationweather.gov/api/data/metar",
-                params={"ids": code, "format": "json"},
-                headers={"User-Agent": "SkyCommunityRadar/1.0"},
-            )
-        r.raise_for_status()
-        data = r.json() if r.status_code != 204 else []  # 204 = aucun METAR
-        metar = _from_noaa(data[0]) if data else empty
-    except Exception as e:
-        log.warning("METAR NOAA %s: %s", code, e)
-        # panne : on garde le dernier METAR connu (évite que la lettre ATIS change pour rien)
-        metar = cached[1] if cached else empty
-    _metar_cache[code] = (now, metar)
+    for attempt in (1, 2):
+        try:
+            async with httpx.AsyncClient(timeout=8.0) as client:
+                r = await client.get(
+                    "https://aviationweather.gov/api/data/metar",
+                    params={"ids": code, "format": "json"},
+                    headers={"User-Agent": "SkyCommunityRadar/1.0"},
+                )
+            r.raise_for_status()
+            data = r.json() if r.status_code != 204 else []  # 204 = aucun METAR
+            metar = _from_noaa(data[0]) if data else empty
+            _metar_cache[code] = (now, metar)
+            return metar
+        except Exception as e:
+            log.warning("METAR NOAA %s (essai %d) : %r", code, attempt, e)
+
+    # panne : dernier METAR connu, et nouvel essai dans 30 s (pas 10 min)
+    metar = cached[1] if cached else empty
+    _metar_cache[code] = (time.monotonic() - 570, metar)
     return metar
 
 
@@ -112,7 +116,7 @@ async def atis_letter(icao: str | None) -> str | None:
     if len(code) < 4:
         return None
     metar = await fetch_metar(code)
-    sig = weather_sig(metar) if metar else None
+    sig = weather_sig(metar) if metar.get("raw_text") != "N/A" else None
     doc = await db.atis_letters.find_one({"icao": code}, {"_id": 0}) or {}
     letter_index = doc.get("letter_index")
     if letter_index is None:
