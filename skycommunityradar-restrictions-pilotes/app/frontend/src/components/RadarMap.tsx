@@ -135,7 +135,7 @@ const svcLetter = (type: string) => (type === "GND" ? (getLang() === "en" ? "G" 
 
 /** Small box of the open services of an airport (or of a centre), placed next to it by `placeAtc`. */
 interface AtcTag {
-  icao: string; ll: L.LatLng; marker: L.Marker; w: number; centre: boolean; at?: string; // place in use, by name: it stays the same place at every zoom
+  icao: string; ll: L.LatLng; marker: L.Marker; w: number; h: number; centre: boolean; at?: string; // place in use, by name: it stays the same place at every zoom
 
   shown?: boolean;
   bounds?: [number, number, number, number]; // of its airport: south, west, north, east
@@ -169,7 +169,7 @@ const POINTS = [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1], [0, -1], [0, 1], [-1
  *  from the outline and clear of the other open zones, or smaller, rather than across two zones; but not at any distance:
  *  each defect is worth some px further from the airport (Jersey, almost wholly shared, keeps its box in the middle). */
 function costIn(t: AtcTag, others: { o: Outline; dx: number; dy: number }[], k: number, x: number, y: number, small: boolean): number {
-  const w = (t.w * (small ? SMALL : 1)) / 2, h = small ? 7.5 : 9;
+  const w = (t.w * (small ? SMALL : 1)) / 2, h = (t.h * (small ? SMALL : 1)) / 2;
   const out = (pad: number) => POINTS.filter(([a, b]) => !within(t.zone!, (x + a * (w + pad)) / k, (y + b * (h + pad)) / k)).length;
   const alone = !others.some(({ o, dx, dy }) => POINTS.some(([a, b]) => within(o, (x + a * w) / k - dx, (y + b * h) / k - dy)));
   const tight = out(2);
@@ -311,6 +311,7 @@ interface RouteItem {
   ll: L.LatLng;
   ends?: L.LatLng[]; // procedure: hidden when it is only a few pixels long
   prio: number;
+  calc?: boolean; // top of climb / descent: always written, the pilot looks for it
   w: number;
   at: number;
   marker: L.Marker;
@@ -620,7 +621,7 @@ export default function RadarMap(p: Props) {
       if (it.ends && m.latLngToContainerPoint(it.ends[0]).distanceTo(m.latLngToContainerPoint(it.ends[1])) < 70) show = false;
       if (it.kind === "apt" && show) taken.push({ x: pt.x, y: pt.y, w: 13, h: 13 }); // the dot at the end of the route
       if (it.kind === "fix" && show) {
-        if (diamonds.some((q) => q.distanceTo(pt) < (it.prio === 6 ? 24 : 15))) show = false;
+        if (diamonds.some((q) => q.distanceTo(pt) < (it.calc ? 4 : 15))) show = false;
         else diamonds.push(pt);
       }
       root.classList.toggle("rt-off", !show);
@@ -635,15 +636,16 @@ export default function RadarMap(p: Props) {
       const spots: Pos[] = [[0, -gap - h / 2], [0, gap + h / 2], [gap + w / 2, 0], [-gap - w / 2, 0], [gap + w / 2, -11], [-gap - w / 2, -11], [gap + w / 2, 11], [-gap - w / 2, 11],
         [gap + w / 2, -24], [-gap - w / 2, -24], [gap + w / 2, 24], [-gap - w / 2, 24], [0, -gap - 20], [0, gap + 20]];
       // an aircraft parked at the airport takes the place around it: the code goes further out
-      if (it.kind === "apt") for (const d of [30, 44, 60]) spots.push([0, d], [0, -d], [d + w / 2, 0], [-d - w / 2, 0], [d + w / 2, d], [-d - w / 2, d], [d + w / 2, -d], [-d - w / 2, -d]);
+      const must = it.kind === "apt" || it.calc; // the aircraft over the point (TOD just passed) must not hide its name
+      if (must) for (const d of [30, 44, 60]) spots.push([0, d], [0, -d], [d + w / 2, 0], [-d - w / 2, 0], [d + w / 2, d], [-d - w / 2, d], [d + w / 2, -d], [-d - w / 2, -d]);
       const order = it.at < 8 ? [it.at, ...spots.keys()] : [...spots.keys()]; // a far place is only kept while nothing nearer is free
       // the airport code is above the line: with no free spot it may cross the line, never another name
-      for (const [n, i] of (it.kind === "apt" ? [...order, ...spots.keys()] : order).entries()) {
+      for (const [n, i] of (must ? [...order, ...spots.keys()] : order).entries()) {
         const box = { x: pt.x + spots[i][0], y: pt.y + spots[i][1], w: w + 4, h: h + 2 };
         if (taken.some((o) => overlap(box, o) > 0) || (n < order.length && line.some(([a, b]) => crosses(a, b, box, 2.5)))) continue;
         // a name nearer to another diamond than to its own would be read as the name of that one
         const own = away(box, pt);
-        if (it.kind === "fix" && diamonds.some((q) => q !== pt && away(box, q) < own + 3)) continue;
+        if (it.kind === "fix" && !(it.calc && n >= order.length) && diamonds.some((q) => q !== pt && away(box, q) < own + 3)) continue;
         named = true;
         it.at = i;
         taken.push(box);
@@ -663,7 +665,7 @@ export default function RadarMap(p: Props) {
     return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, w: Math.max(8, b.x - a.x), h: Math.max(8, b.y - a.y) };
   };
   const beside = (t: AtcTag, home: Box, gap: number, dx: number, dy: number): Box =>
-    ({ x: home.x + dx * (home.w / 2 + t.w / 2 + gap), y: home.y + dy * (home.h / 2 + 9 + gap), w: t.w, h: 18 });
+    ({ x: home.x + dx * (home.w / 2 + t.w / 2 + gap), y: home.y + dy * (home.h / 2 + t.h / 2 + gap), w: t.w, h: t.h });
   /** While the map zooms every box keeps its place beside its airport and only follows it: choosing the best place again
    *  at each image made the codes blink and jump from side to side. They are placed again once the zoom is over. */
   const followZoom = (m: L.Map) => {
@@ -715,7 +717,7 @@ export default function RadarMap(p: Props) {
       const home = airports.get(t) ?? { x: pt.x, y: pt.y, w: 0, h: 0 };
       const onScreen = home.x + home.w / 2 > 0 && home.y + home.h / 2 > 0 && home.x - home.w / 2 < size.x && home.y - home.h / 2 < size.y;
       type Spot = Box & { key: string; small?: boolean; cost: number };
-      const spots: Spot[] = t.centre ? [{ key: "c", x: pt.x, y: pt.y, w: t.w, h: 18, cost: 0 }] : [];
+      const spots: Spot[] = t.centre ? [{ key: "c", x: pt.x, y: pt.y, w: t.w, h: t.h, cost: 0 }] : [];
       const near = t.zone && onScreen ? neighbours(m, t, atcTags.current) : [];
       // next to the airport; an approach seen from far away only looks inside its own zone
       if (!t.zone || z >= 9) for (const gap of z < 6 ? [5, 16] : [5, 24, 46]) for (const [dx, dy] of AROUND) {
@@ -724,9 +726,9 @@ export default function RadarMap(p: Props) {
         spots.push({ ...b, key: `a${gap}/${dx}/${dy}`, cost });
       }
       if (t.zone && onScreen) for (const q of placesIn(m, t, atcTags.current)) {
-        spots.push({ key: q.key, x: pt.x + q.x, y: pt.y + q.y, w: t.w * (q.small ? SMALL : 1), h: q.small ? 15 : 18, small: q.small, cost: q.cost });
+        spots.push({ key: q.key, x: pt.x + q.x, y: pt.y + q.y, w: t.w * (q.small ? SMALL : 1), h: t.h * (q.small ? SMALL : 1), small: q.small, cost: q.cost });
       }
-      const fits = (b: Box) => b.x - b.w / 2 >= 2 && b.y >= 11 && b.x + b.w / 2 <= size.x - 2 && b.y <= size.y - 11;
+      const fits = (b: Box) => b.x - b.w / 2 >= 2 && b.y - b.h / 2 >= 2 && b.x + b.w / 2 <= size.x - 2 && b.y + b.h / 2 <= size.y - 2;
       const bad = (b: Box) => taken.reduce((n, o) => n + overlap(b, o), 0);
       spots.sort((a, b) => a.cost - b.cost);
       // the place in use is kept as long as nothing covers it and it is not much worse than the best one: the box does
@@ -1194,10 +1196,11 @@ export default function RadarMap(p: Props) {
         .map((x) => `<i style="--c:${ATC_CELL[x.type] ?? "#52637A"}" data-testid="atc-service-${esc(icao)}-${esc(x.type)}">${esc(svcLetter(x.type))}</i>`)
         .join("");
       const tip = list.map((x) => `${SVC_LABEL[x.type] ?? x.type} ${x.frequency}`).join(" · ");
+      const fl = list.find((x) => x.type === "APP")?.ceiling_fl; // highest level of the approach, under its name
       const marker = L.marker([x0.lat, x0.lon], {
         icon: L.divIcon({
           className: "atc-pos",
-          html: `<div class="atc-tag atc-tag-off" title="${esc(tip)}" data-testid="atc-position-${esc(icao)}">${esc(icao)}<span>${cells}</span></div>`,
+          html: `<div class="atc-tag atc-tag-off${fl ? " atc-tag-fl" : ""}" title="${esc(tip)}" data-testid="atc-position-${esc(icao)}">${esc(icao)}<span>${cells}</span>${fl ? `<em data-testid="atc-ceiling-${esc(icao)}">FL ${esc(fl)}</em>` : ""}</div>`,
           iconSize: [0, 0],
         }),
         interactive: false,
@@ -1212,7 +1215,7 @@ export default function RadarMap(p: Props) {
           return [ll.lng + (Math.sin(a) * d) / Math.cos((ll.lat * Math.PI) / 180), ll.lat + Math.cos(a) * d];
         })];
       const zone = rings ? outline(m, ll, rings) : undefined;
-      tags.push({ icao, zone, ll, marker, w, centre: svcs.every((x) => x.type === "CTR" || x.type === "FSS") });
+      tags.push({ icao, zone, ll, marker, w, h: fl ? 31 : 18, centre: svcs.every((x) => x.type === "CTR" || x.type === "FSS") });
     }
     for (const t of tags) { // redrawn (more zones loaded): each one stays where it was
       const q = atcTags.current.find((x) => x.icao === t.icao);
@@ -1224,7 +1227,7 @@ export default function RadarMap(p: Props) {
     for (const grp of [at, as]) grp.eachLayer((l) => (l as L.Path).bringToBack?.());
     placeAtcRef.current();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sig(p.firs?.map((f) => f.properties.id)), sig(p.tracons?.map((f) => f.properties.id)), sig(p.atc?.map((x) => [x.callsign, x.frequency, x.lat, x.lon, x.fir_id, x.tracon_id]))]);
+  }, [sig(p.firs?.map((f) => f.properties.id)), sig(p.tracons?.map((f) => f.properties.id)), sig(p.atc?.map((x) => [x.callsign, x.frequency, x.lat, x.lon, x.fir_id, x.tracon_id, x.ceiling_fl]))]);
 
   // selected route: thick line, solid where flown and dashed where still to fly, in the colour of its part (SID, cruise, STAR)
   useEffect(() => {
@@ -1284,9 +1287,9 @@ export default function RadarMap(p: Props) {
         if (i === 0 || i === last) return add({ kind: "apt", ll, prio: 0, icao: w.ident }, `<svg width="12" height="12" viewBox="-6 -6 12 12"><circle r="4"/></svg><b data-testid="route-airport-${esc(w.ident)}">${esc(w.ident)}</b>`, w.ident.length * 1.2);
         if (w.kind === "rwy" || w.kind === "ppos" || w.kind === "apt") return; // construction points of the line, not real fixes
         const color = i <= parts.sidEnd && parts.sid ? ROUTE_COLORS.sid : i >= parts.starStart && parts.star ? ROUTE_COLORS.star : ROUTE_COLORS.cruise;
-        const calc = w.kind === "ltlg"; // top of climb / descent: computed, less important than a real fix
-        const prio = i === flown + 1 && flown >= 0 ? 1 : (i === parts.sidEnd && parts.sid) || (i === parts.starStart && parts.star) ? 3 : calc ? 6 : i <= flown ? 5 : 4;
-        add({ kind: "fix", ll, prio },
+        const calc = w.kind === "ltlg" || w.ident === "TOC" || w.ident === "TOD"; // top of climb / descent: stays written before, on and after the aircraft
+        const prio = calc ? 0.5 : i === flown + 1 && flown >= 0 ? 1 : (i === parts.sidEnd && parts.sid) || (i === parts.starStart && parts.star) ? 3 : i <= flown ? 5 : 4;
+        add({ kind: "fix", ll, prio, calc },
           `<svg width="12" height="12" viewBox="-6 -6 12 12" style="--rc:${color}"><path d="M0 -4.6L4.6 0L0 4.6L-4.6 0Z"/></svg><b class="${i <= flown ? "rt-past" : ""}${calc ? " rt-calc" : ""}">${esc(w.ident)}</b>`, w.ident.length);
       });
       for (const [name, from, to, color] of [[parts.sid, 0, parts.sidEnd, ROUTE_COLORS.sid], [parts.star, parts.starStart, last, ROUTE_COLORS.star]] as const) {

@@ -14,7 +14,7 @@ import httpx
 
 from lib.runways import apply_runway_geometry
 
-from lib.engine import build_profile
+from lib.engine import build_profile, clean_profile
 
 FETCH_URL = "https://www.simbrief.com/api/xml.fetcher.php"
 
@@ -207,6 +207,7 @@ def parse_ofp(data: dict) -> dict:
             p["cum_s"] = float(t)
     else:
         warnings.append(f"Durées SimBrief absentes : vitesse simulée de {int(cruise_tas)} kt utilisée.")
+    clean_profile(points)  # no descent before the TOD
     # take-off / landing on the real runway axis (planned runway from SimBrief, else the best aligned one)
     dep_rwy_plan = str(origin.get("plan_rwy") or "").strip().upper() or None
     arr_rwy_plan = str(dest.get("plan_rwy") or "").strip().upper() or None

@@ -74,7 +74,7 @@ export default function AtcControls({ flight: f, ed }: { flight: FlightDetail; e
   const manual = f.position.kind === "manuelle";
   const target = resumeTo == null ? null : f.route[resumeTo];
   const ahead = f.resume_index == null ? [] : f.route.map((w, i) => ({ w, i })).filter(({ w, i }) =>
-    i === resumeTo || (i >= f.resume_index! && i < f.route.length - 1 && !["apt", "rwy"].includes(w.kind ?? "") && !["TOC", "TOD"].includes(w.ident) && w.ident !== f.route[i - 1].ident));
+    i === resumeTo || (i >= f.resume_index! && i < f.route.length - 1 && !["apt", "rwy"].includes(w.kind ?? "") && !["TOC", "TOD"].includes(w.ident) && (f.direct_max == null || i <= f.direct_max) && w.ident !== f.route[i - 1].ident));
 
   return (
     <div className="space-y-2 text-xs" data-testid="atc-controls">

@@ -27,7 +27,7 @@ export default function SoundSetting({ className }: { className?: string }) {
         <input type="range" min={0} max={1} step={0.1} value={v} onChange={(e) => setVolume(Number(e.target.value))} aria-label={tr("Volume de l'alerte")} className="min-w-0 flex-1 accent-[color:var(--sc-accent)]" data-testid="sound-volume" />
         <Button type="button" size="sm" variant="outline" onClick={() => void test()} data-testid="sound-test">{tr("Tester le son")}</Button>
       </div>
-      <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{tr("Un son vous prévient quand une étape de votre vol attend votre confirmation. Gardez cette page ouverte, même derrière le simulateur.")}</p>
+      <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{tr("Un son vous prévient quand une étape attend votre confirmation, quand l'ATC vous donne une consigne ou vous appelle, et quand il faut changer de fréquence. Gardez cette page ouverte, même derrière le simulateur.")}</p>
     </div>
   );
 }

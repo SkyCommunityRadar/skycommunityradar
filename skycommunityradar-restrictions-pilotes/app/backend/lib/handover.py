@@ -37,7 +37,14 @@ def _freqs() -> dict[str, dict[str, str]]:
 
 
 async def preset_frequency(icao: str, position: str) -> tuple[str | None, str | None]:
-    """(frequency, source): OurAirports data first, then a frequency already entered by a controller."""
+    """(frequency, source): the number corrected by an administrator first, then the OurAirports data, then a frequency
+    already entered by a controller."""
+    if d := await db.frequency_fixes.find_one({"key": f"{icao.upper()}_{position}"}, {"_id": 0}):
+        return d["frequency"], "admin"
+    return await original_frequency(icao, position)
+
+
+async def original_frequency(icao: str, position: str) -> tuple[str | None, str | None]:
     f = _freqs().get(icao.upper(), {}).get(position)
     if f:
         return f, "ourairports"
@@ -47,7 +54,7 @@ async def preset_frequency(icao: str, position: str) -> tuple[str | None, str | 
 
 async def remember_frequency(icao: str, position: str, frequency: str, user: dict) -> None:
     """A manually entered frequency is kept for the next openings (only when no published one exists)."""
-    if _freqs().get(icao.upper(), {}).get(position):
+    if _freqs().get(icao.upper(), {}).get(position) or await db.frequency_fixes.find_one({"key": f"{icao.upper()}_{position}"}, {"_id": 1}):
         return
     await db.frequencies.update_one({"key": f"{icao.upper()}_{position}"},
                                     {"$set": {"key": f"{icao.upper()}_{position}", "frequency": frequency,

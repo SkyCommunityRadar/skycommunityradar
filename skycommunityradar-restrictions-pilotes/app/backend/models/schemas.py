@@ -247,9 +247,19 @@ class FlightSummary(BaseModel):
     ground_kt: int = 0  # ground speed in flight, 0 on the ground
     pilot_fixed: dict | None = None  # for the responsible controller only: last move made by the pilot {at, nm}
     atc_move: dict | None = None  # aircraft moved by its controller: {id, at, by, answer: None | ok | wrong | refused, pending: place proposed, not done yet, mine (seen by the pilot), ask (still to answer)}
+    handoff: dict | None = None  # for the controller in charge: limit reached on the radar {to, frequency, auto_at} (lib/transfer)
+    ceiling_ask: dict | None = None  # controllers concerned: the pilot was asked if under the ceiling {to, fl, above, mine}
+    call: dict | None = None  # controller in charge: their call to the pilot {id, at, seen, silent, ack} (lib/pilot_notice)
+    transferred: dict | None = None  # for the pilot and the new controller, during one minute: {id, from, to, frequency, mine}
 
 
 class FlightDetail(FlightSummary):
+    transfer_to: list[dict] = []  # controller in charge, in flight: who may take it next {callsign, type, frequency}; callsign None = UNICOM
+    direct_max: int | None = None  # controller: last point a direct may go to, the TOD is never skipped (None: no limit)
+    can_call: bool = False
+    pilot_notices: list[dict] = []  # controller in charge: instructions given and answered or not {id, code, args, ack}
+    ceiling_join: list[dict] = []  # pilot: approaches they may join by saying they are under the ceiling {to, frequency, fl}
+    can_take_back: bool = False  # released by mistake a moment ago
     company: dict | None = None  # flight made for a company: name, colour, aircraft
     route: list[Waypoint]
     route_string: str | None
@@ -617,7 +627,7 @@ class FrequencyInfo(BaseModel):
     icao: str
     position: str
     frequency: str | None
-    source: Literal["ourairports", "communaute"] | None
+    source: Literal["admin", "ourairports", "communaute"] | None
     name: str | None = None
     open_positions: list[str] = []
     missing_before: list[str] = []  # positions that must be open first (APP -> TWR -> GND)
@@ -652,6 +662,7 @@ class AtcPosition(BaseModel):
     radius_nm: float
     fir_id: str | None
     tracon_id: str | None
+    ceiling_fl: int | None = None  # approach only: highest level it controls (lib/ceilings)
     opened_at: datetime
     last_seen: datetime
     locked: bool = False  # voice channel closed to newcomers (lib/frequency_lock)

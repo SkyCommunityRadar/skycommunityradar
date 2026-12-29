@@ -278,6 +278,9 @@ input[type="date"], input[type="time"] { min-width: 0; max-width: 100%; }
   font-style: normal; font-size: 10.5px; font-weight: 800; letter-spacing: 0; color: #FFFFFF;
 }
 .atc-tag.atc-tag-off { visibility: hidden; }
+/* approach: its ceiling under its name */
+.atc-tag.atc-tag-fl { display: grid; grid-template-columns: auto auto; column-gap: 5px; row-gap: 1px; align-content: center; height: 31px; }
+.atc-tag em { grid-column: 1 / -1; font-style: normal; font-size: 10px; font-weight: 600; line-height: 11px; color: #7DD3FC; letter-spacing: 0.03em; }
 .leaflet-gl-layer { z-index: 1; }
 
 /* replay: the aircraft is moved many times per second, it turns at once (the gliding between two positions is in RadarMap) */

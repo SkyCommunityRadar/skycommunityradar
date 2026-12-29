@@ -3,6 +3,7 @@ whose positions concern the flight (departure / arrival airport or sector, or re
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from lib import pilot_notice
 from lib.auth import require
 from lib.control import APP_RADIUS_NM, Ctx, airport_coords, ctx_for, fir_contains, strip_side, zone_contains
 from lib.db import db
@@ -112,13 +113,18 @@ async def update_strip(flight_id: str, body: StripIn, user: dict = Depends(requi
     rwy_notes = apply_runway_change(f, new.pop("dep_rwy"), new.pop("arr_rwy"), utcnow())
     new["dep_rwy"] = new["arr_rwy"] = None
     strip = {**new, "updated_by": user["display_name"], "updated_at": utcnow()}
+    now, r = utcnow(), ctx.responsible(f)
+    if rwy_notes:
+        pilot_notice.tell(f, user, r, "runway", "runway", now, notes=rwy_notes)
+    if new["squawk"] and new["squawk"] != old.get("squawk"):
+        pilot_notice.tell(f, user, r, "squawk", "squawk", now, squawk=new["squawk"])
     if rwy_notes:
         f["strip"] = strip
         await save(f, f["version"])
         await log_event("controle", "Piste modifiée par le contrôle (strip)", user, f, " · ".join(rwy_notes))
     else:
         # other strip edits do not bump the flight version, so they never conflict with pilot/phase actions
-        await db.flights.update_one({"id": flight_id}, {"$set": {"strip": strip}})
+        await db.flights.update_one({"id": flight_id}, {"$set": {"strip": strip, "notices": f.get("notices") or []}})
     changes = [f"{k}: {old.get(k) or '—'} → {new[k] or '—'}" for k in FIELDS if old.get(k) != new[k]]
     if changes:
         await log_event("strip", "Strip ATC mis à jour", user, f, " · ".join(changes))

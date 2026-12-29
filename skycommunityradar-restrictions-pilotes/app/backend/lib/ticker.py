@@ -9,8 +9,9 @@ import logging
 import os
 from datetime import timedelta
 
-from lib import atc_week, badges, handover, money, training
-from lib.control import record_controllers
+from lib import atc_week, badges, handover, money, training, transfer
+from lib import pilot_notice
+from lib.control import wanted, online_positions, record_controllers, responsible
 from lib.tracks import record_tracks
 from lib.db import db, set_world, world
 from lib.engine import ABANDON_S, abandon_at, waiting_departure, ACTIVE, mark_ready, threshold_nm, end_holding, hold_entered_at, leave_holding_at, LINEUP_HOLD_S, PHASES, TRACK_OF, approach_target, compute_position, enter_phase, lined_up_since, utcnow
@@ -61,6 +62,31 @@ async def _holding_tick(f: dict, now) -> None:
         await log_event("hold", label[0], None, f, label[1])
 
 
+async def _transfers(now) -> None:
+    """In flight: reminder to the controller at the limit of their airspace, then automatic transfer (lib/transfer)."""
+    positions = await online_positions(now)
+    # one that has just landed (or left the air) forgets its last transfer
+    async for f in db.flights.find({"phase": {"$in": ACTIVE}, "$or": [{"phase": {"$in": [*transfer.AIR, "suspendu"]}},
+                                                                     {"handoff": {"$type": "object"}}]}, {"_id": 0}):
+        before = f.get("handoff")
+        new, automatic = transfer.advance(f, positions, *wanted(f, positions, now), now)
+        if new == before:
+            continue
+        res = await db.flights.update_one({"id": f["id"], "version": f["version"]},
+                                          {"$set": {"handoff": new}, "$inc": {"version": 1 if automatic else 0}})
+        if automatic and res.modified_count:
+            await log_event("controle", "Transfert automatique", None, f,
+                            f"{new['done']['from'] or transfer.UNICOM} → {new['pos'] or transfer.UNICOM} : pas de réponse {'du pilote' if before.get('ask') else 'du contrôleur'} en 3 minutes")
+
+
+async def _contacts(now) -> None:
+    """The pilot is told each time their controller changes: the new frequency, or UNICOM (lib/pilot_notice)."""
+    positions = await online_positions(now)
+    async for f in db.flights.find({"phase": {"$in": ACTIVE}}, {"_id": 0}):
+        if new := pilot_notice.contact(f, responsible(f, positions, now), now):
+            await db.flights.update_one({"id": f["id"], "version": f["version"]}, {"$set": new})
+
+
 def _arrived(pos: dict) -> bool:
     return pos["total_nm"] > 0 and not pos["paused"] and pos["distance_nm"] >= pos["total_nm"] - 0.001
 
@@ -77,6 +103,8 @@ async def tick_once() -> None:
             await _auto(f, "annule", "Vol annulé automatiquement", now,
                         " : toujours au départ, sans aucune action depuis 1 heure" if at_departure
                         else " : posé, mais plus aucun mouvement depuis 20 minutes")
+    await _transfers(now)
+    await _contacts(now)
     moving = [p for p in TRACK_OF]
     async for f in db.flights.find({"phase": {"$in": moving}}, {"_id": 0}):
         if f.get("holding") and not f.get("manual_position"):  # placed by hand and frozen: the hold waits too

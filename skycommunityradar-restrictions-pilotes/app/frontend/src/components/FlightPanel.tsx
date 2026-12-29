@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion } from "motion/react";
-import { ChevronDown, Crosshair, Flag, Gauge, MapPin, Navigation, TrendingUp, X } from "lucide-react";
+import { ArrowRightLeft, BellRing, ChevronDown, Crosshair, Flag, Gauge, MapPin, Navigation, TrendingUp, X } from "lucide-react";
 import AtcControls from "@/components/AtcControls";
 import DeleteButton from "@/components/DeleteButton";
 import EventTimeline from "@/components/EventTimeline";
@@ -12,6 +12,8 @@ import ProfileMarkers from "@/components/ProfileMarkers";
 import NavPanel, { VectorStatus } from "@/components/NavPanel";
 import RouteTab from "@/components/RouteTab";
 import TaxiTab from "@/components/TaxiTab";
+import { CallPilot } from "@/components/PilotNotices";
+import { CeilingAsk, CeilingJoin, TransferCard } from "@/components/Transfer";
 import StillHere from "@/components/StillHere";
 import { ReplayLink } from "@/lib/replay";
 import ReportPilot, { ReportController } from "@/components/ReportPilot";
@@ -159,6 +161,22 @@ export default function FlightPanel({
             <Card icon={Gauge} title={tr("Phase du vol")} testId="card-phase">
               <FlightActions flight={f} ed={ed} part="main" />
             </Card>
+            {f.can_call && (
+              <Card icon={BellRing} title={tr("Appeler le pilote")} testId="card-call-pilot">
+                <CallPilot flight={f} />
+              </Card>
+            )}
+            {(!!f.transfer_to?.length || f.can_take_back || f.ceiling_ask) && (
+              <Card icon={ArrowRightLeft} title={tr("Transfert du vol")} testId="card-transfer">
+                <CeilingAsk flight={f} />
+                {(!!f.transfer_to?.length || f.can_take_back) && <TransferCard flight={f} />}
+              </Card>
+            )}
+            {!!f.ceiling_join?.length && (
+              <Card icon={ArrowRightLeft} title={tr("Rejoindre une approche")} testId="card-ceiling-join">
+                <CeilingJoin flight={f} />
+              </Card>
+            )}
             <ReportPilot flight={f} />
             <ReportController flight={f} />
             {((f.can_nudge || f.pilot_fix) && !!f.position.track && f.position.total_nm > 0 || f.can_control) && (

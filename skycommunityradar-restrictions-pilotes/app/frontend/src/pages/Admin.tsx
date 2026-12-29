@@ -1,11 +1,13 @@
 import { Link, useSearchParams } from "react-router-dom";
 import { useState } from "react";
-import { Building2, ChevronDown, Coins, Crown, Megaphone, Palette, PlaneTakeoff, RefreshCw, ScrollText, ShieldAlert, ShieldCheck, Star, Trash2, UsersRound, type LucideIcon } from "lucide-react";
+import { ArrowUpToLine, Building2, ChevronDown, Coins, Crown, Megaphone, Palette, PlaneTakeoff, RadioTower, RefreshCw, ScrollText, ShieldAlert, ShieldCheck, Star, Trash2, UsersRound, type LucideIcon } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import AppShell from "@/components/AppShell";
 import { ReviewModeration } from "@/components/Reviews";
 import { CompaniesAdmin } from "@/components/CompanyAdmin";
+import Ceilings from "@/components/Ceilings";
+import Frequencies from "@/components/Frequencies";
 import EconomySettings from "@/components/EconomySettings";
 import NativeSelect from "@/components/NativeSelect";
 import ConfirmButton from "@/components/ConfirmButton";
@@ -561,6 +563,8 @@ const SECTIONS: { id: string; label: string; icon: LucideIcon }[] = [
   { id: "flights", label: "Vols", icon: PlaneTakeoff },
   { id: "reviews", label: "Avis", icon: Star },
   { id: "companies", label: "Compagnies", icon: Building2 },
+  { id: "frequencies", label: "Fréquences", icon: RadioTower },
+  { id: "ceilings", label: "Plafonds", icon: ArrowUpToLine },
   { id: "journal", label: "Logs", icon: ScrollText },
   { id: "security", label: "Sécurité", icon: ShieldAlert },
   { id: "creator", label: "Créateur", icon: Crown },
@@ -595,6 +599,8 @@ function AdminView({ me }: { me: User }) {
           {shown === "flights" && <Flights />}
           {shown === "reviews" && <ReviewModeration />}
           {shown === "companies" && <CompaniesAdmin />}
+          {shown === "frequencies" && <Frequencies />}
+          {shown === "ceilings" && <Ceilings />}
           {shown === "journal" && <Journal />}
           {shown === "security" && <AntiRaid />}
           {shown === "creator" && <CreatorPanel />}

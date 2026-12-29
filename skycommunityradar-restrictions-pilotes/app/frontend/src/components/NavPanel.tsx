@@ -157,6 +157,7 @@ export default function NavPanel({ flight: f, ed }: { flight: FlightDetail; ed?:
   const send = (body: Record<string, unknown>, success: string) =>
     m.mutate({ fn: () => apiPost<FlightDetail>(`/flights/${f.id}/nav`, { version: f.version, ...body }), success });
   const h = f.holding;
+  const pastTod = wp !== "" && f.direct_max != null && Number(wp) > f.direct_max; // a hold there stays possible
   const tLabel = (n: number | null) => (n ? (n > 1 ? tr("{0} tours", [n]) : tr("1 tour")) : tr("jusqu'à nouvel ordre"));
 
   return (
@@ -207,7 +208,7 @@ export default function NavPanel({ flight: f, ed }: { flight: FlightDetail; ed?:
           ))}
         </select>
         <div className="flex flex-wrap items-center gap-1.5">
-          <Button size="sm" variant="outline" disabled={wp === "" || m.isPending}
+          <Button size="sm" variant="outline" disabled={wp === "" || pastTod || m.isPending}
             onClick={() => send({ op: "direct", waypoint_index: Number(wp) }, tr("Direct {0}", [f.route[Number(wp)]?.ident]))} data-testid="nav-direct">
             <CornerUpRight className="h-3.5 w-3.5" />{" "}{tr("Direct")}</Button>
           {!h && !f.vector && (
@@ -228,6 +229,7 @@ export default function NavPanel({ flight: f, ed }: { flight: FlightDetail; ed?:
             </>
           )}
         </div>
+        {pastTod && <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-xs text-amber-200" data-testid="nav-past-tod">{tr("Pas de direct après le TOD : l'avion doit d'abord y passer. Direct possible jusqu'à {0}.", [f.route[f.direct_max!].ident])}</p>}
         <p className="text-[11px] text-muted-foreground">{tr("Hold : hippodrome (virages à droite en standard, ou à gauche si la procédure le demande ; branches d'1 min sous le FL140). L'avion sort tout seul à la fin des tours prévus ; « Sortir du hold » le fait sortir plus tôt, à la fin du tour en cours.")}</p>
       </div>
     </div>

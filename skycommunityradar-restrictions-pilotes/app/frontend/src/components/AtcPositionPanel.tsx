@@ -297,6 +297,8 @@ export function OpenForm({ onDone, training = false, creator = false }: { onDone
           <p className="text-[10px] text-muted-foreground">
             {training
               ? tr("Position fictive : elle ne sera pas créée sur Discord ni annoncée.")
+              : info.data.source === "admin"
+              ? tr("Fréquence fixée par un administrateur.")
               : info.data.source === "ourairports"
               ? tr("Fréquence préenregistrée (OurAirports).")
               : info.data.source === "communaute"

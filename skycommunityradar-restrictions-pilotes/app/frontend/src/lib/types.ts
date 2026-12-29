@@ -253,6 +253,11 @@ export interface PendingMove {
   nm: number | null; // along its track, from where the aircraft is (negative = back)
   force_at: string; // the controller may do without the answer from then on
 }
+/** Instruction of the controller, or change of frequency, the pilot has to answer (server: lib/pilot_notice). */
+export interface PilotNoticeItem {
+  id: string; group: string; code: string; by: string | null;
+  args: { to?: string | null; frequency?: string | null; heading?: number; turn?: "left" | "right" | null; level?: string | null; kt?: number | null; ident?: string; notes?: string[]; dep?: string; arr?: string; names?: string[]; squawk?: string; text?: string };
+}
 export interface AtcMove {
   id: string; at: string; by: string; answer: "ok" | "wrong" | "refused" | null; mine: boolean; ask: boolean; pending: PendingMove | null;
 }
@@ -285,7 +290,28 @@ export interface FlightSummary {
   arr_rwy?: string | null;
   vector?: VectorInfo | null; // radar vector in progress
   ground_kt?: number; // ground speed, 0 on the ground
+  call?: { id: string; at: string; seen: boolean; silent: boolean; ack: boolean } | null; // controller in charge: their call to the pilot
+  ceiling_ask?: { to: string; fl: number; above: boolean; mine: boolean } | null; // the pilot was asked whether they are under the ceiling
+  handoff?: { to: string | null; frequency: string | null; auto_at: string } | null; // for the controller in charge: at the limit of their airspace
+  transferred?: { id: string; from: string | null; to: string | null; frequency: string | null; mine: boolean; left: boolean } | null; // just changed controller
 }
+
+/** Frequency numbers of an airport or a centre, for the administrators. */
+export interface FrequencyRow { position: "APP" | "TWR" | "GND" | "CTR"; frequency: string | null; original: string | null; source: "admin" | "ourairports" | "communaute" | null; by: string | null; open: string | null }
+export interface FrequencyPlace { icao: string; name: string; positions: FrequencyRow[] }
+
+/** Highest level of an approach (server: lib/ceilings). */
+export interface Ceiling {
+  key: string;
+  icao: string;
+  name: string;
+  fl: number;
+  published: number | null;
+  source: "admin" | "publie" | "defaut";
+  open: boolean;
+  by: string | null;
+}
+export interface CeilingPage { default: number; min: number; max: number; items: Ceiling[] }
 
 /** Radar vector given by the controller in charge (server: engine.vector_info). */
 export interface VectorInfo {
@@ -364,6 +390,12 @@ export interface FlightDetail extends FlightSummary {
   reject_until?: string | null;
   lineup?: number[][] | null;
   lineup_backtrack?: boolean;
+  transfer_to?: { callsign: string | null; type: string | null; frequency: string | null }[]; // who may take the flight next, null = UNICOM
+  can_take_back?: boolean;
+  can_call?: boolean;
+  pilot_notices?: (Pick<PilotNoticeItem, "id" | "code" | "args"> & { ack: boolean })[]; // controller in charge: instructions given, answered or not
+  ceiling_join?: { to: string; frequency: string; fl: number }[]; // pilot: approaches they may join by saying they are under the ceiling
+  direct_max?: number | null; // controller: last point a direct may go to (the TOD is never skipped)
   toc_nm?: number | null;
   tod_nm?: number | null;
   can_edit_strip: boolean;
@@ -482,7 +514,7 @@ export interface FrequencyInfo {
   icao: string;
   position: string;
   frequency: string | null;
-  source: "ourairports" | "communaute" | null;
+  source: "admin" | "ourairports" | "communaute" | null;
   name: string | null;
   open_positions: string[];
   missing_before: string[];
@@ -549,6 +581,7 @@ export interface AtcPosition {
   radius_nm: number;
   fir_id: string | null;
   tracon_id: string | null;
+  ceiling_fl?: number | null; // approach: highest level it controls
   opened_at: string;
   last_seen: string;
 }

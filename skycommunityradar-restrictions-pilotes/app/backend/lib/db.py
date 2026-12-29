@@ -76,6 +76,12 @@ INDEXES: dict[str, list[IndexModel]] = {
         IndexModel([("flight_id", ASCENDING), ("at", DESCENDING)], name="flight_at"),
         IndexModel([("at", DESCENDING)], name="at_desc"),
     ],
+    "frequency_fixes": [  # frequency numbers corrected by an administrator (lib/handover)
+        IndexModel([("key", ASCENDING)], name="key", unique=True),
+    ],
+    "app_ceilings": [  # corrections of the approach ceilings (lib/ceilings)
+        IndexModel([("key", ASCENDING)], name="key", unique=True),
+    ],
     "password_resets": [
         IndexModel([("hash", ASCENDING)], name="hash", unique=True),
         IndexModel([("expires_at", ASCENDING)], name="ttl", expireAfterSeconds=0),

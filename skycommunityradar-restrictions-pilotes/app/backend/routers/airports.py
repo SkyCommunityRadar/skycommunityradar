@@ -33,6 +33,15 @@ def ref_lookup(icao: str) -> tuple[str, float, float] | None:
     return (hit[0], hit[1], hit[2]) if hit else None
 
 
+def find_airports(text: str, limit: int) -> list[str]:
+    """ICAO codes starting with `text`, then names containing it."""
+    q, ref = text.strip().upper(), _ref()
+    out = sorted(c for c in ref if c.startswith(q))[:limit] if len(q) >= 2 else []
+    if len(q) >= 3 and len(out) < limit:
+        out += [c for c, r in ref.items() if c not in out and len(c) == 4 and q in r[0].upper()][:limit - len(out)]
+    return out
+
+
 def _icao(icao: str) -> str:
     code = icao.strip().upper()
     if len(code) != 4 or not code.isalnum():

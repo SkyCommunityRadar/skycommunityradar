@@ -12,11 +12,12 @@ from lib.security import security_settings
 from lib.discord_roles import access_fields, access_of, has_any_access, held_roles
 from lib.events import log_event
 from lib.conflicts import ensure_not_controlling
-from lib.control import Ctx, ctx_for
+from lib import ceilings, pilot_notice, transfer
+from lib.control import Ctx, ctx_for, pilot_entry, transfer_options
 from lib.engine import abandon_at, REJECT_WINDOW_S, ACTIONS, ACTIVE, step_for, TAXI_PHASES, aware, holding_info, vector_info, route_speed_kt, VECTOR_PHASES, allowed_actions, compute_position, procedures, rebase, snap_distance, utcnow
 from lib.runways import change_runways, find as find_runway, runway_idents
 from routers.moves import pending_view
-from lib.engine import RUNWAY_STEPS, backtrack_useful, runway_step, resume_point, PILOT_CONFIRMS, pilot_may, pilot_fix_info, confirm_block, controller_may_confirm_at, pilot_moves_left
+from lib.engine import RUNWAY_STEPS, direct_limit, backtrack_useful, runway_step, resume_point, PILOT_CONFIRMS, pilot_may, pilot_fix_info, confirm_block, controller_may_confirm_at, pilot_moves_left
 from lib.hours import skipped
 from models.schemas import Access, FlightDetail, FlightSummary, Position, TaxiRoute, UserOut
 
@@ -107,6 +108,10 @@ def summary(f: dict, now: datetime, ctx: Ctx | None = None) -> FlightSummary:
         pilot_fixed={"at": aware(f["pilot_fix"]["at"]), "nm": f["pilot_fix"]["nm"]}
         if r and f.get("pilot_fix") and r["user_id"] == ctx.user["id"] and f["pilot_id"] != ctx.user["id"] else None,
         atc_move=atc_move_view(f, ctx.user, r, now) if ctx else None,
+        handoff=transfer.reminder(f, ctx.positions, r, now) if r and r["user_id"] == ctx.user["id"] and ctx.is_controller else None,
+        ceiling_ask=transfer.ask_state(f, ctx.user["id"], ctx.positions, r) if ctx and ctx.is_controller else None,
+        call=pilot_notice.call_view(f, now) if ctx and ctx.is_controller and f["pilot_id"] != ctx.user["id"] and (ctx.is_admin or (r and r["user_id"] == ctx.user["id"])) else None,
+        transferred=transfer.last(f, ctx.positions, ctx.user, r, now) if ctx else None,
         **{k: v for k, v in plan_info(f).items() if k in ("dep_rwy", "arr_rwy")},
     )
 
@@ -303,7 +308,17 @@ def detail(f: dict, user: dict, now: datetime, ctx: Ctx) -> FlightDetail:
     arr_gate = active and (ctx.can_gate(f, "arr") if user["role"] not in ("pilote", "formation_pilote") else owner and not r)
     acts = flight_actions(f, user, owner, may_act, r, now)
     wait_pilot = may_act and pilot_confirms_first(f, user, r)
+    may_give = active and may_act and r and ctx.is_controller and transfer.airborne(f)
     return FlightDetail(
+        transfer_to=[{"callsign": p["callsign"], "type": p["type"], "frequency": p["frequency"]} if p else
+                     {"callsign": None, "type": None, "frequency": None} for p in transfer_options(f, ctx.positions, r, now)] if may_give else [],
+        direct_max=direct_limit(f, now) if active and may_act and user["role"] in ("atc", "instructeur", "admin")
+        and f["phase"] in ("en_route", "approche") else None,
+        can_call=active and may_act and ctx.is_controller and f["pilot_id"] != user["id"],
+        pilot_notices=pilot_notice.given(f, now) if active and may_act and ctx.is_controller and f["pilot_id"] != user["id"] else [],
+        ceiling_join=[{"to": p["callsign"], "frequency": p["frequency"], "fl": ceilings.of(p)} for p in pilot_entry(f, ctx.positions, now)]
+        if active and f["pilot_id"] == user["id"] and user["role"] in ("pilote", "formation_pilote", "admin") else [],
+        can_take_back=active and ctx.can_take_back(f),
         controller_name=r["controller"] if r else None, controller_callsign=r["callsign"] if r else None,
         # training: the trainer is both; each side must look exactly like what a real pilot or a real controller sees
         is_controller=controls and user["role"] != "formation_pilote", sid=sid, star=star,

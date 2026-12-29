@@ -5,14 +5,15 @@ Service needed by a flight depends on its phase (sol = GND, tour = TWR, approche
 Delegation on an airport:
   - APP alone handles APP + TWR + GND;  APP + TWR: TWR also handles GND;  APP + TWR + GND: each its own service.
   - No airport position open: the CTR whose sector contains the airport handles the three services.
-En route: the APP whose zone contains the aircraft (approach_for), otherwise the CTR whose sector contains it.
+En route: the APP whose zone contains the aircraft, under its ceiling (approach_for, lib/ceilings), otherwise the CTR
+whose sector contains it. In flight the aircraft does not change controller at once: see lib/transfer.
 """
 
 from datetime import datetime, timedelta
 from functools import lru_cache
 from math import cos, radians
 
-from lib import airspace
+from lib import airspace, ceilings, transfer
 from lib.db import db
 from lib.engine import arrival_taxi_open, compute_position, current_distance, track_length
 from lib.geo import haversine_nm
@@ -35,6 +36,7 @@ PHASE_SERVICE = {
 async def online_positions(now: datetime, user: dict | None = None) -> list[dict]:
     """Positions ATC ouvertes : les vraies, ou celles de l'espace fictif du formateur (lib/training)."""
     since = now - timedelta(seconds=ONLINE_S)
+    await ceilings.refresh()
     return await db.atc_positions.find({"last_seen": {"$gte": since}}, {"_id": 0}).to_list(500)
 
 
@@ -120,8 +122,8 @@ def service_of(f: dict) -> tuple[str | None, str]:
     return icao, service
 
 
-def approach_for(f: dict, positions: list[dict], lat: float, lon: float, now: datetime) -> dict | None:
-    """The approach in charge of an aircraft en route. The real boundaries are flat and a large one can cover a smaller
+def approach_for(f: dict, positions: list[dict], lat: float, lon: float, now: datetime, alt_ft: float = 0.0) -> dict | None:
+    """The approach in charge of an aircraft en route, never above its ceiling. The real boundaries are flat and a large one can cover a smaller
     one entirely (Orly inside Roissy), so where several open zones cover the aircraft:
       1. it stays with the approach of its own airport: departure in the first half of the flight, then arrival;
       2. an aircraft only passing through goes to the smallest zone; the larger one keeps the rest, and all of it when
@@ -130,7 +132,7 @@ def approach_for(f: dict, positions: list[dict], lat: float, lon: float, now: da
     The order in which the frequencies were opened never matters."""
     zones, circles = [], []
     for p in positions:
-        if p["type"] != "APP" or p.get("lat") is None:
+        if p["type"] != "APP" or p.get("lat") is None or not ceilings.under(p, alt_ft):
             continue
         dist = haversine_nm(lat, lon, p["lat"], p["lon"])
         if p.get("tracon_id") in _by_id("tracon"):
@@ -150,21 +152,100 @@ def approach_for(f: dict, positions: list[dict], lat: float, lon: float, now: da
     return min(zones or circles, key=lambda x: x[0])[1]
 
 
-def responsible(f: dict, positions: list[dict], now: datetime) -> dict | None:
-    """The one position responsible for this flight right now, or None (uncontrolled)."""
+def by_radar(f: dict, positions: list[dict], now: datetime) -> dict | None:
+    """The position the flight belongs to from its phase, its place and its altitude on the radar."""
     if f["phase"] in ("termine", "annule") or not positions:
         return None
     icao, service = service_of(f)
+    pos = None
     if icao:
-        return airport_controller(positions, icao, service)
-    pos = compute_position(f, now)
-    lat, lon = pos["lat"], pos["lon"]
-    if app := approach_for(f, positions, lat, lon, now):
-        return app
-    for p in positions:
-        if p["type"] == "CTR" and fir_contains(p.get("fir_id"), lat, lon):
+        p = airport_controller(positions, icao, service)
+        if service != "APP" or not p or p["type"] != "APP":
             return p
-    return None
+        pos = compute_position(f, now)
+        if ceilings.under(p, pos["alt_ft"]):
+            return p
+        # descent started, still above the ceiling of the arrival: with whoever has the airspace there
+    pos = pos or compute_position(f, now)
+    lat, lon = pos["lat"], pos["lon"]
+    if app := approach_for(f, positions, lat, lon, now, pos["alt_ft"] or 0.0):
+        return app
+    return centre_at(positions, lat, lon)
+
+
+def centre_at(positions: list[dict], lat: float, lon: float) -> dict | None:
+    return next((p for p in positions if p["type"] == "CTR" and fir_contains(p.get("fir_id"), lat, lon)), None)
+
+
+def wanted(f: dict, positions: list[dict], now: datetime) -> tuple[dict | None, dict | None]:
+    """(who the radar would choose, the centre above when that is an approach)."""
+    want = by_radar(f, positions, now)
+    if not want or want["type"] != "APP" or not transfer.airborne(f):
+        return want, None
+    pos = compute_position(f, now)
+    return want, centre_at(positions, pos["lat"], pos["lon"])
+
+
+def responsible(f: dict, positions: list[dict], now: datetime) -> dict | None:
+    """The one position responsible for this flight right now, or None (uncontrolled)."""
+    return transfer.in_charge(f, positions, *wanted(f, positions, now))
+
+
+AHEAD_MIN = (0, 3, 6, 10, 15)
+AROUND_MIN = AHEAD_MIN[:4]  # … or already further along
+ALT_ERROR_FT = 10000  # the simulator may be this much lower than the radar
+
+
+def approaches_at(f: dict, positions: list[dict], when: datetime) -> list[dict]:
+    """Every open approach around the aircraft (arrival, departure or only crossed), even when the radar shows it somewhat
+    above the ceiling; at any altitude for the arrival, once the approach phase has begun."""
+    pos = compute_position(f, when)
+    lat, lon, alt_ft = pos["lat"], pos["lon"], pos["alt_ft"] or 0.0
+    landing = f["arrival"] if "approche" in (f["phase"], f.get("prev_phase")) else None
+    return [p for p in positions if p["type"] == "APP" and p.get("lat") is not None and
+            (p.get("airport") == landing or ceilings.under(p, alt_ft - ALT_ERROR_FT)) and
+            (zone_contains("tracon", p["tracon_id"], lat, lon) if p.get("tracon_id") in _by_id("tracon")
+             else haversine_nm(lat, lon, p["lat"], p["lon"]) <= APP_RADIUS_NM)]
+
+
+def pilot_entry(f: dict, positions: list[dict], now: datetime) -> list[dict]:
+    """Approaches the pilot may join by saying they are at the ceiling or below: the one being entered on the radar, and
+    while nobody controls the flight any approach around it (the simulator may be lower than the radar)."""
+    if not transfer.airborne(f) or not (h := f.get("handoff")):
+        return []
+    q = transfer.question(f)
+    out = [p for p in positions if q and p["callsign"] == q["to"]]
+    if not responsible(f, positions, now):
+        for m in AROUND_MIN:
+            out += [p for p in approaches_at(f, positions, now + timedelta(minutes=m)) if p not in out]
+    return [p for p in out if p["callsign"] != h.get("giver") and p["user_id"] != f["pilot_id"]]
+
+
+def transfer_options(f: dict, positions: list[dict], holder: dict, now: datetime) -> list[dict | None]:
+    """Who the controller in charge may give the aircraft to, most likely first: where it is or will soon be, the next
+    approach directly (never forced through the centre), the centre. Always possible: None = nobody (UNICOM)."""
+    out: list[dict | None] = []
+    want, above = wanted(f, positions, now)
+    if (q := transfer.question(f)) and q["no"]:
+        want = above
+
+    def add(p: dict | None) -> None:
+        if (p is None and None not in out) or (p and p["user_id"] != holder["user_id"] and all(not q or q["callsign"] != p["callsign"] for q in out)):
+            out.append(p)
+    add(want)
+    for m in AHEAD_MIN:
+        if p := by_radar(f, positions, now + timedelta(minutes=m)):
+            add(p)
+    for m in AROUND_MIN:
+        for p in approaches_at(f, positions, now + timedelta(minutes=m)):
+            add(p)
+    pos = compute_position(f, now)
+    if c := centre_at(positions, pos["lat"], pos["lon"]):
+        add(c)
+    out = out[:4]
+    if back := transfer.find(positions, ((f.get("handoff") or {}).get("done") or {}).get("from")):  # it came too early
+        add(back)
+    return out if None in out else [*out, None]
 
 
 def covers_airport(user_positions: list[dict], icao: str) -> bool:
@@ -215,6 +296,21 @@ class Ctx:
 
     def responsible(self, f: dict) -> dict | None:
         return responsible(f, self.positions, self.now)
+
+    def can_take_back(self, f: dict) -> bool:
+        return bool(self.taking(f))
+
+    def taking(self, f: dict) -> str | None:
+        """Position of this user that may take an aircraft nobody has: the one that released it, or one whose airspace it is in, or will soon be."""
+        h = f.get("handoff") or {}
+        if not self.mine or not self.is_controller or not transfer.airborne(f) or f["pilot_id"] == self.user["id"] or self.responsible(f):
+            return None
+        near = {h.get("giver")}
+        for m in AROUND_MIN:
+            t = self.now + timedelta(minutes=m)
+            want = by_radar(f, self.positions, t)
+            near |= {want and want["callsign"], *(p["callsign"] for p in approaches_at(f, self.positions, t))}
+        return next((p["callsign"] for p in self.mine if p["callsign"] in near), None)
 
     def is_responsible(self, f: dict) -> bool:
         r = self.responsible(f)

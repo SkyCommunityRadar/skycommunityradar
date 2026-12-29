@@ -10,6 +10,7 @@ import { motion } from "motion/react";
 import HandoverNotice from "@/components/HandoverNotice";
 import StayOnline from "@/components/StayOnline";
 import PilotAlert from "@/components/PilotAlert";
+import { TransferAlert, TransferNews } from "@/components/Transfer";
 import { CircleX, Award, Bell, Building2, Megaphone, LogOut, Radar, RadioTower, Star, X, PlusCircle, History, UserRound, ShieldCheck, Trophy, PanelLeftClose, PanelLeftOpen, Lock, CalendarDays, Activity, AlertTriangle, Heart, Menu, PartyPopper, ShoppingBag } from "lucide-react";
 import { ApiError, apiGet, apiPost, getModeLock } from "@/lib/api";
 import { canTrain, errMsg, useMe } from "@/lib/hooks";
@@ -756,6 +757,8 @@ export default function AppShell({ children }: { children: (user: User, mode: Ui
       {(me.data?.role === "atc" || me.data?.role === "admin") && <HandoverNotice />}
       {(me.data?.role === "atc" || me.data?.role === "admin" || (me.data?.role === "pilote" && me.data.access.atc)) && <StayOnline atc={me.data.role !== "pilote"} />}
       {me.data && ["pilote", "formation_pilote", "admin"].includes(me.data.role) && <PilotAlert />}
+      {me.data && ["atc", "instructeur", "admin"].includes(me.data.role) && <TransferAlert />}
+      {me.data && ["pilote", "atc", "instructeur", "admin"].includes(me.data.role) && <TransferNews />}
       {me.data && <Notepad key={`${me.data.id}${training}`} userId={me.data.id} training={training} atc={mode === "atc"} />}
       {me.data && <NotifSplash user={me.data} />}
       {me.data && <BadgeParty />}
