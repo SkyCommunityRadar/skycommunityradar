@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Activity, Award, CalendarCheck, Clock, Earth, Flag, Languages, MapPin, TowerControl, Compass, Gauge, Globe, Headphones, Layers, Map as MapIcon, Medal, MessageSquareText, Moon, Plane, PlaneTakeoff, Radar, RadioTower, RotateCw, Route, ShieldCheck, ThumbsUp, Building2, Gift, HeartHandshake, ShoppingBag, Star, Users, X, type LucideIcon } from "lucide-react";
+import { Activity, ArrowLeftRight, Award, CalendarCheck, Clock, Earth, Flag, Handshake, Hourglass, Languages, MapPin, MapPinned, TowerControl, Compass, Gauge, Globe, Headphones, Layers, Map as MapIcon, Medal, MessageSquareText, Moon, PartyPopper, Repeat2, Plane, PlaneTakeoff, Radar, RadioTower, RotateCw, Route, ShieldCheck, ThumbsUp, Building2, Gift, HeartHandshake, ShoppingBag, Star, Users, Waves, X, type LucideIcon } from "lucide-react";
 import { credits } from "@/components/Style";
 import { apiGet, apiPost } from "@/lib/api";
 import { useIsTraining } from "@/lib/hooks";
@@ -12,9 +12,10 @@ import { cn } from "@/lib/utils";
 const ICONS: Record<string, LucideIcon> = {
   premier_vol: PlaneTakeoff, equipage: Gauge, pilier: ShieldCheck, centurion: Medal, hexagone: MapIcon, globe: Globe,
   long_courrier: Route, gros_porteur: Plane, flotte: Layers, nuit: Moon, bien_guide: Compass, remise_gaz: RotateCw,
+  tour_monde: Earth, hubs: MapPinned, aller_retour: ArrowLeftRight, atlantique: Waves,
   premier_contact: Headphones, aiguilleur: RadioTower, maitre_ciel: Radar, fidele: Clock, polyvalent: Award,
-  anglais: Languages, accent: MapPin, frontieres: Flag, continents: Earth, cour_grands: TowerControl, veilleur: Moon, habitue: CalendarCheck, remise_gaz_atc: RotateCw, heure_pointe: Activity,
-  apprecie: ThumbsUp, bon_conseil: MessageSquareText,
+  anglais: Languages, accent: MapPin, frontieres: Flag, continents: Earth, cour_grands: TowerControl, veilleur: Moon, habitue: CalendarCheck, remise_gaz_atc: RotateCw, heure_pointe: Activity, marathon: Hourglass, releve: Handshake,
+  apprecie: ThumbsUp, bon_conseil: MessageSquareText, double_casquette: Repeat2, rendez_vous: PartyPopper,
   premiere_mission: PlaneTakeoff, fidele_maison: HeartHandshake, galons: Star, anciennete: Building2, recompense: Gift, collection: ShoppingBag,
   envol: PlaneTakeoff, cent_vols: Medal, cinq_cents_heures: Clock, equipe: Users, petite_flotte: Plane, grande_flotte: Layers, reseau: Globe, ligne_longue: Route,
 };

@@ -481,3 +481,11 @@ Le site reste en « Version 2.0 ».
 - **Badge pilote « Bien guidé »** : un vol compte s'il a passé au moins 5 minutes sous le contrôle d'un autre membre, comme pour les crédits du badge. Un badge déjà gagné reste gagné.
 - **Ce qui est déjà fait compte** pour les pays, les continents, les grands aéroports, la nuit et les 50 fois. La langue et le nombre de vols par session comptent à partir de cette version. La langue est celle choisie à l'ouverture de la fréquence.
 - **Crédits, une seule fois** : Six continents 1 200, Pilier de la fréquence 500, Sans frontières 300, Heure de pointe 300, Cour des grands 100, On recommence 100. Les trois autres n'en donnent pas. Le Créateur peut changer les montants dans « Régler les crédits ».
+
+## Huit badges de plus (31 décembre 2026)
+
+- **Pilotes, avec crédits** : Tour du monde (se poser sur 6 continents, sans l'Antarctique, 1 000 crédits), Habitué des hubs (se poser sur 10 grands aéroports, 400 crédits). Comme pour les autres badges de vol, les crédits demandent des vols avec au moins 5 minutes de contrôle.
+- **Pilotes, sans crédits** : Aller-retour (revenir à son point de départ en moins de 24 h), Transatlantique (traverser l'Atlantique).
+- **Contrôleurs, sans crédits** : Longue haleine (tenir une fréquence pendant 3 h), Passage de relais (prendre la relève d'un contrôleur).
+- **Pour tout le monde, sans crédits** : Double casquette (terminer 5 vols et en contrôler 5), Au rendez-vous (participer à un événement : s'y inscrire, puis voler ou contrôler sur un de ses aéroports pendant l'événement).
+- **Total** : 16 badges pour les pilotes, 16 pour les contrôleurs, 4 pour tout le monde. Les vols et les sessions déjà faits comptent.

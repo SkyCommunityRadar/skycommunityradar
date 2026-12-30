@@ -31,6 +31,10 @@ CATALOGUE: list[tuple[str, str, str, str, int]] = [
     ("nuit", "pilote", "Vol de nuit", "Décoller entre 22 h et 5 h UTC", 1),
     ("bien_guide", "pilote", "Bien guidé", "Faire 10 vols avec un contrôleur", 10),
     ("remise_gaz", "pilote", "Deuxième essai", "Terminer un vol après une remise de gaz", 1),
+    ("tour_monde", "pilote", "Tour du monde", "Se poser sur 6 continents", 6),
+    ("hubs", "pilote", "Habitué des hubs", "Se poser sur 10 grands aéroports", 10),
+    ("aller_retour", "pilote", "Aller-retour", "Revenir à son point de départ en moins de 24 h", 1),
+    ("atlantique", "pilote", "Transatlantique", "Traverser l'Atlantique", 1),
     ("premier_contact", "atc", "Premier contact", "Contrôler un premier vol", 1),
     ("aiguilleur", "atc", "Aiguilleur du ciel", "Contrôler 25 vols", 25),
     ("maitre_ciel", "atc", "Maître du ciel", "Contrôler 100 vols", 100),
@@ -45,8 +49,12 @@ CATALOGUE: list[tuple[str, str, str, str, int]] = [
     ("habitue", "atc", "Pilier de la fréquence", "Tenir 50 fois une fréquence", 50),
     ("remise_gaz_atc", "atc", "On recommence", "Contrôler une remise de gaz", 1),
     ("heure_pointe", "atc", "Heure de pointe", "Contrôler 8 vols en une seule session", 8),
+    ("marathon", "atc", "Longue haleine", "Tenir une fréquence pendant 3 h", 1),
+    ("releve", "atc", "Passage de relais", "Prendre la relève d'un contrôleur", 1),
     ("apprecie", "tous", "Très apprécié", "Garder 4,5/5 ou plus avec au moins 5 avis", 5),
     ("bon_conseil", "tous", "Bon conseil", "Donner 10 avis publiés", 10),
+    ("double_casquette", "tous", "Double casquette", "Terminer 5 vols et en contrôler 5", 5),
+    ("rendez_vous", "tous", "Au rendez-vous", "Participer à un événement", 1),
     ("premiere_mission", "compagnie", "Première mission", "Terminer un vol pour une compagnie", 1),
     ("fidele_maison", "compagnie", "Fidèle à la maison", "Terminer 25 vols pour une compagnie", 25),
     ("galons", "compagnie", "Galons de commandant", "Voler 50 heures pour la même compagnie", 50),
@@ -111,12 +119,45 @@ def continent(icao: str) -> str | None:
     return next((name for name, letters in {"EU": "E", "AF": "DFGH", "AS": "ORVWZ", "NA": "CKMT", "SA": "S", "OC": "ANY"}.items() if c[0] in letters), None)
 
 
-async def held(user_id: str, controlled: set[str]) -> dict[str, int]:
-    """Progress of the badges « Tenir une fréquence »: the sessions of at least 1 hour (lib/atc_levels) with at least one
-    flight really controlled (lib/atc_credit), perhaps finished after the closing. The older sessions do not say which
-    flights they had: an aircraft of somebody else is enough. The language is the one chosen at the opening."""
-    rows = [r async for r in db.atc_sessions.find({"user_id": user_id}, {"_id": 0}) if "flights" not in r or controlled & set(r["flights"])]
-    big = (await atc_settings())["big"] if rows else set()
+def round_trips(flights: list[dict]) -> int:
+    """There and back within 24 hours, from the first departure to the last arrival."""
+    last, n = {}, 0
+    for f in sorted(flights, key=lambda f: aware(f["block_off_at"])):
+        way = (f["departure"], f["arrival"])
+        out = last.get(way[::-1])
+        if out and way[0] != way[1] and aware(out["block_on_at"]) <= aware(f["block_off_at"]) \
+                and aware(f["block_on_at"]) - aware(out["block_off_at"]) <= timedelta(hours=24):
+            n += 1
+        last[way] = f
+    return n
+
+
+def crosses_atlantic(f: dict) -> bool:
+    a, b = continent(f["departure"]), continent(f["arrival"])
+    return (a in ("EU", "AF") and b in ("NA", "SA")) or (a in ("NA", "SA") and b in ("EU", "AF"))
+
+
+async def sessions_of(user_id: str, controlled: set[str]) -> list[dict]:
+    """The sessions of at least 1 hour (lib/atc_levels) with at least one flight really controlled (lib/atc_credit),
+    perhaps finished after the closing. The older sessions do not say which flights they had: an aircraft of somebody
+    else is enough."""
+    return [r async for r in db.atc_sessions.find({"user_id": user_id}, {"_id": 0}) if "flights" not in r or controlled & set(r["flights"])]
+
+
+async def attended(user_id: str, flights: list[dict], rows: list[dict]) -> int:
+    """Community events (lib/meetings) the member signed up for, and where they really flew or controlled: at one of its
+    airports, at some point between its start and its end."""
+    ids = await db.event_signups.distinct("event_id", {"user_id": user_id})
+    if not ids:
+        return 0
+    there = [({f["departure"], f["arrival"]}, f["block_off_at"], f["block_on_at"]) for f in flights]
+    there += [({r["callsign"].split("_")[0]}, r["start"], r["end"]) for r in rows]
+    return sum([any(places & set(e["airports"]) and aware(a) <= aware(e["end"]) and aware(b) >= aware(e["start"]) for places, a, b in there)
+                async for e in db.community_events.find({"id": {"$in": ids}, "status": "active"}, {"_id": 0, "airports": 1, "start": 1, "end": 1})])
+
+
+def held(rows: list[dict], big: set[str]) -> dict[str, int]:
+    """Progress of the badges « Tenir une fréquence », from `sessions_of`. The language is the one chosen at the opening."""
     places = [(r, r["callsign"].split("_")[0]) for r in rows]
     english = [icao for r, icao in places if set(re.findall(r"[A-Z]{2}", r.get("languages") or "")) == {"EN"}]
     return {
@@ -127,6 +168,7 @@ async def held(user_id: str, controlled: set[str]) -> dict[str, int]:
         "cour_grands": sum(1 for r, icao in places if icao in big and not r["callsign"].endswith("_CTR")),
         "veilleur": sum(1 for r, _ in places if any(h >= 22 or h < 5 for h in (aware(r["start"]).hour, aware(r["end"]).hour))),
         "habitue": len(rows),
+        "marathon": sum(1 for r in rows if r["end"] - r["start"] >= timedelta(hours=3)),
     }
 
 
@@ -136,7 +178,7 @@ async def progress(u: dict) -> tuple[dict[str, int], dict[str, int]]:
     flights = await db.flights.find(
         {"pilot_id": uid, "phase": "termine", "training": {"$ne": True}, "returned_to_stand": {"$ne": True},
          "block_off_at": {"$ne": None}, "block_on_at": {"$ne": None}},
-        {"_id": 0, "id": 1, "aircraft_type": 1, "arrival": 1, "company_id": 1,
+        {"_id": 0, "id": 1, "aircraft_type": 1, "departure": 1, "arrival": 1, "company_id": 1,
          **PROJECTION}).to_list(5000)
     flights = [f for f in flights if counts(f)]
     ids = [f["id"] for f in flights]
@@ -147,6 +189,7 @@ async def progress(u: dict) -> tuple[dict[str, int], dict[str, int]]:
 
     landed = {f["arrival"] for f in flights}
     controlled = await controlled_ids(uid)
+    big, rows = (await atc_settings())["big"], await sessions_of(uid, controlled)
     kinds = set()
     async for e in db.events.find({"actor_id": uid, "label": "Ouverture de position ATC"}, {"_id": 0, "details": 1}):
         kinds.add(((e.get("details") or "").split(" ")[0]).rsplit("_", 1)[-1])
@@ -165,7 +208,8 @@ async def progress(u: dict) -> tuple[dict[str, int], dict[str, int]]:
     good_at, m, g = {f["arrival"] for f in good}, sum(1 for f in good if f.get("company_id")), len(good)
     credit = {"premiere_mission": m, "fidele_maison": m, "galons": int(max(paid.values(), default=0)),
               "equipage": g, "pilier": g, "centurion": g, "bien_guide": g,
-              "hexagone": sum(1 for a in good_at if country(a) == "LF"), "globe": len({c for a in good_at if (c := country(a))})}
+              "hexagone": sum(1 for a in good_at if country(a) == "LF"), "globe": len({c for a in good_at if (c := country(a))}),
+              "tour_monde": len({c for a in good_at if (c := continent(a))}), "hubs": len(good_at & big)}
     missions = sum(1 for f in flights if f.get("company_id"))
     stays = [((aware(m.get("left_at")) or utcnow()) - aware(m["joined_at"])).days async for m in
              db.company_members.find({"user_id": uid}, {"_id": 0, "joined_at": 1, "left_at": 1})]
@@ -177,6 +221,8 @@ async def progress(u: dict) -> tuple[dict[str, int], dict[str, int]]:
         "premier_vol": n, "equipage": n, "pilier": n, "centurion": n,
         "hexagone": sum(1 for a in landed if country(a) == "LF"),
         "globe": len({c for a in landed if (c := country(a))}),
+        "tour_monde": len({c for a in landed if (c := continent(a))}), "hubs": len(landed & big),
+        "aller_retour": round_trips(flights), "atlantique": sum(map(crosses_atlantic, flights)),
         "long_courrier": sum(1 for f in flights if float((f.get("route") or [{}])[-1].get("cum_nm") or 0) >= 3000),
         "gros_porteur": sum(1 for f in flights if HEAVY.match((f.get("aircraft_type") or "").upper())),
         "flotte": len({(f.get("aircraft_type") or "").upper() for f in flights} - {""}),
@@ -185,8 +231,10 @@ async def progress(u: dict) -> tuple[dict[str, int], dict[str, int]]:
         "remise_gaz": len(await db.events.distinct("flight_id", {"flight_id": {"$in": ids}, "label": "Remise de gaz"})) if ids else 0,
         "premier_contact": len(controlled), "aiguilleur": len(controlled), "maitre_ciel": len(controlled),
         "fidele": int((float(u.get("atc_seconds") or 0) + (await running_atc(uid)).get(uid, 0)) // 3600),
-        "polyvalent": len(kinds & ATC_KINDS), **await held(uid, controlled),
+        "polyvalent": len(kinds & ATC_KINDS), **held(rows, big),
+        "releve": await db.events.count_documents({"actor_id": uid, "label": "Relève : position reprise"}, limit=1),
         "remise_gaz_atc": len(rounds & controlled), "heure_pointe": max(paid_flights, default=0),
+        "double_casquette": min(n, len(controlled)), "rendez_vous": await attended(uid, flights, rows),
         "apprecie": min(len(ratings), 5 if ratings and sum(ratings) / len(ratings) >= 4.5 else 4),
         "bon_conseil": await db.reviews.count_documents({"author_id": uid, "status": "accepted"}),
     }, credit

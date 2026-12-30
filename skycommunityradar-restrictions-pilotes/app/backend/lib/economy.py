@@ -33,6 +33,7 @@ DEFAULTS: dict[str, dict[str, int]] = {
     # reached with flights that earn (lib/hours.earns: finished, flown for real, with a controller), even if the badge
     # itself was won before. Not here: what can be had by waiting, or with the frequency left open.
     "badges": {"bien_guide": 300, "equipage": 200, "pilier": 500, "centurion": 1_000, "hexagone": 300, "globe": 500,
+               "tour_monde": 1_000, "hubs": 400,
                "premier_contact": 100, "aiguilleur": 400, "maitre_ciel": 1_200, "frontieres": 300,
                "continents": 1_200, "cour_grands": 100, "habitue": 500, "remise_gaz_atc": 100, "heure_pointe": 300,
                # 0: nothing proves the language really spoken; the Créateur may still give an amount
