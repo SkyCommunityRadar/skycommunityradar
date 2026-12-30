@@ -39,7 +39,7 @@ CATALOGUE: list[tuple[str, str, str, str, int]] = [
     ("anglais", "atc", "English only", "Tenir une fréquence uniquement en anglais", 1),
     ("accent", "atc", "Comme un local", "Tenir une fréquence en anglais dans un pays anglophone", 1),
     ("frontieres", "atc", "Sans frontières", "Tenir une fréquence dans 5 pays", 5),
-    ("continents", "atc", "Les sept continents", "Tenir une fréquence sur les 7 continents", 7),
+    ("continents", "atc", "Les six continents", "Tenir une fréquence sur 6 continents", 6),
     ("cour_grands", "atc", "Dans la cour des grands", "Tenir une fréquence sur un grand aéroport", 1),
     ("veilleur", "atc", "Veilleur de nuit", "Tenir une fréquence entre 22 h et 5 h UTC", 1),
     ("habitue", "atc", "Pilier de la fréquence", "Tenir 50 fois une fréquence", 50),
@@ -94,13 +94,13 @@ _ISTANBUL = {"LTBA", "LTFM"}
 
 
 def continent(icao: str) -> str | None:
-    """One of the seven: AF, AN, AS, EU, NA, OC, SA. The codes of the bases in Antarctica are those of other countries: their latitude tells."""
+    """One of the six: AF, AS, EU, NA, OC, SA. Antarctica does not count (asked by the user); its bases have the codes of other countries: their latitude tells."""
     c = (icao or "").upper()
     if not re.fullmatch(r"[A-Z]{4}", c):
         return None
     where = airport_coords(c)
     if where and where[0] < -60:
-        return "AN"
+        return None
     p = c[:2]
     if c[0] in "BU":
         return "EU" if p in _EUROPE else "NA" if c[0] == "B" else "AS"
@@ -120,7 +120,7 @@ async def held(user_id: str) -> dict[str, int]:
     english = [icao for r, icao in places if set(re.findall(r"[A-Z]{2}", r.get("languages") or "")) == {"EN"}]
     return {
         "anglais": len(english),
-        "accent": sum(1 for icao in english if country(icao) in ENGLISH and continent(icao) != "AN"),
+        "accent": sum(1 for icao in english if country(icao) in ENGLISH and continent(icao)),
         "frontieres": len({c for _, icao in places if (c := country(icao))}),
         "continents": len({c for _, icao in places if (c := continent(icao))}),
         "cour_grands": sum(1 for r, icao in places if icao in big and not r["callsign"].endswith("_CTR")),
