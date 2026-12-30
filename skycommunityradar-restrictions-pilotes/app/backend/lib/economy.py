@@ -19,14 +19,14 @@ DEFAULTS: dict[str, dict[str, int]] = {
     "income": {"leger": 900, "regional": 2_100, "moyen": 3_600, "long": 6_600, "geant": 9_600},  # per hour under control
     "price": {"leger": 8_000, "regional": 25_000, "moyen": 50_000, "long": 120_000, "geant": 200_000},
     "grades": {"copilote": 10, "commandant": 50},  # hours in the company
-    "pay": {"eleve": 350, "copilote": 500, "commandant": 650},  # per hour under control, until the CEO changes it
+    "pay": {"eleve": 300, "copilote": 400, "commandant": 500},  # per hour under control, until the CEO changes it
     # start_cash: cash of a new company; resale: % of the price paid; pay_share: % of what the flight brought, at most;
     # bonus_cap: bonuses per pilot and per calendar month; full_hours: paid in full each week, pilot and controller
     # together, then extra_pay % of the pay (`worth`)
-    "rules": {"start_cash": 50_000, "resale": 50, "pay_min": 150, "pay_max": 750, "pay_share": 60, "bonus_cap": 2_000,
+    "rules": {"start_cash": 50_000, "resale": 50, "pay_min": 150, "pay_max": 600, "pay_share": 60, "bonus_cap": 2_000,
               "full_hours": 10, "extra_pay": 25},
     # Controllers (lib/atc_pay): per hour with traffic, by level; then for each flight controlled.
-    "atc": {"debutant": 350, "confirme": 500, "expert": 650, "flight": 25},
+    "atc": {"debutant": 300, "confirme": 400, "expert": 500, "flight": 25},
     # Bonus of the ranking (lib/rank_bonus): per day spent at a place, pilots and controllers alike. The podium only.
     "rank": {"first": 40, "second": 25, "third": 15},
     # Badges of the members that bring credits, once. For the badges of the pilots, the credits come when the goal is

@@ -353,7 +353,7 @@ Le site reste en « Version 2.0 ».
 
 ## Crédits : paie des ATC, prime de classement, historique (30 décembre 2026)
 
-- **Paie des ATC** : chaque heure avec au moins un avion sous contrôle est payée selon le niveau (Débutant 350, Confirmé 500, Expert 650 crédits), plus 25 crédits par vol contrôlé. Exemple : un ATC Confirmé, 2 h, 5 vols = 1 125 crédits.
+- **Paie des ATC** : chaque heure avec au moins un avion sous contrôle est payée selon le niveau (Débutant 300, Confirmé 400, Expert 500 crédits), plus 25 crédits par vol contrôlé. Exemple : un ATC Confirmé, 2 h, 5 vols = 925 crédits.
 - L'ATC voit sa session en cours dans l'onglet « Fréquences », puis un résumé à la fermeture : « 2 h de contrôle · 5 vols · +1 125 crédits ». Si la fréquence s'est fermée sans lui (connexion perdue, responsable), le résumé est dans la cloche.
 - **Contre la triche** : rien pour une fréquence vide, pour son propre vol, pour un avion à la porte, en pause ou figé. Un avion au sol compte 20 minutes au maximum. Plusieurs positions en même temps = l'heure payée une seule fois. Un vol doit être contrôlé au moins 5 minutes pour donner ses 25 crédits, et un même pilote compte pour 3 vols au maximum par session.
 - Une fréquence fermée par l'ATC avant son temps minimum n'est pas payée. Après une connexion perdue, rouvrir la même fréquence dans les 15 minutes garde tout. Une relève garde aussi ce qui est gagné. Un vol qui finit après la fermeture ajoute ses 25 crédits.
@@ -373,7 +373,7 @@ Le site reste en « Version 2.0 ».
 - **9 collections de saison** (Nouvel An, Saint-Valentin, Printemps, Pâques, Été, 14 Juillet, Automne, Halloween, Noël : 7 000 crédits les 4 pièces) et **6 éditions limitées** (Volcan, Éclipse, Orbite, Anniversaire, Comète, Banquise : 14 800). Tout est déjà prêt, rien n'est en vente tant que le Créateur ne l'a pas décidé.
 - **Réglage du Créateur** : Administration → Créateur → « Boutique : saisons et éditions limitées ». « Mettre en vente » (dernier jour et nombre d'exemplaires au choix), « Modifier », « Retirer ». La collection part toute seule à minuit (heure de Paris) le dernier jour. Les membres sont prévenus par la cloche. Ce qui a été acheté reste au membre pour toujours.
 - **Acheter l'ensemble** : seules les pièces qui manquent sont payées. « Tout porter » met les 4 pièces en une fois. Deux clics n'achètent jamais deux fois, et le dernier exemplaire n'est jamais vendu à deux personnes.
-- **Équilibre des crédits** : les 10 premières heures payées de la semaine (vols en compagnie et contrôle ensemble, du lundi au dimanche) le sont en entier, les suivantes à 25 %. Salaires de départ en compagnie : Élève 350, Copilote 500, Commandant 650 ; un CEO peut payer 750 au maximum. Le Créateur peut tout changer dans « Régler les crédits ».
+- **Équilibre des crédits** : les 10 premières heures payées de la semaine (vols en compagnie et contrôle ensemble, du lundi au dimanche) le sont en entier, les suivantes à 25 %. Salaires de départ en compagnie : Élève 300, Copilote 400, Commandant 500 ; un CEO peut payer 600 au maximum. Le Créateur peut tout changer dans « Régler les crédits ».
 - **Tirets** : les longs tirets sont remplacés par « - » partout sur le site et dans les notifications, anciens messages compris (la liaison avec le bot n'a pas été touchée).
 
 ## Vente en euros et nouveaux dessins (30 décembre 2026)
@@ -387,7 +387,7 @@ Le site reste en « Version 2.0 ».
 - **Page publique** `/conditions-de-vente` : conditions de vente et mentions légales. Page Confidentialité complétée.
 - **Créateur** : Administration → Créateur → « Vente en euros ». Prix, contenu des packs, plafond, informations du vendeur, ventes. La vente est fermée au départ et ne s'ouvre que si tout est rempli. Avec une clé d'essai de Stripe, seul le Créateur voit les achats.
 - **Boutique plus lisible** : bannières affichées comme de vraies images, plus de fond derrière les écussons, les noms et les cadres, niveau requis écrit sur chaque collection concernée, même pour ceux qui l'ont déjà.
-- **Crédits rééquilibrés face aux packs** : prix de la boutique en crédits inchangés, gains des plus actifs réduits (10 heures pleines par semaine au lieu de 20, puis 25 % au lieu de 50 %, 25 crédits par vol contrôlé au lieu de 50, salaire maximum 750 au lieu de 900). « Première classe » (69 000 crédits) demande environ 17 semaines à 8 h de vol par semaine, 6 à 8 semaines aux plus actifs. Ces montants sont ceux de départ : un montant que le Créateur a changé lui-même dans « Régler les crédits » reste le sien.
+- **Crédits rééquilibrés face aux packs** : prix de la boutique en crédits inchangés, gains des plus actifs réduits (10 heures pleines par semaine au lieu de 20, puis 25 % au lieu de 50 %, 25 crédits par vol contrôlé au lieu de 50, salaire maximum 600 au lieu de 900). « Première classe » (69 000 crédits) demande environ 19 semaines à 8 h de vol par semaine. Ces montants sont ceux de départ : un montant que le Créateur a changé lui-même dans « Régler les crédits » reste le sien.
 - **Téléphone** : les onglets de la boutique et des compagnies tiennent dans l'écran, sur deux colonnes ; textes et écussons ne dépassent plus.
 - **Prix en euros revus** : collections de 2,99 à 5,99 €, rien au-dessus de 14,99 €, et chaque pack de crédits paie une belle collection entière (Clair de lune, Orage, Première classe, Première classe et Aurore boréale). Avant de payer un pack, le membre voit les collections que son niveau ne permet pas encore d'acheter. Un prix que le Créateur a changé lui-même reste le sien.
 - **Bannières animées** : 21 bannières bougent sur le profil et dans la boutique. Les rares (Orage, Réacteur, Aurore boréale, Première classe), les limitées (Volcan, Éclipse, Orbite, Anniversaire, Comète, Banquise) et les trois Prestige. S'y ajoutent Noël, Halloween, Nouvel An, Saint-Valentin, Printemps, et trois scènes d'aviation (Escale de nuit, Tour de contrôle, Routes du ciel). Images superposées qui glissent ou s'effacent, sans calcul lourd pour les téléphones ; tout s'arrête pour ceux qui ont réduit les animations sur leur appareil.
@@ -424,3 +424,11 @@ Le site reste en « Version 2.0 ».
 - **Aube en croisière** : poste de pilotage refait, vitres réalistes, écrans et bas du tableau de bord visibles en entier.
 - **Côté hublot** : logo SkyCommunity sur le winglet.
 - **Technique** : dessins dans `tools/bannieres` (`packs.js`, `canyon.js`, `cockpit.js`), images des packs dans `src/assets/packs`.
+
+## Gains baissés selon le niveau (30 décembre 2026)
+
+- **Demande du Créateur** : les gains étaient trop généreux, surtout pour les hauts niveaux. La baisse est plus forte quand le niveau monte.
+- **ATC, par heure avec du trafic** : Débutant 300 (avant 350), Confirmé 400 (avant 500), Expert 500 (avant 650). Toujours 25 crédits par vol contrôlé.
+- **Pilotes, salaire de départ par heure contrôlée** : Élève 300, Copilote 400, Commandant 500, comme les ATC. Un CEO peut payer 600 au maximum (avant 750) : un salaire plus haut déjà choisi est ramené à 600 tout seul.
+- **Ce que ça donne pour un ATC**, avec 3 vols par heure : les collections sans niveau demandent 6 à 17 h, celles du niveau Confirmé 16 à 48 h, celles du niveau Expert 52 à 120 h.
+- **Inchangé** : prix de la boutique, packs, badges, prime de classement, 10 heures payées en entier par semaine puis 25 %. Les crédits déjà gagnés restent. Un montant que le Créateur a changé lui-même dans « Régler les crédits » reste le sien.
