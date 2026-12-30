@@ -1,3 +1,4 @@
+import { hours as h } from "@/lib/format";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -21,7 +22,6 @@ import { cn } from "@/lib/utils";
 import { locale, tr, trServer } from "@/lib/i18n";
 
 const PANEL = "rounded-xl border border-border bg-card";
-const h = (n: number) => `${n.toLocaleString(locale(), { maximumFractionDigits: 1 })} h`;
 const flights = (n: number) => tr(n > 1 ? "{0} vols" : "{0} vol", [n]);
 
 /** Time spent in the company, in words. */

@@ -3,7 +3,7 @@ import { ChevronsLeft, ChevronLeft, ChevronRight, ChevronsRight, Crosshair, Skip
 import { apiPost } from "@/lib/api";
 import { movedText, useFlightMutation } from "@/lib/hooks";
 import type { FlightDetail } from "@/lib/types";
-import { fmtMeters } from "@/lib/phases";
+import { fmtMeters, pointName } from "@/lib/phases";
 
 import { tr, trServer } from "@/lib/i18n";
 /** Move the aircraft back/forward along its current track (taxi or route). Owner pilot or ATC/admin. */
@@ -118,7 +118,7 @@ export default function PositionNudge({ flight: f }: { flight: FlightDetail }) {
             <select value={fromIdx} onChange={(e) => setFromIdx(e.target.value)}
               className="h-8 min-w-28 flex-1 rounded-md border border-border bg-background px-2 font-mono text-xs" data-testid="position-fix-point">
               <option value="">{tr("Point…")}</option>
-              {f.route.map((w, i) => (w.ident ? <option key={i} value={i}>{w.ident}</option> : null))}
+              {f.route.map((w, i) => (w.ident && !w.hidden ? <option key={i} value={i}>{pointName(w.ident)}</option> : null))}
             </select>
             <button type="button" onClick={recaler} disabled={!fixPoint || !nmOk || m.isPending || locked}
               className="flex h-9 basis-full items-center justify-center gap-1.5 rounded-md bg-[color:var(--sc-primary)] px-2.5 text-xs font-semibold text-white hover:bg-[color:var(--sc-primary-hover)] disabled:opacity-50"

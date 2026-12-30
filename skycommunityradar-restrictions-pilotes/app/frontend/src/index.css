@@ -444,3 +444,16 @@ html[data-theme="paques"] [data-testid="sidebar"] a[aria-current="page"]::before
 /* computer: the page is attached to the edges of the window. Safari does not compute 100dvh again when its own « install the
    app » strip is closed: the page kept its old height, with an empty band at the bottom. Phones and tablets keep 100dvh. */
 @media (hover: hover) and (pointer: fine) { .sc-shell { position: absolute; inset: 0; height: auto; } }
+
+/* lists to choose from: the arrow of the browser is stuck to the edge, ours stands at the same distance as the text */
+select:not([multiple]):not([size]) {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 2.125rem;
+  text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2394A3B8' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  background-size: 1rem;
+}
+select:disabled { opacity: 0.6; }

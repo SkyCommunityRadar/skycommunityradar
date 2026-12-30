@@ -66,7 +66,7 @@ function ProfileView({ user }: { user: User }) {
             <span className="text-muted-foreground">{tr("Langue de l'interface")}</span>
             <LangSwitch />
           </div>
-          {(mode === "pilote" || user.access.pilote) && <SoundSetting />}
+          {(mode === "pilote" || user.access.pilote || user.access.atc) && <SoundSetting />}
         </section>
       </div>
       <MyAbsences user={user} />

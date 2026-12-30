@@ -15,6 +15,7 @@ import httpx
 from lib.runways import apply_runway_geometry
 
 from lib.engine import build_profile, clean_profile
+from lib.words import count
 
 FETCH_URL = "https://www.simbrief.com/api/xml.fetcher.php"
 
@@ -195,7 +196,7 @@ def parse_ofp(data: dict) -> dict:
                        alt_ft=_i(dest.get("elevation")), ias_kt=None, kind="apt"))
     times_s.append(_dur(times.get("est_time_enroute")))
     if bad:
-        warnings.append(f"{bad} point(s) ignoré(s) : coordonnées invalides.")
+        warnings.append(f"{count(bad, 'point ignoré', 'points ignorés')} : coordonnées invalides.")
     if len(points) < 3:
         warnings.append("Le navlog ne contient pas de point intermédiaire exploitable : route directe départ → destination.")
 

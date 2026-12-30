@@ -1,7 +1,9 @@
 import { aircraftName } from "@/lib/aircraft";
+import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { Headset, Plane } from "lucide-react";
 import { PhaseBadge } from "@/components/Badges";
-import { MOVING_PHASES, PHASE_COLORS, PHASE_LABELS, fmtAlt, fmtMeters } from "@/lib/phases";
+import { MOVING_PHASES, PHASE_COLORS, PHASE_LABELS, cap, fmtAlt, fmtMeters, pointName } from "@/lib/phases";
 import type { FlightDetail } from "@/lib/types";
 
 import { labels, tr } from "@/lib/i18n";
@@ -9,8 +11,8 @@ const TRACK_LABEL: Record<string, string> = labels({ air: "En vol", taxi_out: "R
 
 function Cell({ label, value, testId, accent }: { label: string; value: React.ReactNode; testId: string; accent?: boolean }) {
   return (
-    <div className="min-w-0 rounded-lg bg-background/50 px-2.5 py-2">
-      <div className="truncate text-[10px] uppercase tracking-wider text-muted-foreground">{label}</div>
+    <div className="min-w-0 rounded-lg bg-background/50 px-2.5 py-1.5">
+      <div className="truncate text-[11px] leading-4 text-muted-foreground">{label}</div>
       <div className={`truncate font-mono text-sm ${accent ? "text-amber-200" : "text-foreground"}`} data-testid={testId}>
         {value}
       </div>
@@ -25,20 +27,28 @@ function fmtDuration(s: number): string {
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`;
 }
 
-export default function FlightStrip({ flight: f }: { flight: FlightDetail }) {
+/** `children`: the buttons at the end of the first line (replay, centre, close). */
+export default function FlightStrip({ flight: f, children }: { flight: FlightDetail; children?: ReactNode }) {
   const p = f.position;
+  // one line of facts, those of the moment: flying (altitude, points) or at the airport (stands, holding point)
+  const flying = p.track === "air" && !p.on_ground;
+  const under = "whitespace-nowrap text-[11px] leading-4 text-muted-foreground";
   const color = PHASE_COLORS[f.phase] ?? "#4AA8F0";
   const pct = Math.max(0, Math.min(100, p.track === "air" ? p.progress_pct : p.track === "taxi_in" || ["parking", "termine"].includes(f.phase) ? 100 : 0));
   return (
     <div className="space-y-3">
       {/* two lines, each with its right side: callsign and phase, then aircraft and who controls it */}
       <div className="space-y-1.5">
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0 truncate font-mono text-2xl font-bold leading-none tracking-tight text-[color:var(--sc-accent)]" data-testid="detail-callsign">{f.callsign}</div>
+        <div className="flex items-center gap-2">
+          <div className="mr-auto min-w-0 truncate font-mono text-2xl font-bold leading-none tracking-tight text-[color:var(--sc-accent)]" data-testid="detail-callsign">{f.callsign}</div>
           <span className="flex shrink-0 whitespace-nowrap"><PhaseBadge phase={f.phase} testId="detail-phase" /></span>
+          {children}
         </div>
         <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
-          <div className="min-w-0 truncate" title={aircraftName(f.aircraft_type)}>{tr("Appareil")}{" "}<span className="font-mono">{aircraftName(f.aircraft_type)}</span></div>
+          <div className="min-w-0 truncate" title={`${f.pilot_name} · ${aircraftName(f.aircraft_type)}`}>
+            <Link to={`/pilotes/${f.pilot_id}`} className="font-semibold text-foreground underline-offset-2 hover:text-[color:var(--sc-accent)] hover:underline" data-testid="selected-pilot-link">{f.pilot_name}</Link>
+            {" · "}{aircraftName(f.aircraft_type)}
+          </div>
           <span className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap ${f.controller_callsign ? "font-semibold text-emerald-300" : ""}`} data-testid="selected-controller">
             <Headset className="h-3 w-3 shrink-0" />{f.controller_callsign ?? tr("Non contrôlé")}
           </span>
@@ -48,11 +58,11 @@ export default function FlightStrip({ flight: f }: { flight: FlightDetail }) {
         <p className="text-xs text-yellow-300" data-testid="suspended-note">{tr("Vol suspendu (phase précédente : {0})", [PHASE_LABELS[f.prev_phase]])}</p>
       )}
 
-      <div className="rounded-xl border border-border bg-background/40 p-3">
+      <div className="rounded-xl border border-border bg-background/40 px-3 py-2.5">
         <div className="flex items-center gap-3">
           <div className="text-center">
             <div className="font-mono text-lg font-bold" data-testid="detail-departure">{f.departure}</div>
-            {f.dep_rwy && <div className="text-[10px] text-muted-foreground">{tr("Piste {0}", [f.dep_rwy])}</div>}
+            {f.dep_rwy && <div className={under}>{tr("Piste {0}", [f.dep_rwy])}</div>}
           </div>
           {/* the line stops on each side of the aircraft: the aircraft sits on the line, never crossed by it */}
           <div className="flex h-6 flex-1 items-center">
@@ -62,10 +72,11 @@ export default function FlightStrip({ flight: f }: { flight: FlightDetail }) {
           </div>
           <div className="text-center">
             <div className="font-mono text-lg font-bold" data-testid="detail-arrival">{f.arrival}</div>
-            {f.arr_rwy && <div className="text-[10px] text-muted-foreground">{tr("Piste {0}", [f.arr_rwy])}</div>}
+            {f.arr_rwy && <div className={under}>{tr("Piste {0}", [f.arr_rwy])}</div>}
+            {flying && f.arr_gate && <div className={under} data-testid="detail-arr-gate">{tr("Poste {0}", [f.arr_gate.ref])}</div>}
           </div>
         </div>
-        <div className="mt-2 flex justify-between text-[10px] uppercase tracking-wider text-muted-foreground">
+        <div className="mt-2 flex justify-between gap-3 text-[11px] text-muted-foreground">
           <span>{f.phase === "repoussage" ? tr("Repoussage") : f.phase === "atterrissage" ? tr("Sur la piste") : p.track && !["parking", "preparation", "termine"].includes(f.phase) ? TRACK_LABEL[p.track] : tr("Au poste de stationnement")}</span>
           <span className="font-mono" data-testid="detail-progress">
             {p.track === "air"
@@ -77,7 +88,7 @@ export default function FlightStrip({ flight: f }: { flight: FlightDetail }) {
           </span>
         </div>
         {(p.kind === "manuelle" || (f.hold && f.phase !== "point_attente") || (p.paused && MOVING_PHASES.has(f.phase))) && (
-          <div className="mt-1.5 flex flex-wrap gap-2 font-mono text-[10px]">
+          <div className="mt-1.5 flex flex-wrap gap-2 font-mono text-[11px]">
             {p.kind === "manuelle" && <span className="text-amber-300">{tr("POSITION MANUELLE (ATC)")}</span>}
             {p.paused && MOVING_PHASES.has(f.phase) && !f.hold && <span className="text-muted-foreground" data-testid="detail-motion">{tr("PROGRESSION FIGÉE")}</span>}
             {f.hold && f.phase !== "point_attente" && (
@@ -90,17 +101,19 @@ export default function FlightStrip({ flight: f }: { flight: FlightDetail }) {
       </div>
 
       <div className="grid grid-cols-3 gap-1.5">
-        <Cell label={tr("Altitude")} value={p.on_ground ? tr("SOL") : fmtAlt(p.alt_ft)} testId="detail-alt" />
-        <Cell label={tr("Dernier point")} value={p.prev_wp ?? "—"} testId="detail-prev-wp" />
-        <Cell label={tr("Prochain point")} value={p.next_wp ?? "—"} testId="detail-next-wp" />
-        <Cell label={tr("Poste départ")} value={f.dep_gate?.ref ?? "—"} testId="detail-dep-gate" accent />
-        <Cell
-          label={f.arr_gate_by === "atc" ? tr("Poste arr. (ATC)") : tr("Poste arr. souhaité")}
-          value={f.arr_gate?.ref ?? "—"}
-          testId="detail-arr-gate"
-          accent
-        />
-        <Cell label={tr("Point d'attente")} value={f.holding_point?.ref ?? "—"} testId="detail-holding" />
+        {flying ? (
+          <>
+            <Cell label={tr("Altitude")} value={fmtAlt(p.alt_ft)} testId="detail-alt" />
+            <Cell label={tr("Dernier point")} value={p.prev_wp ? cap(pointName(p.prev_wp)) : "—"} testId="detail-prev-wp" />
+            <Cell label={tr("Prochain point")} value={p.next_wp ? cap(pointName(p.next_wp)) : "—"} testId="detail-next-wp" />
+          </>
+        ) : (
+          <>
+            <Cell label={tr("Poste départ")} value={f.dep_gate?.ref ?? "—"} testId="detail-dep-gate" accent />
+            <Cell label={tr("Point d'attente")} value={f.holding_point?.ref ?? "—"} testId="detail-holding" />
+            <Cell label={f.arr_gate_by === "atc" ? tr("Poste arrivée (ATC)") : tr("Poste arrivée")} value={f.arr_gate?.ref ?? "—"} testId="detail-arr-gate" accent />
+          </>
+        )}
       </div>
     </div>
   );

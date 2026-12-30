@@ -1,9 +1,11 @@
+import { hours as hm, num, place } from "@/lib/format";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, Info, Plane, RadioTower, Star, Trophy } from "lucide-react";
+import { ChevronRight, Info, Plane, RadioTower, Trophy } from "lucide-react";
 import { Link } from "react-router-dom";
 import AppShell from "@/components/AppShell";
 import { Avatar, PageHead, RoleBadges, Segmented } from "@/components/Member";
+import { Rating } from "@/components/Rating";
 import { nameStyle } from "@/components/Style";
 import { apiGet } from "@/lib/api";
 import { errMsg } from "@/lib/hooks";
@@ -21,17 +23,6 @@ const MEDAL = ["#F5C451", "#C3CEDD", "#D08B5B"];
 const PODIUM_ORDER = ["sm:order-2", "sm:order-1 sm:mt-6", "sm:order-3 sm:mt-10"];
 
 const flightsText = (n: number) => (n ? tr(n > 1 ? "{0} vols" : "{0} vol", [n]) : tr("Pas de vol"));
-const ratingText = (r: LeaderEntry) => (r.rating != null ? `★ ${r.rating.toFixed(1)} (${r.reviews})` : tr("Pas d'avis"));
-
-function Stars({ n }: { n: number }) {
-  return (
-    <span className="inline-flex gap-0.5">
-      {Array.from({ length: 5 }).map((_, i) => (
-        <Star key={i} className={cn("h-3.5 w-3.5", i < n ? "fill-[color:var(--sc-accent)] text-[color:var(--sc-accent)]" : "text-border")} />
-      ))}
-    </span>
-  );
-}
 
 function Podium({ rows, kind, me }: { rows: LeaderEntry[]; kind: Kind; me: string }) {
   return (
@@ -49,12 +40,11 @@ function Podium({ rows, kind, me }: { rows: LeaderEntry[]; kind: Kind; me: strin
             <span className="min-w-0 flex-1 sm:w-full">
               <span className="block truncate font-semibold group-hover:text-[color:var(--sc-accent)]" style={nameStyle(r.style)}>{r.name}</span>
               <span className="block text-xs text-muted-foreground">{r.level && tr(r.level)}</span>
-              <span className="mt-1 block"><Stars n={r.stars} /></span>
+              <Rating value={r.rating} count={r.reviews} className="mt-1 text-xs sm:justify-center" starClass="h-3.5 w-3.5" testId={`leader-rating-${r.rank}`} />
             </span>
             <span className="shrink-0 text-right font-mono text-xs text-muted-foreground sm:w-full sm:text-center">
-              <span className="block text-lg font-bold text-foreground">{tr("{0} pts", [r.score])}</span>
-              <span className="block">{r.hours.toFixed(1)} h{kind === "pilots" && ` · ${flightsText(r.flights)}`}</span>
-              <span className="block">{ratingText(r)}</span>
+              <span className="block text-lg font-bold text-foreground">{tr("{0} pts", [num(r.score)])}</span>
+              <span className="block">{hm(r.hours)}{kind === "pilots" && ` · ${flightsText(r.flights)}`}</span>
             </span>
           </Link>
         </li>
@@ -83,12 +73,11 @@ function Board({ rows, kind, me }: { rows: LeaderEntry[]; kind: Kind; me: string
                 <Avatar url={r.avatar_url} name={r.name} look={r.style} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold group-hover:text-[color:var(--sc-accent)]" style={nameStyle(r.style)}>{r.name}</span>
-                  <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground"><Stars n={r.stars} />{r.level && tr(r.level)}</span>
+                  <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">{r.level && <span>{tr(r.level)}</span>}<Rating value={r.rating} count={r.reviews} starClass="h-3 w-3" testId={`leader-rating-${r.rank}`} /></span>
                 </span>
                 <span className="shrink-0 text-right font-mono text-xs text-muted-foreground">
-                  <span className="block text-sm font-semibold text-foreground">{tr("{0} pts", [r.score])}</span>
-                  <span className="block whitespace-nowrap">{r.hours.toFixed(1)} h{kind === "pilots" && ` · ${flightsText(r.flights)}`}</span>
-                  <span className="block whitespace-nowrap">{ratingText(r)}</span>
+                  <span className="block text-sm font-semibold text-foreground">{tr("{0} pts", [num(r.score)])}</span>
+                  <span className="block whitespace-nowrap">{hm(r.hours)}{kind === "pilots" && ` · ${flightsText(r.flights)}`}</span>
                 </span>
               </Link>
             </li>
@@ -121,6 +110,36 @@ function Board({ rows, kind, me }: { rows: LeaderEntry[]; kind: Kind; me: string
   );
 }
 
+/** What gives points, line by line (backend: routers/leaderboard.score). */
+function PointsHelp({ kind }: { kind: Kind }) {
+  const pilots = kind === "pilots";
+  const lines: [string, string][] = [
+    [pilots ? tr("Chaque heure de vol") : tr("Chaque heure de contrôle"), tr("{0} points", [10])],
+    ...(pilots ? [
+      [tr("Chaque vol terminé"), tr("{0} points", [4])],
+      [tr("Chaque jour où vous avez volé, sur les 30 derniers jours"), tr("{0} points", [3])],
+    ] as [string, string][] : []),
+    [tr("Vos avis : un bonus au-dessus de 3 sur 5, un malus en dessous"), tr("jusqu'à {0} points", [40])],
+  ];
+  return (
+    <details className="rounded-lg border border-border bg-card/60 px-4 py-3 text-sm" data-testid="points-help">
+      <summary className="flex cursor-pointer items-center gap-2 font-semibold text-muted-foreground hover:text-foreground"><Info className="h-4 w-4" />{tr("Comment les points sont calculés")}</summary>
+      <dl className="mt-3 divide-y divide-border/60">
+        {lines.map(([what, points]) => (
+          <div key={what} className="flex items-baseline justify-between gap-4 py-2">
+            <dt className="text-muted-foreground">{what}</dt>
+            <dd className="shrink-0 font-semibold">{points}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-2 text-muted-foreground">
+        {pilots && <>{tr("Un vol compte au maximum son temps prévu, plus une marge.")} </>}
+        {tr("Les étoiles montrent seulement la moyenne des avis reçus.")}
+      </p>
+    </details>
+  );
+}
+
 function View({ user }: { user: User }) {
   const [kind, setKind] = useState<Kind>(user.role === "atc" ? "atc" : "pilots");
   const q = useQuery<Leaderboard>({ queryKey: ["leaderboard"], queryFn: () => apiGet<Leaderboard>("/leaderboard"), refetchInterval: 60000 });
@@ -130,7 +149,7 @@ function View({ user }: { user: User }) {
       <PageHead
         icon={Trophy}
         title={tr("Classement")}
-        text={mine?.rank != null ? tr("Vous êtes à la place {0} avec {1} points.", [mine.rank, mine.score]) : tr("Tous les membres de la communauté. Cliquez sur un nom pour voir son profil.")}
+        text={mine?.rank != null ? tr("Vous êtes à la {0} place avec {1} points.", [place(mine.rank), num(mine.score)]) : tr("Tous les membres de la communauté. Cliquez sur un nom pour voir son profil.")}
       >
         <Segmented<Kind> value={kind} onChange={setKind} testId="leader-tab" options={[
           { id: "pilots", label: tr("Pilotes"), icon: Plane, count: q.data?.pilots.length },
@@ -139,10 +158,7 @@ function View({ user }: { user: User }) {
       </PageHead>
       {q.isError && <p className="text-sm text-red-300">{errMsg(q.error)}</p>}
       {q.data ? <Board key={kind} rows={q.data[kind]} kind={kind} me={user.id} /> : q.isLoading && <p className="text-sm text-muted-foreground">{tr("Chargement…")}</p>}
-      <details className="rounded-lg border border-border bg-card/60 px-4 py-3 text-sm">
-        <summary className="flex cursor-pointer items-center gap-2 font-semibold text-muted-foreground hover:text-foreground"><Info className="h-4 w-4" />{tr("Comment les points sont calculés")}</summary>
-        <p className="mt-2 text-muted-foreground">{tr("Score calculé par le serveur : heures (×10, plafonnées au temps prévu du vol + marge), vols réalisés (×4), jours actifs sur 30 jours (×3) et note moyenne des avis validés (pondérée par le nombre d'avis, plafonnée à 10 avis pour éviter les manipulations). Une étoile toutes les 10 h.")}</p>
-      </details>
+      <PointsHelp kind={kind} />
     </div>
   );
 }

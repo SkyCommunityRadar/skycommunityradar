@@ -281,3 +281,67 @@ Le site reste en « Version 2.0 ».
 - **Le roulage ne traverse plus le terminal** : à certains postes (Francfort B23, plusieurs portes de Paris-CDG, Nice, Londres, Lyon…), le tracé partait vers la voie la plus proche, même si elle était de l'autre côté du bâtiment. Le site tient maintenant compte des vrais bâtiments, au départ comme à l'arrivée. Les postes qui étaient déjà bien reliés ne changent pas.
 - **Technique** : les contours des bâtiments viennent d'OpenStreetMap. Ils sont chargés une seule fois par aéroport, au premier roulage, et gardés dans la base (`ground_walls`). Rien à faire à l'installation. Si OpenStreetMap ne répond pas, le roulage marche quand même.
 - **Limite** : quelques portes sont placées à l'intérieur du bâtiment sur OpenStreetMap ; leur tracé en traverse encore un petit bout.
+
+## Vols contrôlés des ATC (30 décembre 2026)
+
+- **Chaque ATC est jugé sur sa partie du vol**, pas sur ce que le pilote fait ensuite. Avant, un vol comptait seulement si le pilote touchait « Terminer le vol ».
+- **Au départ** : le vol compte quand l'avion a décollé et quitté la zone de l'ATC.
+- **En route** : il compte quand l'avion est entré dans la zone, puis en est sorti.
+- **À l'arrivée** : il compte quand l'avion est au parking, même si le pilote ne termine pas le vol. Pour le pilote, rien ne change : sans « Terminer le vol », son vol ne compte pas.
+- **Vol annulé avant la fin de cette partie** : il ne compte pas. Un avion vu seulement à la porte non plus.
+- Les vols déjà comptés sont gardés. La règle vaut pour les profils, les badges et les niveaux ATC. Elle est expliquée dans les réglages des niveaux.
+
+## Appel de l'ATC par le pilote (30 décembre 2026)
+
+- **Le pilote peut appeler son contrôleur**, comme l'ATC peut déjà appeler le pilote. Dans la fiche du vol : « Appeler votre contrôleur », puis « Envoyer une alerte sonore ».
+- **Côté ATC** : une alerte rouge sonne sur toutes les pages du site, même si la page est cachée derrière une autre. Elle sonne de nouveau jusqu'à « J'arrive ». Elle passe devant la fenêtre des avis.
+- **Le pilote voit où en est son appel** : alerte reçue, son coupé chez l'ATC, page fermée, ou réponse donnée. Il doit attendre 30 secondes entre deux appels.
+- Le réglage du volume est maintenant aussi dans le profil des ATC.
+
+## Rappel de position toutes les 10 minutes (30 décembre 2026)
+
+- **En vol, toutes les 10 minutes**, le pilote reçoit une alerte avec un son : « Votre avion est-il au bon endroit ? ». Elle donne la distance entre l'avion et un point de sa route.
+- **Il répond « C'est bon, je suis bien là »**, ou il tape la vraie distance avant ou après le point, et l'avion est recalé. Il peut choisir un autre point de la route.
+- **L'avion continue sa route** tant que le pilote n'a pas répondu. Sans réponse, la question revient 10 minutes plus tard. Un recalage fait entre-temps remet le compteur à zéro.
+- **Pas de rappel** en vecteurs, dans un hold, dans les 15 derniers NM, en formation, ou quand le pilote n'a plus le droit de recaler. Les limites du recalage restent les mêmes.
+
+## Signalement proposé après un avis (30 décembre 2026)
+
+- **Quand un avis parle d'un vrai problème** (HRP, hors sujet, phraséologie, clairances ou procédures non respectées, roulage trop rapide, instructions dangereuses, comportement), le site propose un signalement juste après l'envoi de l'avis. Le motif et le texte sont déjà remplis.
+- **Rien n'est envoyé tout seul** : la personne choisit « Envoyer le signalement » ou « Non, pas de signalement ».
+- Rien n'est proposé pour un simple conseil, un avis à 5 étoiles, ou si la personne a déjà signalé ce membre pour ce vol.
+- **Technique** : la détection se fait avec une liste de mots et de tournures (`lib/review_watch.py`), en français et en anglais. Elle peut manquer une phrase inhabituelle.
+- Un ATC repassé en mode pilote peut maintenant signaler le pilote d'un vol qu'il a contrôlé.
+
+## Aéroports, roulage, alignement et replays (30 décembre 2026)
+
+- **Pistes et taxiways qui disparaissaient** (Paris-CDG, Lyon…) : une seule demande ratée suffisait à vider l'aéroport, sans message. Le site réessaie maintenant tout seul, l'indique sur la carte et garde les plans déjà chargés. La limite de demandes est comptée par membre, et non plus par adresse internet.
+- **Liste des taxiways du roulage** : elle ne cite plus ceux que l'avion ne fait que croiser, et n'oublie plus ceux qu'il emprunte vraiment.
+- **Point d'attente avec deux branches** (Lyon A3) : pour s'aligner directement, l'avion prend la branche qui tourne dans le sens du décollage. Pour remonter la piste, il prend l'autre. Dans les deux cas, on peut maintenir ou décoller. La règle vaut pour tous les aéroports.
+- **Replays** : le tracé ne bouge plus quand on zoome ou dézoome pendant que l'avion vole. L'avion suivi reste au centre, et le zoom choisi est gardé.
+- **Décollage et atterrissage dans l'axe** : sur beaucoup d'aéroports, les coordonnées de piste de notre fichier (OurAirports) ne tombaient pas sur la piste dessinée (Aix 57 m, Athènes 57 m, Singapour 54 m, Toronto 53 m, Ajaccio 48 m). Environ 12 200 pistes sur 13 380 ont été recalées sur OpenStreetMap. L'alignement se termine exactement sur l'axe, un avion qui décolle loin sur la piste ne recule plus, et le vrai début de piste est pris en compte quand le seuil est décalé (Nice).
+- **Paris-CDG, terminal 1** : un morceau du parking restait vert avec le thème Noël. Les parkings et terminaux suivent maintenant les couleurs du thème, comme le fond de carte.
+- **Listes à choix** (points, motif, piste…) : la flèche n'est plus collée au bord droit, sur tout le site.
+
+## Audit des détails : les 24 points corrigés (30 décembre 2026)
+
+- **Replays, journal des vols** : quand un avion est déplacé, on lit de combien et par qui : « Avion déplacé · 5 NM en avant · par … », « 62 NM en arrière · recalé 12,5 NM avant FJR », « 350 m en avant » au sol. Une position proposée par l'ATC dit aussi la distance et la fréquence. Les anciens replays affichent une distance estimée (« environ 3,3 NM »). Un déplacement n'est plus lu comme une pointe de vitesse. Les noms techniques (« RW09L », « VIR09L ») ont disparu : on lit « piste 09L ».
+- **Heures** : « 48 min », « 1 h 30 » au lieu de « 0,8 h ». Notes et points avec une virgule. En anglais, avec un point.
+- **Fiche du vol** : en-tête plus court (les boutons d'action se voient sur un petit portable et sur téléphone), une seule ligne [Centrer sur l'avion] [Réduire], poste d'arrivée écrit en entier.
+- **Alerte du pilote** : sur ordinateur, elle reste sur la carte et ne recouvre plus la fiche.
+- **Notifications et badge** : le badge gagné s'affiche après la fermeture du panneau, plus en même temps.
+- **Recherche** : par ville, en français ou en anglais (Paris, Londres, Cologne…), par aéroport, code OACI, vol ou pilote.
+- **Carte** : villes en français (en anglais si le site est en anglais) ; le prochain point est toujours écrit ; les étiquettes évitent les bords et les boutons + et − ; roulage en vert clair, en route en bleu ; petite piste sans nom au milieu de Paris-CDG retirée. Sur téléphone, la carte s'ouvre sur son avion.
+- **Altitudes** : arrondies à 100 ft, en FL au-dessus de 5 000 ft, partout pareil.
+- **Textes** : plus de « (s) » ni de « Vous êtes à la place 1 », « facultatif » partout, titre de la page dans l'onglet du navigateur.
+- **Replay** : le bouton « Retour » ramène à la page d'où l'on vient.
+- **Administration** : si les données n'arrivent pas, un message et un bouton « Réessayer » remplacent la liste vide.
+- **Page Aéroports** (adresse `/airports`, dans aucun menu) : refaite comme les autres pages, avec la recherche par ville.
+- **Technique** : `lib/words.py`, `data/cities.json`, `GET /airports/search`, `lib/format.ts`, `lib/pageTitle.ts`. La liaison avec le bot n'a pas été modifiée.
+
+## Classement : les étoiles sont celles des avis (30 décembre 2026)
+
+- Les étoiles du classement comptaient les heures (une toutes les 10 h) et se confondaient avec celles des avis. Elles sont remplacées par les étoiles des avis, en doré, avec la moyenne et le nombre : « ★★★★★ 4,8 · 12 avis ». Une moyenne de 3,5 remplit trois étoiles et demie.
+- Sans avis, on lit « Pas d'avis », au classement comme sur le profil. La petite note à droite, en double, est retirée.
+- « Comment les points sont calculés » est réécrit ligne par ligne, avec une version pour les pilotes et une pour les ATC. Le calcul et les places ne changent pas.
+- **Technique** : `components/Rating.tsx`. Le champ `stars` reste envoyé par le serveur, car le bot peut le lire.

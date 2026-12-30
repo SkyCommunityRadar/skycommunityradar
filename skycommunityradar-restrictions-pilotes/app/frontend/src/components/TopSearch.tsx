@@ -24,14 +24,19 @@ export default function TopSearch() {
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const code = value.trim().toUpperCase();
-  const isIcao = /^[A-Z0-9]{4}$/.test(code);
 
-  const ap = useQuery<AirportRef>({
-    queryKey: ["airport-lookup", code],
-    queryFn: () => apiGet<AirportRef>(`/airports/lookup/${code}`),
-    enabled: open && isIcao,
+  // a city, the name of an airport or its code: asked once the typing pauses
+  const [asked, setAsked] = useState("");
+  useEffect(() => {
+    const t = window.setTimeout(() => setAsked(code), 180);
+    return () => window.clearTimeout(t);
+  }, [code]);
+  const aps = useQuery<AirportRef[]>({
+    queryKey: ["airport-search", asked],
+    queryFn: () => apiGet<AirportRef[]>(`/airports/search?q=${encodeURIComponent(asked)}`),
+    enabled: open && asked.length >= 2,
     staleTime: Infinity,
-    retry: false,
+    placeholderData: (prev) => prev,
   });
   const flights = useQuery<FlightsResponse>({
     queryKey: ["flights", "active"],
@@ -40,13 +45,15 @@ export default function TopSearch() {
   });
 
   const hits: Hit[] = [];
-  if (isIcao && ap.data) hits.push({ key: `ap-${ap.data.icao}`, icon: MapPin, code: ap.data.icao, text: ap.data.name, go: { ap: ap.data.icao } });
   if (code.length >= 2) {
     for (const f of flights.data?.flights ?? []) {
-      if (![f.callsign, f.departure, f.arrival].some((x) => x.toUpperCase().includes(code))) continue;
-      hits.push({ key: f.id, icon: Plane, code: f.callsign, text: `${f.departure} → ${f.arrival}`, go: { flight: { id: f.id, lat: f.position.lat, lon: f.position.lon } } });
-      if (hits.length >= 7) break;
+      if (![f.callsign, f.departure, f.arrival, f.pilot_name].some((x) => x.toUpperCase().includes(code))) continue;
+      hits.push({ key: f.id, icon: Plane, code: f.callsign, text: `${f.departure} → ${f.arrival} · ${f.pilot_name}`, go: { flight: { id: f.id, lat: f.position.lat, lon: f.position.lon } } });
+      if (hits.length >= 4) break;
     }
+    for (const a of aps.data ?? []) hits.push({ key: `ap-${a.icao}`, icon: MapPin, code: a.icao, text: a.name, go: { ap: a.icao } });
+    // the aircraft first when its callsign is being typed, otherwise the airport
+    if (!hits.some((h) => h.icon === Plane && h.code.startsWith(code))) hits.sort((a, b) => Number(a.icon === Plane) - Number(b.icon === Plane));
   }
   const at = Math.min(cursor, Math.max(0, hits.length - 1));
 
@@ -85,10 +92,10 @@ export default function TopSearch() {
   }, [open]);
 
   const hint =
-    code.length === 0 ? tr("Code OACI (ex. LFPG) ou indicatif d'un vol")
-    : isIcao && ap.isError && !hits.length ? errMsg(ap.error)
-    : isIcao && ap.isLoading ? tr("Recherche…")
-    : tr("Aucun résultat : un aéroport se cherche avec son code OACI de 4 caractères.");
+    code.length === 0 ? tr("Une ville, un aéroport, un code OACI ou un vol")
+    : aps.isError ? errMsg(aps.error)
+    : code.length < 2 || asked !== code || aps.isLoading ? tr("Recherche…")
+    : tr("Aucun résultat : essayez le nom de la ville ou le code OACI.");
 
   return (
     <div ref={box} className={cn("shrink-0 lg:min-w-0 lg:shrink lg:relative lg:flex-1 lg:transition-[max-width] lg:duration-300 lg:ease-out", open ? "lg:max-w-96" : "lg:max-w-72")} data-testid="top-search">
@@ -109,7 +116,7 @@ export default function TopSearch() {
           ref={input}
           value={value}
           onFocus={() => setOpen(true)}
-          onChange={(e) => { setValue(e.target.value.toUpperCase()); setOpen(true); }}
+          onChange={(e) => { setValue(e.target.value); setOpen(true); }}
           onKeyDown={(e) => {
             if (e.key === "Enter") pick(hits[at]);
             else if (e.key === "Escape") close();
@@ -118,14 +125,14 @@ export default function TopSearch() {
           }}
           placeholder={tr("Rechercher un aéroport ou un vol")}
           aria-label={tr("Rechercher un aéroport ou un vol")}
-          maxLength={10}
+          maxLength={40}
           autoComplete="off"
           spellCheck={false}
           className="min-w-0 flex-1 text-ellipsis bg-transparent text-base outline-none placeholder:text-muted-foreground sm:text-sm"
           data-testid="map-airport-search-input"
         />
         {open && (
-          <button type="button" onClick={close} className="shrink-0 rounded-full p-1 text-muted-foreground hover:text-foreground" title={tr("Fermer")} aria-label={tr("Fermer")}>
+          <button type="button" onClick={close} className="shrink-0 rounded-md p-1 text-muted-foreground hover:text-foreground" title={tr("Fermer")} aria-label={tr("Fermer")}>
             <X className="h-4 w-4" />
           </button>
         )}

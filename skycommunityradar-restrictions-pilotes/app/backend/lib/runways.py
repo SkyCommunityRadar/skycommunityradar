@@ -52,7 +52,7 @@ def runway_ends(icao: str) -> list[dict]:
             length_nm = (length_ft / FT_PER_NM) if length_ft else haversine_nm(alat, alon, blat, blon)
             tlat, tlon = offset(alat, alon, hdg, (disp or 0) / FT_PER_NM)
             out.append({"ident": ident, "lat": tlat, "lon": tlon, "hdg": round(hdg, 1), "end_lat": blat, "end_lon": blon,
-                        "length_nm": round(length_nm, 3), "elev_ft": elev})
+                        "length_nm": round(length_nm, 3), "disp_nm": round((disp or 0) / FT_PER_NM, 3), "elev_ft": elev})
     return out
 
 
@@ -178,7 +178,7 @@ def project_on_runway(rwy: dict, lat: float, lon: float) -> tuple[float, float]:
     dx, dy = bx - ax, by - ay
     L2 = dx * dx + dy * dy or 1e-12
     thr_to_end = haversine_nm(rwy["lat"], rwy["lon"], rwy["end_lat"], rwy["end_lon"])
-    t_min = min(0.0, 1.0 - float(rwy.get("length_nm") or 0) / thr_to_end) if thr_to_end > 0 else 0.0
+    t_min = min(0.0, 1.0 - float(rwy.get("length_nm") or 0) / thr_to_end, -float(rwy.get("disp_nm") or 0) / thr_to_end) if thr_to_end > 0 else 0.0
     t = max(t_min, min(1.0, ((px - ax) * dx + (py - ay) * dy) / L2))
     return ay + t * dy, (ax + t * dx) / k
 

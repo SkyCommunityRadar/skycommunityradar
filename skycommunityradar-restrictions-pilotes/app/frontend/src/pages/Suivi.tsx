@@ -1,3 +1,4 @@
+import { hours as hm } from "@/lib/format";
 import { useEffect, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -151,7 +152,7 @@ function MemberRow({ kind, m, start = false }: { kind: Kind; m: MemberActivity; 
         <span className={cn("justify-self-end whitespace-nowrap rounded-md border px-2 py-1 text-xs font-semibold md:justify-self-start", cls)} data-testid={`member-${m.id}-state`}>{label}</span>
         <div className="min-w-0 text-[13px]">
           <p className="font-semibold">{ago(st)}</p>
-          <p className="text-xs text-muted-foreground">{kind === "pilote" ? tr("{0} vol(s) sur 30 j · {1} au total", [m.flights_30d, m.flights_total]) : tr("{0} h de contrôle", [m.atc_hours])}</p>
+          <p className="text-xs text-muted-foreground">{kind === "pilote" ? tr(m.flights_30d > 1 ? "{0} vols sur 30 jours · {1} au total" : "{0} vol sur 30 jours · {1} au total", [m.flights_30d, m.flights_total]) : tr("{0} de contrôle", [hm(m.atc_hours)])}</p>
         </div>
         {canManage ? (
           <Button size="sm" variant="outline" aria-expanded={open} onClick={() => setOpen(!open)} data-testid={`member-${m.id}-manage`}>{tr("Gérer")}<ChevronDown className={cn("h-3.5 w-3.5 transition-transform duration-150", open && "rotate-180")} /></Button>

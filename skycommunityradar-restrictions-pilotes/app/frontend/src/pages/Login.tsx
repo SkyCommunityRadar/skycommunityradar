@@ -1,3 +1,4 @@
+import { usePageTitle } from "@/lib/pageTitle";
 import { lazy, Suspense } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
 import LangSwitch from "@/components/LangSwitch";
@@ -65,6 +66,7 @@ function RadarBackdrop() {
 }
 
 export default function Login() {
+  usePageTitle();
   const logo = useLogoSrc();
   const christmas = useThemeId() === "noel";
   const me = useMe();

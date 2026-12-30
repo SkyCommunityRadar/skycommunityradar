@@ -1,3 +1,4 @@
+import { usePageTitle } from "@/lib/pageTitle";
 import { Link } from "react-router-dom";
 
 import { tr } from "@/lib/i18n";
@@ -12,6 +13,7 @@ function S({ title, children }: { title: string; children: React.ReactNode }) {
 
 /** Public privacy notice (RGPD): what SkyRadar stores, why, for how long, and how to get it removed. */
 export default function Confidentialite() {
+  usePageTitle();
   return (
     <div className="min-h-dvh bg-[color:var(--sc-deep)] px-4 pb-10 pt-[calc(2.5rem+var(--sc-safe-top))]" data-testid="privacy-page">
       <article className="mx-auto max-w-2xl space-y-7">

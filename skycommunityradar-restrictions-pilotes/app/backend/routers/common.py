@@ -111,6 +111,7 @@ def summary(f: dict, now: datetime, ctx: Ctx | None = None) -> FlightSummary:
         handoff=transfer.reminder(f, ctx.positions, r, now) if r and r["user_id"] == ctx.user["id"] and ctx.is_controller else None,
         ceiling_ask=transfer.ask_state(f, ctx.user["id"], ctx.positions, r) if ctx and ctx.is_controller else None,
         call=pilot_notice.call_view(f, now) if ctx and ctx.is_controller and f["pilot_id"] != ctx.user["id"] and (ctx.is_admin or (r and r["user_id"] == ctx.user["id"])) else None,
+        atc_call=pilot_notice.atc_call_view(f, r, now) if ctx and f["pilot_id"] == ctx.user["id"] else None,
         transferred=transfer.last(f, ctx.positions, ctx.user, r, now) if ctx else None,
         **{k: v for k, v in plan_info(f).items() if k in ("dep_rwy", "arr_rwy")},
     )
@@ -315,6 +316,7 @@ def detail(f: dict, user: dict, now: datetime, ctx: Ctx) -> FlightDetail:
         direct_max=direct_limit(f, now) if active and may_act and user["role"] in ("atc", "instructeur", "admin")
         and f["phase"] in ("en_route", "approche") else None,
         can_call=active and may_act and ctx.is_controller and f["pilot_id"] != user["id"],
+        can_call_atc=active and owner and bool(r) and r["user_id"] != user["id"],
         pilot_notices=pilot_notice.given(f, now) if active and may_act and ctx.is_controller and f["pilot_id"] != user["id"] else [],
         ceiling_join=[{"to": p["callsign"], "frequency": p["frequency"], "fl": ceilings.of(p)} for p in pilot_entry(f, ctx.positions, now)]
         if active and f["pilot_id"] == user["id"] and user["role"] in ("pilote", "formation_pilote", "admin") else [],

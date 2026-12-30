@@ -382,15 +382,18 @@ def _control_step(now: datetime) -> float:
 
 
 async def record_controllers(now: datetime) -> None:
-    """Engine tick: remembers every controller who was responsible for a flight (profile « vols contrôlés »), and for
-    how long each flight was under control. Nobody controls their own flight."""
+    """Engine tick: remembers every controller who was responsible for a flight, whose part of it is finished
+    (« vols contrôlés », lib/atc_credit), and for how long each flight was under control. Nobody controls their own flight."""
+    from lib import atc_credit
     from lib.engine import ACTIVE, is_moving
     step = _control_step(now)
     positions = await online_positions(now)
-    if not positions:
-        return
-    async for f in db.flights.find({"phase": {"$in": ACTIVE}}, {"_id": 0}):
+    q = {} if positions else {"atc_parts.0": {"$exists": True}}  # nobody left: only the parts still in progress
+    async for f in db.flights.find({"phase": {"$in": ACTIVE}, **q}, {"_id": 0}):
         r = responsible(f, positions, now)
+        if part := atc_credit.advance(f, r, now):
+            if not (await db.flights.update_one({"id": f["id"], "phase": f["phase"]}, {"$set": part})).matched_count:
+                continue  # it has just changed (cancelled…): looked at again at the next tick
         if not r:
             continue
         if r["user_id"] != f["pilot_id"] and all(t["id"] != f["id"] for t in r.get("traffic") or []):  # lib/early_close

@@ -20,8 +20,13 @@ const WHEEL = 1 / 180; // zoom levels per pixel of wheel
 const PINCH = 1 / 35; // same, for a trackpad pinch (the browser sends it as a wheel with ctrl)
 const MAX_STEP = 0.9; // one event never zooms more than this
 
-/** `onFrame`: called after each step of the zoom, to keep everything drawn on the map in step with it. */
-export function smoothZoom(map: L.Map, box: HTMLElement, onFrame?: () => void) {
+interface Options {
+  onFrame?: () => void; // after each step of the zoom, to keep everything drawn on the map in step with it
+  onStart?: () => void; // a gesture begins
+  centre?: () => [number, number] | undefined; // aircraft followed by the map: it stays in the middle, instead of the place under the cursor
+}
+
+export function smoothZoom(map: L.Map, box: HTMLElement, { onFrame, onStart, centre: followed }: Options = {}) {
   const m = map as Inner;
   let target = 0, drawn = 0, frame = 0, last = 0, touched = 0;
   let at = L.point(0, 0), anchor = L.latLng(0, 0);
@@ -41,7 +46,8 @@ export function smoothZoom(map: L.Map, box: HTMLElement, onFrame?: () => void) {
     const rest = target - zoom;
     const z = Math.abs(rest) < 0.004 ? target : zoom + rest * (1 - Math.exp(-dt / EASE_MS));
     if (z !== zoom) {
-      const centre = m.unproject(m.project(anchor, z).subtract(at.subtract(m.getSize().divideBy(2))), z);
+      const at0 = followed?.();
+      const centre = at0 ? L.latLng(at0) : m.unproject(m.project(anchor, z).subtract(at.subtract(m.getSize().divideBy(2))), z);
       m._move(m._limitCenter(centre, z, m.options.maxBounds), z, { pinch: true, round: false });
       if (Math.abs(z - drawn) > REDRAW) {
         drawn = z;
@@ -59,6 +65,7 @@ export function smoothZoom(map: L.Map, box: HTMLElement, onFrame?: () => void) {
       m._stop(); // (not stop(), which also rounds the zoom and makes the map jump at each gesture)
       if (m._animatingZoom) m._onZoomTransitionEnd(); // the + / − buttons were still animating
       active = true;
+      onStart?.();
       drawn = m.getZoom();
       last = performance.now();
       m._moveStart(true, false);

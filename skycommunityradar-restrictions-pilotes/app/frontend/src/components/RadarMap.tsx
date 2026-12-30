@@ -42,7 +42,7 @@ if (glProto && !glProto.__guarded) {
   };
 }
 import { PHASE_COLORS, PHASE_LABELS } from "@/lib/phases";
-import { MAP_STYLE, applyMapTheme } from "@/lib/mapStyle";
+import { mapStyle, MAP_THEMES, applyMapTheme } from "@/lib/mapStyle";
 import { smoothZoom } from "@/lib/smoothZoom";
 import { MapCanvas } from "@/lib/mapCanvas";
 import { useThemeId } from "@/components/ThemeDecor";
@@ -99,6 +99,8 @@ interface Props {
   followAnimate?: boolean;
   /** the user dragged the map by hand (used to stop following the aircraft) */
   onUserPan?: () => void;
+  /** the user zooms with the wheel or the trackpad */
+  onUserZoom?: () => void;
   firs?: AirspaceFeature[];
   tracons?: AirspaceFeature[];
   atc?: AtcPosition[];
@@ -296,6 +298,8 @@ function acLabelSize(f: FlightSummary, radar: boolean): [number, number] {
     : [Math.max(f.callsign.length * 6.6 + (route + 1) * 5.4, status * 5.4) + 13, 27];
 }
 
+const ZOOM_BOX: Box = { x: 28, y: 45, w: 56, h: 90 }; // zoom buttons, top left
+
 /** Last positions of each aircraft since the site was opened, for the trail of the radar screen. */
 const history = new Map<string, L.LatLng[]>();
 
@@ -311,6 +315,7 @@ interface RouteItem {
   ll: L.LatLng;
   ends?: L.LatLng[]; // procedure: hidden when it is only a few pixels long
   prio: number;
+  next?: boolean; // the point the aircraft is flying to: announced in its panel, so always written
   calc?: boolean; // top of climb / descent: always written, the pilot looks for it
   w: number;
   at: number;
@@ -416,6 +421,19 @@ export function runwayEnds(lines: GroundLine[]): { label: string; lat: number; l
   return out;
 }
 
+/** A piece of runway without a name, away from every named runway of the airport (closed or never opened, as in the middle
+ * of Paris-CDG): not drawn. In line with a named runway, it is its end. An airfield without any name keeps everything. */
+function runwayPieces(lines: GroundLine[]): GroundLine[] {
+  const rwys = lines.filter((l) => l.kind === "runway");
+  const named = rwys.filter((l) => l.name && l.path.length > 1);
+  if (!named.length) return rwys;
+  return rwys.filter((l) => l.name || named.some((r) => {
+    const a = r.path[0], b = r.path[r.path.length - 1], k = Math.cos(rad(a[0]));
+    const x = (b[1] - a[1]) * k, y = b[0] - a[0], len = Math.hypot(x, y) || 1;
+    return l.path.every((q) => Math.abs((q[1] - a[1]) * k * y - (q[0] - a[0]) * x) / len < 0.0004);
+  }));
+}
+
 /** Content signature of a prop: effects below redraw only when the DATA changes, not when the parent re-renders
  * (the radar polls every 2 s and every pan re-renders the page — redrawing the airports each time froze the map). */
 const sig = (v: unknown) => JSON.stringify(v ?? null);
@@ -428,6 +446,9 @@ export default function RadarMap(p: Props) {
   const lastMouse = useRef<L.Point | null>(null);
   const markers = useRef<Map<string, L.Marker>>(new Map());
   const zooming = useRef(false); // from the first to the last image of a zoom
+  const followAt = useRef(p.followPos);
+  followAt.current = p.followPos;
+  const replayCanvas = useRef<InstanceType<typeof MapCanvas> | null>(null);
   const glides = useRef<Map<string, Animation>>(new Map()); // aircraft on their way to their new position
   const iconHtml = useRef<Map<string, string>>(new Map());
   const syncRef = useRef<() => void>(() => {});
@@ -516,6 +537,11 @@ export default function RadarMap(p: Props) {
       const d = f.id === cb.current.selectedId && !radar ? 50 : 26; // the selected aircraft has a halo
       return { x: pt.x, y: pt.y, w: d, h: d };
     });
+    taken.push(ZOOM_BOX);
+    const size = m.getSize();
+    /** Part of a box out of the screen, when the aircraft itself is in it. */
+    const cut = (b: Box, pt: L.Point) => pt.x < 0 || pt.y < 0 || pt.x > size.x || pt.y > size.y ? 0
+      : (Math.max(0, b.w / 2 - b.x) + Math.max(0, b.x + b.w / 2 - size.x)) * b.h + (Math.max(0, b.h / 2 - b.y) + Math.max(0, b.y + b.h / 2 - size.y)) * b.w;
     for (const v of cb.current.vectors ?? []) {
       const pt = v.path[0] && m.latLngToContainerPoint([v.path[0][0], v.path[0][1]]);
       if (pt) taken.push({ x: pt.x, y: pt.y + 21, w: v.label.length * 6.6, h: 12 });
@@ -569,7 +595,7 @@ export default function RadarMap(p: Props) {
       let best = { i: 0, bad: Infinity };
       for (const i of [before, ...spots.keys()]) { // the place already used first: labels do not jump around
         const box = { x: pt.x + spots[i][0], y: pt.y + spots[i][1], w: w + 4, h: h + 2 };
-        const bad = taken.reduce((n, o, k) => (k === own ? n : n + overlap(box, o)), 0) + tail.reduce((n, o) => n + overlap(box, o), 0);
+        const bad = taken.reduce((n, o, k) => (k === own ? n : n + overlap(box, o)), 0) + tail.reduce((n, o) => n + overlap(box, o), 0) + cut(box, pt);
         if (bad < best.bad) best = { i, bad };
         if (bad === 0) break;
       }
@@ -636,7 +662,7 @@ export default function RadarMap(p: Props) {
       const spots: Pos[] = [[0, -gap - h / 2], [0, gap + h / 2], [gap + w / 2, 0], [-gap - w / 2, 0], [gap + w / 2, -11], [-gap - w / 2, -11], [gap + w / 2, 11], [-gap - w / 2, 11],
         [gap + w / 2, -24], [-gap - w / 2, -24], [gap + w / 2, 24], [-gap - w / 2, 24], [0, -gap - 20], [0, gap + 20]];
       // an aircraft parked at the airport takes the place around it: the code goes further out
-      const must = it.kind === "apt" || it.calc; // the aircraft over the point (TOD just passed) must not hide its name
+      const must = it.kind === "apt" || it.calc || it.next; // the aircraft over the point (TOD just passed) must not hide its name
       if (must) for (const d of [30, 44, 60]) spots.push([0, d], [0, -d], [d + w / 2, 0], [-d - w / 2, 0], [d + w / 2, d], [-d - w / 2, d], [d + w / 2, -d], [-d - w / 2, -d]);
       const order = it.at < 8 ? [it.at, ...spots.keys()] : [...spots.keys()]; // a far place is only kept while nothing nearer is free
       // the airport code is above the line: with no free spot it may cross the line, never another name
@@ -645,7 +671,7 @@ export default function RadarMap(p: Props) {
         if (taken.some((o) => overlap(box, o) > 0) || (n < order.length && line.some(([a, b]) => crosses(a, b, box, 2.5)))) continue;
         // a name nearer to another diamond than to its own would be read as the name of that one
         const own = away(box, pt);
-        if (it.kind === "fix" && !(it.calc && n >= order.length) && diamonds.some((q) => q !== pt && away(box, q) < own + 3)) continue;
+        if (it.kind === "fix" && !(must && n >= order.length) && diamonds.some((q) => q !== pt && away(box, q) < own + 3)) continue;
         named = true;
         it.at = i;
         taken.push(box);
@@ -698,8 +724,7 @@ export default function RadarMap(p: Props) {
       for (const { layer, fill } of zones.current) layer.setStyle({ fillOpacity: near ? fill * 0.4 : fill });
     }
     const size = m.getSize();
-    const taken: Box[] = [{ x: 28, y: 45, w: 56, h: 90 }]; // zoom buttons
-    taken.push(...placeLabels(m)); // aircraft and their labels
+    const taken: Box[] = placeLabels(m); // zoom buttons, aircraft and their labels
     placeRoute(m, taken);
     const airports = new Map<AtcTag, Box>();
     for (const t of atcTags.current) {
@@ -810,7 +835,7 @@ export default function RadarMap(p: Props) {
       fallback.bringToBack();
     };
     try {
-      const gl = L.maplibreGL({ style: MAP_STYLE, interactive: false }).addTo(m);
+      const gl = L.maplibreGL({ style: mapStyle(), interactive: false }).addTo(m);
       glLayer = gl;
       let errors = 0;
       const glMap = gl.getMaplibreMap();
@@ -926,9 +951,13 @@ export default function RadarMap(p: Props) {
       const r = box.getBoundingClientRect();
       pinch = { zoom: m.getZoom(), at: L.point(g.clientX - r.left, g.clientY - r.top) };
     };
-    const zoomer = smoothZoom(m, box, () => {
-      if (canvas.cost < 6) canvas.refresh(); // light enough: drawn again at each image, never stretched
-      glRef.current?.redraw(); // the base map is drawn in the same image as the rest, not one image later
+    const zoomer = smoothZoom(m, box, {
+      onFrame: () => {
+        for (const c of [canvas, replayCanvas.current]) if (c && c.cost < 6) c.refresh(); // light enough: drawn again at each image, never stretched
+        glRef.current?.redraw(); // the base map is drawn in the same image as the rest, not one image later
+      },
+      onStart: () => cb.current.onUserZoom?.(),
+      centre: () => followAt.current,
     });
     const onGestureChange = (e: Event) => {
       if (!pinch) return;
@@ -972,7 +1001,7 @@ export default function RadarMap(p: Props) {
         /* already detached */
       }
       m.remove();
-      replaySvg.current = null;
+      replayCanvas.current = null;
       map.current = null;
       glRef.current = null;
       mk.clear();
@@ -986,9 +1015,13 @@ export default function RadarMap(p: Props) {
   }, [p.focusKey]);
 
   useEffect(() => {
-    const fp = p.followPos;
-    // while the zoom glides, the map is left alone: the next position centres it again
-    if (map.current && fp && !(map.current as L.Map & { _animatingZoom?: boolean })._animatingZoom) map.current.panTo(fp, p.followAnimate === false ? { animate: false } : { animate: true, duration: 1 });
+    const fp = p.followPos, m = map.current;
+    if (!m) return;
+    m.options.touchZoom = fp ? "center" : true; // two fingers: around the aircraft followed
+    // during a zoom the aircraft is kept in the middle by lib/smoothZoom: recentring too made the route jump
+    if (!fp || zooming.current || (m as L.Map & { _animatingZoom?: boolean })._animatingZoom) return;
+    // not panTo: it also rounds the zoom, and the map moved once more after each gesture
+    m.panBy(m.latLngToContainerPoint(fp).subtract(m.getSize().divideBy(2)), p.followAnimate === false ? { animate: false } : { animate: true, duration: 1 });
   }, [p.followPos?.[0], p.followPos?.[1]]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -1033,11 +1066,13 @@ export default function RadarMap(p: Props) {
     const addLabel = (l: Omit<GroundLabel, "marker">) => twyLabels.current.push(l);
     const hl = p.highlightGates ?? [];
     runways.current = [];
+    // same colours as the base map: it is the one that shows the aprons missing from our data (LFPG terminal 1, X and Y)
+    const ground = MAP_THEMES[theme] ?? MAP_THEMES.standard;
     for (const ap of p.grounds ?? []) {
       for (const ar of ap.areas ?? []) {
-        L.polygon(ar.path as [number, number][], { stroke: false, fillColor: ar.kind === "terminal" ? "#2A3142" : "#222838", fillOpacity: 1, interactive: false }).addTo(a);
+        L.polygon(ar.path as [number, number][], { stroke: false, fillColor: ar.kind === "terminal" ? ground.terminal : ground.apron, fillOpacity: 1, interactive: false }).addTo(a);
       }
-      const rwys = ap.lines.filter((l) => l.kind === "runway");
+      const rwys = runwayPieces(ap.lines);
       const taxis = ap.lines.filter((l) => l.kind !== "runway");
       for (const ln of taxis) {
         const lane = ln.kind === "taxilane";
@@ -1144,7 +1179,7 @@ export default function RadarMap(p: Props) {
     syncRef.current();
     // eslint-disable-next-line react-hooks/exhaustive-deps
     declutterRef.current();
-  }, [groundSig(p.grounds), sig(p.highlightGates), sig(p.draftPoints), !!p.onHoldingClick, !!p.onTaxiwayClick, !!p.onGateClick, p.selectedHolding?.lat, p.selectedHolding?.lon]);
+  }, [theme, groundSig(p.grounds), sig(p.highlightGates), sig(p.draftPoints), !!p.onHoldingClick, !!p.onTaxiwayClick, !!p.onGateClick, p.selectedHolding?.lat, p.selectedHolding?.lon]);
 
   // airspaces (VATSIM community data) + open SkyCommunity ATC positions
   useEffect(() => {
@@ -1282,14 +1317,16 @@ export default function RadarMap(p: Props) {
         routeItems.current.push({ ...it, marker, at: 0, w: chars * 6.7 + 4 });
       };
       const flown = p.flownIndex ?? -1;
+      const built = (w: Waypoint) => w.kind === "rwy" || w.kind === "ppos" || w.kind === "apt"; // construction points of the line, not real fixes
+      const nextAt = flown < 0 ? -1 : route.findIndex((w, i) => i > flown && i < last && !built(w));
       route.forEach((w, i) => {
         const ll = L.latLng(w.lat, w.lon);
         if (i === 0 || i === last) return add({ kind: "apt", ll, prio: 0, icao: w.ident }, `<svg width="12" height="12" viewBox="-6 -6 12 12"><circle r="4"/></svg><b data-testid="route-airport-${esc(w.ident)}">${esc(w.ident)}</b>`, w.ident.length * 1.2);
-        if (w.kind === "rwy" || w.kind === "ppos" || w.kind === "apt") return; // construction points of the line, not real fixes
+        if (built(w)) return;
         const color = i <= parts.sidEnd && parts.sid ? ROUTE_COLORS.sid : i >= parts.starStart && parts.star ? ROUTE_COLORS.star : ROUTE_COLORS.cruise;
         const calc = w.kind === "ltlg" || w.ident === "TOC" || w.ident === "TOD"; // top of climb / descent: stays written before, on and after the aircraft
-        const prio = calc ? 0.5 : i === flown + 1 && flown >= 0 ? 1 : (i === parts.sidEnd && parts.sid) || (i === parts.starStart && parts.star) ? 3 : i <= flown ? 5 : 4;
-        add({ kind: "fix", ll, prio, calc },
+        const prio = i === nextAt ? 0.4 : calc ? 0.5 : (i === parts.sidEnd && parts.sid) || (i === parts.starStart && parts.star) ? 3 : i <= flown ? 5 : 4;
+        add({ kind: "fix", ll, prio, calc, next: i === nextAt },
           `<svg width="12" height="12" viewBox="-6 -6 12 12" style="--rc:${color}"><path d="M0 -4.6L4.6 0L0 4.6L-4.6 0Z"/></svg><b class="${i <= flown ? "rt-past" : ""}${calc ? " rt-calc" : ""}">${esc(w.ident)}</b>`, w.ident.length);
       });
       for (const [name, from, to, color] of [[parts.sid, 0, parts.sidEnd, ROUTE_COLORS.sid], [parts.star, parts.starStart, last, ROUTE_COLORS.star]] as const) {
@@ -1485,9 +1522,8 @@ export default function RadarMap(p: Props) {
       el.style.zIndex = "590";
       el.style.pointerEvents = "none";
     }
-    return { pane: "replay", renderer: (replaySvg.current ??= L.svg({ pane: "replay" })), interactive: false, smoothFactor: 0.6 };
+    return { pane: "replay", renderer: (replayCanvas.current ??= new MapCanvas({ pane: "replay", padding: 0.5 })), interactive: false, smoothFactor: 0.6 };
   };
-  const replaySvg = useRef<L.Renderer | null>(null);
   useEffect(() => {
     const g = layers.current.trail, m = map.current;
     if (!g || !m) return;

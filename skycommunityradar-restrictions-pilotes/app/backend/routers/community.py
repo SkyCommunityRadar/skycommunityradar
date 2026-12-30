@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from pymongo.errors import DuplicateKeyError
 
-from lib import atc_levels, atc_week, badges, companies, meetings, planning_order, shop
+from lib import atc_levels, atc_week, badges, companies, meetings, planning_order, review_watch, shop
 from lib.auth import is_creator, require
 from lib.db import db, set_world, world
 from lib.discord_roles import access_of, held_roles
@@ -16,7 +16,7 @@ from lib.engine import aware, utcnow
 from lib.hours import PROJECTION as HOURS_PROJECTION, counted_hours, counts, running_atc
 from lib.events import log_event
 from models.schemas import (HistoryEntry, Interaction, PublicProfile, PublicReview, Review, ReviewDecisionIn,
-                            ReviewIn)
+                            ReviewIn, ReviewSent)
 from routers.common import avatar_url
 
 router = APIRouter(tags=["community"])
@@ -99,7 +99,7 @@ async def my_interactions(user: dict = Depends(require("review:write"))):
     return await _interactions(user)
 
 
-@router.post("/reviews", response_model=Review)
+@router.post("/reviews", response_model=ReviewSent)
 async def create_review(body: ReviewIn, user: dict = Depends(require("review:write"))):
     if len(" ".join(body.comment.split())) < COMMENT_MIN:
         raise HTTPException(422, f"Le commentaire est obligatoire ({COMMENT_MIN} caractères au minimum) : donnez au moins un conseil utile.")
@@ -120,7 +120,11 @@ async def create_review(body: ReviewIn, user: dict = Depends(require("review:wri
         raise HTTPException(409, "Vous avez déjà laissé un avis pour cette interaction.")
     await log_event("avis", "Avis publié" if doc["status"] == "accepted" else "Avis soumis (en attente de modération)", user, None,
                     f"{match.callsign} → {match.target_name} : {body.rating}/5")
-    return Review(**doc)
+    # a complaint the community reports, and no report made during the flight: offered to its author, never sent alone
+    about = review_watch.detect(body.comment, body.rating, match.target_role)
+    if about and await db.reports.find_one({"author_id": user["id"], "target_id": match.target_id, "flight_id": match.flight_id}, {"_id": 1}):
+        about = []
+    return ReviewSent(**doc, report=about)
 
 
 @router.get("/admin/reviews", response_model=list[Review])
@@ -169,7 +173,7 @@ async def public_profile(user_id: str, user: dict = Depends(require("flight:read
     from routers.leaderboard import LEVELS_ATC, level_for, next_level  # local import: avoids a cycle
     atc_hours = ((u.get("atc_seconds") or 0) + (await running_atc(user_id)).get(user_id, 0)) / 3600
     reviews = await db.reviews.find({"target_id": user_id, "status": "accepted"}, {"_id": 0}).sort("created_at", -1).to_list(50)
-    controlled = await atc_levels.controlled_ids(user_id)  # finished flights of others
+    controlled = await atc_levels.controlled_ids(user_id)  # flights of others, their part finished
     company, m = await companies.membership(user_id)
     if company:
         company = {**companies.card(company), "ceo": company["ceo_id"] == user_id, "joined_at": aware(m["joined_at"]).isoformat(),
@@ -208,7 +212,7 @@ async def user_flights(user_id: str, user: dict = Depends(require("flight:read")
     for f in docs:
         off, on = aware(f.get("block_off_at")), aware(f.get("block_on_at"))
         out.append(HistoryEntry(id=f["id"], callsign=f["callsign"], pilot_id=f["pilot_id"], pilot_name=f["pilot_name"],
-                                aircraft_type=f["aircraft_type"], departure=f["departure"], arrival=f["arrival"],
+                                aircraft_type=f.get("aircraft_type") or "?", departure=f["departure"], arrival=f["arrival"],
                                 phase=f["phase"], departed_at=off, arrived_at=on,
                                 duration_min=int((on - off).total_seconds() // 60) if off and on else None,
                                 created_at=aware(f["created_at"])))
@@ -232,7 +236,7 @@ async def history(q: str = Query("", max_length=40), status: str = Query("all", 
     for f in docs:
         off, on = aware(f.get("block_off_at")), aware(f.get("block_on_at"))
         out.append(HistoryEntry(id=f["id"], callsign=f["callsign"], pilot_id=f["pilot_id"], pilot_name=f["pilot_name"],
-                                aircraft_type=f["aircraft_type"], departure=f["departure"], arrival=f["arrival"],
+                                aircraft_type=f.get("aircraft_type") or "?", departure=f["departure"], arrival=f["arrival"],
                                 phase=f["phase"], departed_at=off, arrived_at=on,
                                 duration_min=int((on - off).total_seconds() // 60) if off and on else None,
                                 created_at=aware(f["created_at"])))

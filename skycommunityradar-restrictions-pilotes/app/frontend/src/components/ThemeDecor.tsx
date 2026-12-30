@@ -19,9 +19,9 @@ export default function ThemeDecor() {
   if (!preview) return null;
   const label = THEMES.find((t) => t.id === preview)?.label ?? preview;
   return (
-    <div className="fixed bottom-20 left-1/2 z-[1000] flex -translate-x-1/2 items-center gap-3 rounded-full border border-amber-400/60 bg-black/85 px-4 py-2 text-xs text-amber-100 shadow-xl md:bottom-6" data-testid="theme-preview-banner">
+    <div className="fixed bottom-20 left-1/2 z-[1000] flex -translate-x-1/2 items-center gap-3 rounded-lg border border-amber-400/60 bg-black/85 px-4 py-2 text-xs text-amber-100 shadow-xl md:bottom-6" data-testid="theme-preview-banner">
       <span>{tr("Aperçu du thème {0} : visible seulement dans cet onglet", [tr(label)])}</span>
-      <button type="button" onClick={() => setThemePreview(null)} className="rounded-full bg-amber-400 px-3 py-1 font-semibold text-black hover:bg-amber-300" data-testid="theme-preview-exit">
+      <button type="button" onClick={() => setThemePreview(null)} className="rounded-md bg-amber-400 px-3 py-1 font-semibold text-black hover:bg-amber-300" data-testid="theme-preview-exit">
         {tr("Quitter l'aperçu")}
       </button>
     </div>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowUp, BellRing, Check, Map as MapIcon, SquareParking, Volume2, VolumeX, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -11,8 +12,9 @@ import { apiGet, apiPost } from "@/lib/api";
 import { noticeText } from "@/components/PilotNotices";
 import { flText } from "@/components/Transfer";
 import { chime, DEFAULT_VOLUME, getVolume, setVolume, unlockOnFirstClick } from "@/lib/alertSound";
-import BeatWorker from "@/lib/beat.worker?worker";
-import { useFlightMutation } from "@/lib/hooks";
+import RecalForm, { type Recal } from "@/components/RecalForm";
+import { useBeat, useOnlyTab } from "@/lib/alarm";
+import { errMsg, useFlightMutation } from "@/lib/hooks";
 import type { AtcMove, FlightDetail, PilotNoticeItem } from "@/lib/types";
 import { toward, tr } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -25,7 +27,7 @@ interface NextStep {
   version: number;
   controlled: boolean;
   codes: string[];
-  tone: "now" | "when" | "call";
+  tone: "now" | "when" | "call" | "check";
   push_dir: string | null;
   to: string | null;
   runway: { backtrack: boolean; takeoff: boolean } | null; // chosen by the controller at the holding point
@@ -33,10 +35,11 @@ interface NextStep {
   move?: AtcMove; // place proposed by the controller, or aircraft already moved
   notices?: PilotNoticeItem[]; // instructions and changes of frequency not answered yet
   call?: { id: string; by: string; frequency: string | null }; // the controller no longer hears the pilot
+  recal?: Recal; // ten minutes in flight without checking the place of the aircraft
 }
 
 // seconds after the first alert: the controller may confirm instead of the pilot after one minute
-const REMIND = { now: [30, 60, 180, 420], when: [120, 420], call: [12, 24, 36, 48, 60, 90, 120, 180, 240, 300] };
+const REMIND = { now: [30, 60, 180, 420], when: [120, 420], check: [240], call: [12, 24, 36, 48, 60, 90, 120, 180, 240, 300] };
 const TITLE = "SkyRadar";
 // kept outside: every page of the site has its own banner, changing page must not ring again
 const alarm = { key: "", at: 0, done: 0, later: false };
@@ -55,6 +58,7 @@ const FREE: Record<string, { backtrack: boolean; takeoff: boolean }> = {
 
 function explain(s: NextStep): string {
   const code = s.codes[0];
+  if (s.recal) return tr("Comparez avec votre simulateur. Votre avion continue sa route en attendant.");
   if (s.call) return s.call.frequency ? tr("Revenez sur {0} : votre contrôleur ne vous entend plus.", [s.call.frequency]) : tr("Revenez en vocal : votre contrôleur ne vous entend plus.");
   if (s.notices) return s.notices.length > 1 ? tr("À faire dans votre simulateur, puis confirmez.") : [s.notices[0].by, tr("À faire dans votre simulateur, puis confirmez.")].filter(Boolean).join(" · ");
   if (s.move && !s.move.pending) return tr("Est-il au bon endroit sur la carte ?");
@@ -73,23 +77,6 @@ function explain(s: NextStep): string {
   return [where, when].filter(Boolean).join(" · ");
 }
 
-/** Only one tab of the site rings. */
-function useOnlyTab() {
-  const mine = useRef(!navigator.locks);
-  useEffect(() => {
-    if (!navigator.locks) return;
-    const stop = new AbortController();
-    let free = () => {};
-    navigator.locks.request("sc-pilot-alert", { signal: stop.signal }, () => {
-      if (stop.signal.aborted) return;
-      mine.current = true;
-      return new Promise<void>((r) => { free = r; });
-    }).catch(() => {});
-    return () => { mine.current = false; stop.abort(); free(); };
-  }, []);
-  return mine;
-}
-
 /** The pilot is busy in the simulator: a sound, a banner on every page and the title of the tab say that a step of the
  * flight waits for them, then remind them. */
 export default function PilotAlert() {
@@ -97,7 +84,7 @@ export default function PilotAlert() {
   const sound = useRef<"on" | "off" | null>(null); // did the last alert ring here? null: not known, or another tab rings
   const q = useQuery<NextStep | null>({ queryKey: ["next-step"], queryFn: () => apiGet(`/flights/next-step${sound.current ? `?sound=${sound.current}` : ""}`), staleTime: 0 });
   const { refetch } = q;
-  const ringing = useOnlyTab();
+  const ringing = useOnlyTab("sc-pilot-alert");
   const [later, show] = useState(alarm.later ? alarm.key : null); // « Plus tard »: hidden until the next reminder
   const setLater = (k: string | null) => { alarm.later = !!k; show(k); };
   const [sure, setSure] = useState<string | null>(null); // take-off waiting for a second click
@@ -105,7 +92,6 @@ export default function PilotAlert() {
   const [refused, setRefused] = useState(false); // sound still refused by the browser
   const step = q.data ?? null;
   const m = useFlightMutation(step?.flight_id);
-  const beat = useRef(() => {});
 
   useEffect(() => unlockOnFirstClick(), []);
   useEffect(() => {
@@ -125,29 +111,16 @@ export default function PilotAlert() {
     void chime(again).then((ok) => { sound.current = ok && getVolume() ? "on" : "off"; setRefused(!ok); });
     if (getVolume()) navigator.vibrate?.(again ? [200, 100, 200, 100, 200] : [200]);
   };
-  useEffect(() => {
-    beat.current = () => {
-      void refetch();
-      if (!step || alarm.key !== step.key) return;
-      const due = REMIND[step.tone][alarm.done];
-      if (due !== undefined && Date.now() - alarm.at >= due * 1000) {
-        alarm.done += 1;
-        setLater(null);
-        ring(step.tone === "call" ? "call" : step.tone === "now");
-      }
-    };
-  });
-  useEffect(() => {
-    let w: Worker | null = null;
-    let t = 0;
-    try {
-      w = new BeatWorker();
-      w.onmessage = () => beat.current();
-    } catch {
-      t = window.setInterval(() => beat.current(), 5000);
+  useBeat(() => {
+    void refetch();
+    if (!step || alarm.key !== step.key) return;
+    const due = REMIND[step.tone][alarm.done];
+    if (due !== undefined && Date.now() - alarm.at >= due * 1000) {
+      alarm.done += 1;
+      setLater(null);
+      ring(step.tone === "call" ? "call" : step.tone === "now");
     }
-    return () => { w?.terminate(); window.clearInterval(t); };
-  }, []);
+  });
 
   const key = step?.key;
   useEffect(() => {
@@ -211,6 +184,15 @@ export default function PilotAlert() {
     );
   };
 
+  // the place of the aircraft: right, or the distance read in the simulator
+  const checked = useMutation({ mutationFn: () => apiPost(`/flights/${step!.flight_id}/position-ok`), onSuccess: () => { toast.success(tr("Merci, position confirmée")); }, onError: (e) => { toast.error(errMsg(e)); }, onSettled: () => { void refetch(); } });
+  const recal = (index: number, nm: number, text: string) => m.mutate({
+    fn: async () => {
+      const f = await apiGet<FlightDetail>(`/flights/${step!.flight_id}`); // saved by the engine since: the version of now
+      return apiPost<FlightDetail>(`/flights/${f.id}/nudge`, { from_index: index, from_nm: nm, version: f.version });
+    },
+    success: text,
+  }, { onSettled: () => void refetch() });
   const see = () => {
     const to = step?.move?.pending;
     if (!to) return void nav("/", { state: { show: step!.flight_id } satisfies RadarTarget });
@@ -239,7 +221,8 @@ export default function PilotAlert() {
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 30 }}
           transition={{ type: "spring", stiffness: 380, damping: 32 }}
-          className={cn("fixed inset-x-2 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-[700] mx-auto max-w-xl rounded-xl border-2 bg-[color:var(--sc-panel)] p-3 shadow-2xl md:bottom-5",
+          className={cn("fixed inset-x-2 lg:left-[calc(var(--sc-menu-w,0px)+0.5rem)] lg:right-[calc(var(--sc-panel-w,0px)+0.5rem)] bottom-[calc(4.25rem+env(safe-area-inset-bottom))] mx-auto max-w-xl rounded-xl border-2 bg-[color:var(--sc-panel)] p-3 shadow-2xl md:bottom-5",
+            step.tone === "call" ? "z-[820]" : "z-[700]", // the controller calls: even in front of the window of the reviews
             urgent ? "border-red-500" : now ? "border-amber-400" : "border-[color:var(--sc-accent)]")}
           data-testid="pilot-alert"
           data-tone={step.tone}
@@ -249,7 +232,7 @@ export default function PilotAlert() {
               <BellRing className={cn("h-5 w-5", now && "motion-safe:animate-pulse")} />
             </span>
             <div className="min-w-0 flex-1 leading-tight">
-              <p className="text-[15px] font-bold">{step.ceiling?.wait ? tr("Dites quand vous êtes au {0} ou en dessous", [flText(step.ceiling.fl)]) : step.ceiling ? tr("Êtes-vous au {0} ou en dessous ?", [flText(step.ceiling.fl)]) : step.call ? tr("{0} vous appelle !", [step.call.by]) : step.notices ? (step.notices.length > 1 ? tr("{0} consignes à suivre", [step.notices.length]) : noticeText(step.notices[0])) : step.move ? (step.move.pending ? tr("{0} veut replacer votre avion", [step.move.by]) : tr("{0} a replacé votre avion", [step.move.by])) : step.runway ? runwayText(step.runway, step.key.includes(":alignement:")) : tr(TITLES[step.codes[0]] ?? "Une étape vous attend")}</p>
+              <p className="text-[15px] font-bold">{step.ceiling?.wait ? tr("Dites quand vous êtes au {0} ou en dessous", [flText(step.ceiling.fl)]) : step.ceiling ? tr("Êtes-vous au {0} ou en dessous ?", [flText(step.ceiling.fl)]) : step.recal ? tr("Votre avion est-il au bon endroit ?") : step.call ? tr("{0} vous appelle !", [step.call.by]) : step.notices ? (step.notices.length > 1 ? tr("{0} consignes à suivre", [step.notices.length]) : noticeText(step.notices[0])) : step.move ? (step.move.pending ? tr("{0} veut replacer votre avion", [step.move.by]) : tr("{0} a replacé votre avion", [step.move.by])) : step.runway ? runwayText(step.runway, step.key.includes(":alignement:")) : tr(TITLES[step.codes[0]] ?? "Une étape vous attend")}</p>
               <p className="mt-0.5 text-sm text-muted-foreground"><span className="font-mono font-semibold text-foreground">{step.callsign}</span> · {explain(step)}</p>
             </div>
             <button type="button" onClick={() => setVolume(muted ? DEFAULT_VOLUME : 0)} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground"
@@ -268,7 +251,8 @@ export default function PilotAlert() {
           {step.move && (
             <Button type="button" variant="outline" className="mt-3 h-10 w-full" onClick={see} data-testid="pilot-alert-see"><MapIcon className="h-4 w-4" /> {tr("Voir la position sur la carte")}</Button>
           )}
-          <div className={cn("mt-3 grid gap-2", step.move || (step.ceiling && !step.ceiling.wait) ? "grid-cols-2" : step.codes.length > 1 && "sm:grid-cols-2")}>
+          {step.recal && <RecalForm key={step.flight_id} recal={step.recal} pending={m.isPending || checked.isPending} onOk={() => checked.mutate()} onMove={recal} />}
+          <div className={cn("mt-3 grid gap-2", step.recal && "hidden", step.move || (step.ceiling && !step.ceiling.wait) ? "grid-cols-2" : step.codes.length > 1 && "sm:grid-cols-2")}>
             {step.codes.map((code, i) => {
               const Icon = code === "choose_gate" ? SquareParking : code === "below_no" ? ArrowUp : code === "move_ok" || code === "below_yes" || code === "ack" ? Check : code === "move_no" ? X : ICONS[code === "remonter_decoller" ? "decollage" : code] ?? BellRing;
               return (

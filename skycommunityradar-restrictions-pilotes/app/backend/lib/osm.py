@@ -91,7 +91,10 @@ async def _aerodrome_bbox(client: httpx.AsyncClient, icao: str, lat: float, lon:
 async def _fetch_raw(icao: str, lat: float, lon: float, known: list[float] | None = None) -> tuple[dict, tuple[float, float, float, float]]:
     async with httpx.AsyncClient(timeout=70, headers={"User-Agent": UA}) as client:
         bbox = tuple(known) if known else await _aerodrome_bbox(client, icao, lat, lon) or _box(lat, lon)
-        return await _post(client, _query(bbox)), bbox
+        raw = await _post(client, _query(bbox))
+    if raw.get("remark"):  # cut short by the server: half an airport must never be saved
+        raise HTTPException(503, "OpenStreetMap (Overpass) est momentanément saturé (réponse incomplète). Réessayez dans une minute.")
+    return raw, bbox
 
 
 def _name(tags: dict) -> str:
@@ -105,11 +108,30 @@ _TWY_CODE = re.compile(r"^[A-Za-z]{1,3}\d{0,3}[A-Za-z]?$")
 _RWY_PART = re.compile(r"^(?:RWY\s*)?(?:\d{2}[LRC]?|[A-Z]\d{2}[LRC])$")  # 28L, W28L, RWY 09 : un morceau de nom qui désigne une piste
 
 
+# names really used on the charts besides the plain codes: « Link 28 » (EGLL), « N8 ORANGE » (EDDF), « Inner » (LSGG)
+_COLOURS = {"orange", "blue", "bleu", "red", "rouge", "green", "vert", "yellow", "jaune"}
+_SIDES = {"north", "south", "east", "west", "nord", "sud", "est", "ouest"}
+_TWY_LINK = re.compile(r"^(?:Link|Exit)\s+([A-Za-z]{0,2}\d{0,3})$", re.I)
+_TWY_PART = re.compile(r"^([A-Za-z]{1,3}\d{0,3}[A-Za-z]?)[\s/-]+(?:Axe\s+)?([A-Za-z]{3,6})$", re.I)
+
+
+def _chart_name(name: str) -> str:
+    if name.lower() in {"inner", "outer"} | _COLOURS:
+        return name.capitalize()
+    if m := _TWY_LINK.match(name):
+        return f"Link {m[1]}" if m[1].isdigit() or name.lower().startswith("link") else m[1].upper()
+    if (m := _TWY_PART.match(name)) and m[2].lower() in _COLOURS | _SIDES:
+        return f"{m[1].upper()} {m[2].capitalize()}"
+    return ""
+
+
 def clean_ground_name(raw: str | None) -> str:
     """Nom affiché d'un taxiway / point d'attente : « T (2) » et « W28L/ T » deviennent « T ».
     Un nom fait uniquement de pistes (« 06L/24R ») est gardé, c'est le nom réel d'un point d'attente."""
     name = _PAREN_N.sub("", (raw or "").strip()).strip()
     name = re.sub(r"^(Taxiway|Taxilane|TWY)\s+", "", name, flags=re.I).strip()
+    if chart := _chart_name(name):
+        return chart
     if "/" in name:
         parts = [_PAREN_N.sub("", x).strip() for x in name.split("/")]
         kept = [x for x in parts if x and not _RWY_PART.match(x.upper())]
@@ -376,6 +398,10 @@ def apron_stands(areas: list[dict], lines: list[dict], real: list[dict], usable)
     return out
 
 
+CROSSED_M = 40.0  # shorter than this on a taxiway that goes on: only crossed
+BESIDE_M = 22.0  # a curve without a name follows a taxiway while it is this close to its line
+PROLONGED_M = 80.0  # a taxiway goes on without its name on the map: given only when followed at least this far
+NEAR_CELL_M = 60.0
 EXIT_M = 400.0  # a stand is joined to a taxiway at most this far
 WALL_COST = 8.0  # one metre through a building counts as much as this many metres outside
 
@@ -436,6 +462,7 @@ class Graph:
         self.has_walls = walls is not None
         self._exits: dict[str, tuple[float, float] | None] = {}
         self.coords = {int(n[0]): (n[1], n[2]) for n in doc["nodes"]}
+        self.lat0 = next(iter(self.coords.values()))[0] if self.coords else 0.0
         self.adj: dict[int, list[tuple[int, float, str]]] = {n: [] for n in self.coords}
         self.kind: dict[tuple[int, int], str] = {}
         for a, b, name, kind in doc["edges"]:
@@ -449,12 +476,44 @@ class Graph:
         self.gates = {g["ref"]: g for g in doc["gates"]}
         self.segs = [(int(a), int(b), name, kind) for a, b, name, kind in doc["edges"]
                      if int(a) in self.coords and int(b) in self.coords]
+        self._near: tuple | None = None
+        self.lengths: dict[str, float] = {}  # metres of each named taxiway on this airport
+        for a, b, name, kind in self.segs:
+            if name and kind != "runway":
+                self.lengths[name] = self.lengths.get(name, 0.0) + math.dist(_xy(self.coords[a][0], self.coords[a]), _xy(self.coords[a][0], self.coords[b]))
         self.main = _runway_network([(a, b, name, kind) for a, b, name, kind in self.segs],
                                     {n: [v for v, _, _ in vs] for n, vs in self.adj.items()})
 
     def nearest(self, lat: float, lon: float) -> int:
         k = math.cos(math.radians(lat))
         return min(self.coords, key=lambda n: (self.coords[n][0] - lat) ** 2 + ((self.coords[n][1] - lon) * k) ** 2)
+
+    def alongside(self, x: float, y: float, ux: float, uy: float) -> str:
+        """Name of the taxiway whose line runs beside this point (flat metres, unit direction): the curves that join two
+        taxiways often have no name in OpenStreetMap, and most of their length is on one or the other."""
+        lat0 = self.lat0
+        if self._near is None:
+            cells: dict[tuple[int, int], list[tuple]] = {}
+            for a, b, name, kind in self.segs:
+                if not name or kind == "runway":
+                    continue
+                pa, pb = _xy(lat0, self.coords[a]), _xy(lat0, self.coords[b])
+                d = math.dist(pa, pb)
+                if d < 0.5:
+                    continue
+                seg = (pa, pb, (pb[0] - pa[0]) / d, (pb[1] - pa[1]) / d, name)
+                for c in {(int((pa[0] + (pb[0] - pa[0]) * t) // NEAR_CELL_M), int((pa[1] + (pb[1] - pa[1]) * t) // NEAR_CELL_M))
+                          for t in [i / max(1, math.ceil(d / 20)) for i in range(max(1, math.ceil(d / 20)) + 1)]}:
+                    cells.setdefault(c, []).append(seg)
+            self._near = (cells,)
+        best, out = BESIDE_M, ""
+        cx, cy = int(x // NEAR_CELL_M), int(y // NEAR_CELL_M)
+        for i in (-1, 0, 1):
+            for j in (-1, 0, 1):
+                for pa, pb, vx, vy, name in self._near[0].get((cx + i, cy + j), ()):
+                    if abs(ux * vx + uy * vy) > 0.9 and (d := _seg_dist((x, y), pa, pb)) < best:  # 25 degrees
+                        best, out = d, name
+        return out
 
     def snap(self, lat: float, lon: float) -> tuple[int, int, str, str, float, float, float]:
         """Point of the network closest to a click, ON the line that was clicked: (a, b, name, kind, t, lat, lon).
@@ -638,18 +697,99 @@ class _Stops:
         raw = next((nm for v, _, nm in self.g.adj.get(a, []) + self.links.get(a, []) if v == b), "")
         return re.sub(r"\s*\(\d+\)\s*$", "", raw or "").strip()
 
-    def names_along(self, seq: list[int]) -> list[str]:
-        """Taxiways used, in order. OpenStreetMap often leaves the last metres of a taxiway without a name: when the
-        route follows such an unnamed end in the axis of the taxiway (LFRB: the south end of D), its name is given too."""
-        out: list[str] = []
-        for i in range(len(seq) - 1):
-            if i and not self.name(seq[i - 1], seq[i]) and not self.name(seq[i], seq[i + 1]):
-                out += self._ends_here(seq[i - 1], seq[i], seq[i + 1])
-            out.append(self.name(seq[i], seq[i + 1]))
-        return out
+    def names_along(self, seq: list[int], to_stand: bool = False) -> tuple[list[str], list[str]]:
+        """(taxiways really taken, in order; name of each segment). The names are read along the way every few metres:
+        - a segment without a name gets the one of the taxiway it runs beside (curves), or that it prolongs (LFRB: the
+          south end of D);
+        - a taxiway only crossed is left out: a few metres of it, while it goes on much further. The last one is always
+          given, except in front of the stand (`to_stand`)."""
+        lat0 = self.g.lat0
+        runs: list[list] = []  # [name, metres, segments, runway, sure, written on the map for a part of it]
 
-    def _ends_here(self, u: int, n: int, v: int) -> list[str]:
-        """Taxiways that stop at `n` and that the way u -> n -> v prolongs (less than 35 degrees off their axis)."""
+        def put(name: str, metres: float, i: int, runway: bool = False, sure: bool = False, given: bool = True) -> None:
+            if runs and runs[-1][0] == name:
+                runs[-1][1] += metres
+                runs[-1][2].append((i, metres))
+                runs[-1][4] |= sure
+                runs[-1][5] |= given
+            else:
+                runs.append([name, metres, [(i, metres)], runway, sure, given])
+
+        for i, (u, v) in enumerate(zip(seq, seq[1:])):
+            if i and not self.name(seq[i - 1], u) and not self.name(u, v):
+                for name, back, turns in self._ends_here(seq[i - 1], u, v):
+                    if turns or self._straight(seq, i, back) >= PROLONGED_M:
+                        put(name, 0.0, i, sure=True)
+            pu, pv = _xy(lat0, self.at(u)), _xy(lat0, self.at(v))
+            d = math.dist(pu, pv)
+            name = self.name(u, v)
+            if name or d < 0.5 or self.kind(u, v) == "runway":
+                put(name, d, i, self.kind(u, v) == "runway")
+                continue
+            steps = max(1, round(d / 8))
+            ux, uy = (pv[0] - pu[0]) / d, (pv[1] - pu[1]) / d
+            for k in range(steps):
+                t = (k + 0.5) / steps
+                put(self.g.alongside(pu[0] + (pv[0] - pu[0]) * t, pu[1] + (pv[1] - pu[1]) * t, ux, uy), d / steps, i, given=False)
+
+        def merge() -> None:
+            k = 1
+            while k < len(runs):
+                if runs[k][0] == runs[k - 1][0]:
+                    p, q = runs[k - 1], runs.pop(k)
+                    p[1] += q[1]
+                    p[2] += q[2]
+                    p[4] |= q[4]
+                    p[5] |= q[5]
+                else:
+                    k += 1
+
+        def real(k: int) -> bool:
+            name, metres, _, runway, sure, given = runs[k]
+            if runway or sure or (k == len(runs) - 1 and not to_stand):
+                return True
+            whole = self.g.lengths.get(name, 0.0)
+            if not given:  # only beside it: a curve that crosses a taxiway is parallel to it for a moment
+                return metres >= 1.5 * CROSSED_M
+            if metres >= CROSSED_M or metres >= whole / 2:
+                before = next((r[0] for r in reversed(runs[:k]) if r[0]), None)
+                after = next((r[0] for r in runs[k + 1:] if r[0]), None)
+                return metres >= 2 * CROSSED_M or metres >= whole / 2 or before is None or before != after  # A, a bit of X, A again: X is crossed
+            return False
+
+        while True:  # the shortest first: without it, the two pieces around may be one and the same taxiway
+            weak = [k for k in range(len(runs)) if runs[k][0] and not real(k)]
+            if not weak:
+                break
+            runs[min(weak, key=lambda k: runs[k][1])][0] = ""
+            merge()
+        names: list[str] = []
+        for r in runs:
+            if r[0] and (not names or names[-1] != r[0]):
+                names.append(r[0])
+        by_seg: dict[int, dict[str, float]] = {}
+        for name, _, parts, *_ in runs:
+            for i, metres in parts:
+                by_seg.setdefault(i, {})[name] = by_seg.get(i, {}).get(name, 0.0) + metres
+        return names, [max(by_seg[i], key=by_seg[i].get) if i in by_seg else "" for i in range(len(seq) - 1)]
+
+    def _straight(self, seq: list[int], i: int, back: bool) -> float:
+        """Metres without a name followed from seq[i] in the same axis, before it (`back`) or after it."""
+        lat0, step, total, first = self.g.lat0, -1 if back else 1, 0.0, None
+        k = i
+        while 0 <= k + step < len(seq) and not self.name(seq[k], seq[k + step]):
+            a, b = _xy(lat0, self.at(seq[k])), _xy(lat0, self.at(seq[k + step]))
+            h = math.atan2(b[1] - a[1], b[0] - a[0])
+            first = h if first is None else first
+            if abs((h - first + math.pi) % (2 * math.pi) - math.pi) > math.radians(35):
+                break
+            total += math.dist(a, b)
+            k += step
+        return total
+
+    def _ends_here(self, u: int, n: int, v: int) -> list[tuple[str, bool, bool]]:
+        """Taxiways that stop at `n` and that the way u -> n -> v prolongs (less than 35 degrees off their axis):
+        (name, True when it is the part already done that prolongs it, True when the aircraft turns round there)."""
         if n < 0:
             return []
         lat0 = self.at(n)[0]
@@ -664,8 +804,14 @@ class _Stops:
             return abs(math.degrees((d + math.pi) % (2 * math.pi) - math.pi))
 
         pu, pv = _xy(lat0, self.at(u)), _xy(lat0, self.at(v))
-        return [name for name, ws in by_name.items() if len(ws) == 1
-                and min(turn(pu, here, _xy(lat0, self.at(ws[0]))), turn(pv, here, _xy(lat0, self.at(ws[0])))) < 35]
+        out = []
+        for name, ws in by_name.items():
+            if len(ws) == 1:
+                w = _xy(lat0, self.at(ws[0]))
+                before, after = turn(pu, here, w), turn(pv, here, w)
+                if min(before, after) < 35:
+                    out.append((name, before < after, turn(pu, here, pv) > 100))
+        return out
 
 
 async def _airport_ref(icao: str) -> tuple[str, float, float]:
@@ -766,14 +912,30 @@ async def get_ground(icao: str, refresh: bool = False, user: dict | None = None)
     return doc
 
 
-async def _get_ground(icao: str, refresh: bool = False, user: dict | None = None) -> dict:
+_updates: set[asyncio.Task] = set()
+
+
+async def _update_ground(icao: str) -> None:
+    try:
+        await _get_ground(icao, update=True)
+    except Exception as e:  # noqa: BLE001 — the plan already saved stays
+        log.warning("Plan de %s non mis à jour : %s", icao, type(e).__name__)
+
+
+async def _get_ground(icao: str, refresh: bool = False, user: dict | None = None, update: bool = False) -> dict:
     icao = icao.upper()
     lock = _locks.setdefault(icao, asyncio.Lock())
     async with lock:
         old = None if refresh else await db.ground.find_one({"icao": icao}, {"_id": 0})
-        if old and (old.get("version", 1) >= GROUND_VERSION
+        if old and not update and (old.get("version", 1) >= GROUND_VERSION
                     or (old.get("version", 1) == 3 and len(old["gates"]) >= FEW_STANDS)  # version 4 only adds missing stands
                     or time.time() < _retry_at.get(icao, 0)):
+            return old
+        if old and not update:  # shown at once, brought up to date meanwhile: nobody waits for OpenStreetMap
+            _retry_at[icao] = time.time() + RETRY_S
+            task = asyncio.create_task(_update_ground(icao))
+            _updates.add(task)
+            task.add_done_callback(_updates.discard)
             return old
         name, lat, lon = await _airport_ref(icao)
         if not old:
@@ -922,7 +1084,8 @@ async def build_taxi_path(icao: str, points: list[list[float]], start_gate: str 
             leg = g.route(a, b, net)
         seq += leg[1:]
     raw_pts = head + [net.at(n) for n in seq] + tail
-    raw_seg = (["Stand" if not origin else ""] if head else []) + [net.name(a, b) for a, b in zip(seq, seq[1:])] + ([tail_name] if tail else [])
+    taken, seg_taken = net.names_along(seq, to_stand=bool(tail_name))
+    raw_seg = (["Stand" if not origin else ""] if head else []) + seg_taken + ([tail_name] if tail else [])
     pts, seg = [raw_pts[0]], []
     for p, name in zip(raw_pts[1:], raw_seg):  # a segment of no length has no direction: the nose would point north
         if haversine_nm(pts[-1][0], pts[-1][1], p[0], p[1]) * 1852 >= 1.0:
@@ -931,7 +1094,7 @@ async def build_taxi_path(icao: str, points: list[list[float]], start_gate: str 
     if len(pts) < 2:
         raise HTTPException(400, "Cliquez au moins un point de destination sur les voies de circulation.")
     names: list[str] = []
-    for n in (["Stand"] if head and not origin else []) + net.names_along(seq) + ([tail_name] if tail else []):
+    for n in (["Stand"] if head and not origin else []) + taken + ([tail_name] if tail else []):
         if n and (not names or names[-1] != n):
             names.append(n)
     return {"airport": icao, "path": [list(p) for p in pts], "seg_names": seg, "names": names,

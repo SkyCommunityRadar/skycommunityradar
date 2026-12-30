@@ -143,6 +143,12 @@ def _air(f: dict) -> tuple[list[tuple[float, float]], list[float], list[float]]:
     if out:
         rw = route[0].get("rwy")
         pts[0] = project_on_runway(rw, out[-1][0], out[-1][1]) if rw else (out[-1][0], out[-1][1])
+        if rw and len(route) > 3 and route[1].get("kind") == "rwy" and route[2].get("kind") == "rwy":
+            # take-off from a taxiway far along the runway: it lifts off further on, never by going back to the usual place
+            from lib.runways import axis_coords, offset
+            here, lift, climb = (axis_coords(rw["lat"], rw["lon"], rw["hdg"], *q)[0] for q in (pts[0], pts[1], pts[2]))
+            if here > lift - 0.3 and climb > here:
+                pts[1] = offset(rw["lat"], rw["lon"], rw["hdg"], here + min(0.3, (climb - here) / 2))
     if inn:
         rw = route[-1].get("rwy")
         pts[-1] = project_on_runway(rw, inn[0][0], inn[0][1]) if rw else (inn[0][0], inn[0][1])
@@ -1282,7 +1288,8 @@ def give_vector(f: dict, heading: float, turn: str | None, alt_ft: int | None, s
 def fmt_alt(ft: float | None) -> str:
     if ft is None:
         return ""
-    return f"FL{round(ft / 100):03d}" if ft >= 6000 else f"{int(round(ft / 100) * 100)} ft"
+    r = round(ft / 100)
+    return f"FL{r:03d}" if r > 50 else f"{r * 100} ft"  # same limit as the site (lib/phases.ts)
 
 
 def vector_info(f: dict, now: datetime) -> dict | None:

@@ -170,6 +170,7 @@ class Waypoint(BaseModel):
     kind: str | None = None
     via: str | None = None
     sid_star: bool = False
+    hidden: bool = False  # only draws a turn (lib/runways)
     cum_nm: float
     cum_s: float
 
@@ -250,6 +251,7 @@ class FlightSummary(BaseModel):
     handoff: dict | None = None  # for the controller in charge: limit reached on the radar {to, frequency, auto_at} (lib/transfer)
     ceiling_ask: dict | None = None  # controllers concerned: the pilot was asked if under the ceiling {to, fl, above, mine}
     call: dict | None = None  # controller in charge: their call to the pilot {id, at, seen, silent, ack} (lib/pilot_notice)
+    atc_call: dict | None = None  # for the pilot: their call to the controller {id, at, seen, silent, ack, to}
     transferred: dict | None = None  # for the pilot and the new controller, during one minute: {id, from, to, frequency, mine}
 
 
@@ -257,6 +259,7 @@ class FlightDetail(FlightSummary):
     transfer_to: list[dict] = []  # controller in charge, in flight: who may take it next {callsign, type, frequency}; callsign None = UNICOM
     direct_max: int | None = None  # controller: last point a direct may go to, the TOD is never skipped (None: no limit)
     can_call: bool = False
+    can_call_atc: bool = False  # pilot: somebody controls the flight, and can be called with a sound
     pilot_notices: list[dict] = []  # controller in charge: instructions given and answered or not {id, code, args, ack}
     ceiling_join: list[dict] = []  # pilot: approaches they may join by saying they are under the ceiling {to, frequency, fl}
     can_take_back: bool = False  # released by mistake a moment ago
@@ -696,6 +699,10 @@ class Review(BaseModel):
     created_at: datetime
     decided_at: datetime | None = None
     decided_by: str | None = None
+
+
+class ReviewSent(Review):
+    report: list[str] = []  # what the review complains about: categories of a report to offer (lib/review_watch)
 
 
 class PublicReview(BaseModel):

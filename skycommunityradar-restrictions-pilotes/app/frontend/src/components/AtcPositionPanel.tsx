@@ -217,7 +217,7 @@ export function OpenForm({ onDone, training = false, creator = false }: { onDone
         <input
           value={icao}
           onChange={(e) => setIcao(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
-          placeholder={kind === "airport" ? "LFPG" : "LFFF"}
+          placeholder={kind === "airport" ? "LFBZ" : "LFFF"}
           maxLength={4}
           className="w-full rounded border border-border bg-card px-2 py-1.5 font-mono text-sm outline-none focus:border-[color:var(--sc-accent)]"
           data-testid="atc-icao-input"
@@ -265,7 +265,7 @@ export function OpenForm({ onDone, training = false, creator = false }: { onDone
             </p>
           )}
           <label className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
-            <span className="text-muted-foreground">{tr("Langue(s)")}</span>
+            <span className="text-muted-foreground">{tr("Langues parlées")}</span>
             <select
               value={languages}
               onChange={(e) => setLanguages(e.target.value)}
@@ -540,7 +540,7 @@ export default function AtcPositionPanel({ user, canOpen: allowed = true, traini
         <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           <Radio className="h-3.5 w-3.5" />{" "}{training ? tr("Fréquences fictives") : tr("Fréquences ouvertes")}
         </div>
-        <span className={cn("flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold", (q.data?.length ?? 0) > 0 ? "bg-emerald-500/15 text-emerald-300" : "bg-secondary text-muted-foreground")} data-testid="atc-online-count">
+        <span className={cn("flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] font-semibold", (q.data?.length ?? 0) > 0 ? "bg-emerald-500/15 text-emerald-300" : "bg-secondary text-muted-foreground")} data-testid="atc-online-count">
           <span className={cn("h-1.5 w-1.5 rounded-full", (q.data?.length ?? 0) > 0 ? "bg-emerald-400 sync-dot" : "bg-muted-foreground/60")} />
           {tr("{0} en ligne", [q.data?.length ?? 0])}
         </span>

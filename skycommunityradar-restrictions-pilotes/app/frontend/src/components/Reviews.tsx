@@ -3,12 +3,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ArrowRight, Check, Star, X } from "lucide-react";
 import { Empty } from "@/components/Manage";
+import { offerReport } from "@/components/ReportOffer";
 import { Segmented } from "@/components/Member";
 import { Button } from "@/components/ui/button";
 import { apiGet, apiPatch, apiPost } from "@/lib/api";
 import { errMsg, useMe } from "@/lib/hooks";
 import { fmtDateTime } from "@/lib/phases";
-import type { FlightsResponse, Interaction, Review, ReviewIn } from "@/lib/types";
+import type { FlightsResponse, Interaction, Review, ReviewIn, ReviewSent } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 import { labels, tr } from "@/lib/i18n";
@@ -40,10 +41,11 @@ function ReviewForm({ it, onDone }: { it: Interaction; onDone?: () => void }) {
     qc.invalidateQueries({ queryKey: ["notifications"] });
   };
   const m = useMutation({
-    mutationFn: (b: ReviewIn) => apiPost<Review>("/reviews", b),
+    mutationFn: (b: ReviewIn) => apiPost<ReviewSent>("/reviews", b),
     onSuccess: (r) => {
       toast.success(r.status === "accepted" ? tr("Avis publié") : tr("Avis envoyé : il sera publié après validation par un administrateur."));
       onDone?.();
+      offerReport(r);
     },
     onError: (e) => toast.error(errMsg(e)),
     onSettled: refresh,
@@ -85,7 +87,7 @@ function ReviewForm({ it, onDone }: { it: Interaction; onDone?: () => void }) {
           data-testid={`review-comment-${id}`}
         />
         <span className="flex justify-between gap-2 text-[11px] text-muted-foreground">
-          <span data-testid={`review-missing-${id}`}>{missing > 0 ? tr("Encore {0} caractère(s) au minimum", [missing]) : tr("Restez respectueux.")}</span>
+          <span data-testid={`review-missing-${id}`}>{missing > 0 ? tr(missing > 1 ? "Encore {0} caractères au minimum" : "Encore {0} caractère au minimum", [missing]) : tr("Restez respectueux.")}</span>
           <span className="tabular-nums">{comment.length}/500</span>
         </span>
       </label>

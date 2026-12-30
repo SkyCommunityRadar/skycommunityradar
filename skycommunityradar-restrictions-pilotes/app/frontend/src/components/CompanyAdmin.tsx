@@ -1,3 +1,4 @@
+import { hours as hm } from "@/lib/format";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -262,7 +263,7 @@ export function CompaniesAdmin() {
               {c.ceo_name && c.admin && !c.admin.ceo_role && <span className="block text-xs text-amber-200">{tr("Ce CEO n'a plus le rôle CEO sur Discord : il ne peut plus gérer sa compagnie.")}</span>}
               <span className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
                 <span>{n(c.pilots, "{0} pilote", "{0} pilotes")}</span><span>{n(c.aircraft, "{0} avion", "{0} avions")}</span>
-                {c.admin && <span>{tr("{0} h sur 30 jours", [c.admin.hours_30d.toLocaleString(locale())])}</span>}
+                {c.admin && <span>{tr("{0} sur 30 jours", [hm(c.admin.hours_30d)])}</span>}
               </span>
             </Link>
           </li>

@@ -1,3 +1,4 @@
+import { hours as inWords } from "@/lib/format";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
@@ -119,7 +120,7 @@ function SlotForm({ slotId, initial, submitLabel, busy, onSubmit, onCancel, with
         </label>
         <label className="space-y-1">
           <span className="text-[11px] text-muted-foreground">{kind === "airport" ? tr("Aéroport (OACI)") : tr("Centre (OACI)")}</span>
-          <input value={icao} onChange={(e) => setIcao(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} maxLength={4} placeholder={kind === "airport" ? "LFPG" : "LFFF"} required className="w-full rounded-md border border-border bg-card px-2 py-1.5 font-mono text-sm outline-none focus:border-[color:var(--sc-accent)]" data-testid="planning-icao" />
+          <input value={icao} onChange={(e) => setIcao(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} maxLength={4} placeholder={kind === "airport" ? "LFBZ" : "LFFF"} required className="w-full rounded-md border border-border bg-card px-2 py-1.5 font-mono text-sm outline-none focus:border-[color:var(--sc-accent)]" data-testid="planning-icao" />
         </label>
       </div>
       {kind === "airport" ? (
@@ -238,7 +239,7 @@ function RequestsPanel({ lead }: { lead: boolean }) {
     <section className="space-y-3 rounded-xl border border-border bg-card p-4" data-testid="planning-requests">
       <h2 className="flex items-center justify-between text-sm font-semibold">
         {lead ? tr("Demandes de modification à valider") : tr("Mes demandes de modification")}
-        <span className={cn("rounded-full px-2 py-0.5 font-mono text-xs", list.length ? "bg-amber-500/20 text-amber-300" : "bg-secondary text-muted-foreground")}>{list.length}</span>
+        <span className={cn("rounded-md px-2 py-0.5 font-mono text-xs", list.length ? "bg-amber-500/20 text-amber-300" : "bg-secondary text-muted-foreground")}>{list.length}</span>
       </h2>
       {list.length === 0 && <p className="text-xs text-muted-foreground">{tr("Aucune demande en attente.")}</p>}
       <AnimatePresence initial={false}>
@@ -246,7 +247,7 @@ function RequestsPanel({ lead }: { lead: boolean }) {
           <motion.div key={r.id} layout initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 20 }} className="space-y-2 rounded-xl border border-amber-500/40 bg-amber-500/5 p-3" data-testid={`planning-request-${r.id}`}>
             <div className="flex items-center justify-between gap-2 text-sm">
               <b className="font-mono text-[color:var(--sc-accent-soft)]">{r.callsign}</b>
-              <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-semibold text-amber-300">{tr("En attente")}</span>
+              <span className="rounded-md bg-amber-500/20 px-2 py-0.5 text-[11px] font-semibold text-amber-300">{tr("En attente")}</span>
             </div>
             <div className="text-[11px] text-muted-foreground">{tr("Demandée par")}{" "}<b className="text-foreground">{r.requested_by}</b>{" "}{tr("le")}{" "}{fmtDateTime(r.requested_at)}
             </div>
@@ -464,7 +465,7 @@ function Outlook({ slots }: { slots: PlanningSlot[] }) {
   const tiles: [typeof Clock, string, string, string][] = [
     [Radio, tr("Prévu en ce moment"), now.length ? now.map((s) => s.callsign).join(" · ") : tr("Personne"), now.length ? tr("jusqu'à {0} UTC", [now.map((s) => s.end).sort().at(-1)]) : tr("Aucune ouverture annoncée à cette heure")],
     [Clock, tr("Prochaine ouverture"), next ? next.callsign : "—", next ? `${next.date === today ? tr("Aujourd'hui") : label(next.date)} · ${next.start} – ${next.end} UTC · ${next.controller}` : tr("Rien d'annoncé")],
-    [CalendarDays, tr("Cette semaine"), tr(slots.length > 1 ? "{0} ouvertures" : "{0} ouverture", [slots.length]), tr("{0} h de contrôle annoncées", [Math.round(hours * 10) / 10])],
+    [CalendarDays, tr("Cette semaine"), tr(slots.length > 1 ? "{0} ouvertures" : "{0} ouverture", [slots.length]), tr("{0} de contrôle annoncées", [inWords(hours)])],
   ];
   return (
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3" data-testid="planning-outlook">

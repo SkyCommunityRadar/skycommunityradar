@@ -21,6 +21,7 @@ from lib.db import db, world
 from lib.engine import aware, utcnow
 from lib.events import log_event
 from lib.handover import preset_frequency
+from lib.words import count
 from models.schemas import PlanningChangeIn, PlanningDecisionIn, PlanningIn, PlanningRequest, PlanningSlot, WeekDeadlineIn
 from routers.airports import ref_lookup
 
@@ -179,7 +180,7 @@ async def move_deadline(body: WeekDeadlineIn, user: dict = Depends(require("plan
     shown = at or atc_week.default_deadline(body.monday)
     await log_event("planning", "Date limite du planning changée", user, None,
                     f"Semaine du {atc_week.fr(body.monday)} : {shown.strftime('%d/%m à %H:%M')} (heure de Paris)"
-                    + (f" — {withdrawn} signalement(s) retiré(s)" if withdrawn else ""))
+                    + (f" — {count(withdrawn, 'signalement retiré', 'signalements retirés')}" if withdrawn else ""))
     return await weekly_rule(user)
 
 

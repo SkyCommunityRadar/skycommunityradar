@@ -5,7 +5,7 @@
 3 Expert: the centres too (50 flights controlled, 25 sessions, rating of 4/5).
 Exception: a beginner may open the tower or the ground of a big airport while a Confirmé or an Expert holds its approach.
 
-« Controlled » = a flight of somebody else, finished, that this member had under control. Nothing is typed in by hand.
+« Controlled » = a flight of somebody else whose part under this member is finished (lib/atc_credit). Nothing is typed in by hand.
 What is not practised is forgotten: without a session, a controller goes down one level, then back to Débutant
 (`drop_days`, `drop_all_days`), and climbs back one level every BACK_SESSIONS sessions. An accepted absence protects the
 access (lib/activity), not the level. A level set by hand never goes down.
@@ -19,6 +19,7 @@ from datetime import datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
 
+from lib import atc_credit
 from lib.db import db, real_db, world
 from lib.discord_roles import access_of
 from lib.engine import aware, utcnow
@@ -58,9 +59,10 @@ async def save(values: dict, user: dict, now) -> None:
 
 
 async def controlled_ids(user_id: str) -> set[str]:
-    """Finished flights of other members that this one controlled."""
-    q = {"pilot_id": {"$ne": user_id}, "phase": "termine"}
-    ids = set(await real_db.flights.distinct("id", {"controllers": user_id, **q}))
+    """Flights of other members that this one controlled, from the start to the end of their part (lib/atc_credit)."""
+    ids = set(await real_db.flights.distinct("id", atc_credit.counted(user_id)))
+    q = {"pilot_id": {"$ne": user_id}, "phase": "termine", "atc_done": {"$exists": False}}  # from before that rule
+    ids |= set(await real_db.flights.distinct("id", {"controllers": user_id, **q}))
     acted = await real_db.events.distinct("flight_id", {"actor_id": user_id, "actor_role": "atc", "flight_id": {"$ne": None}})
     if acted:  # flights from before the responsible controller was recorded
         ids |= set(await real_db.flights.distinct("id", {"id": {"$in": acted}, **q}))

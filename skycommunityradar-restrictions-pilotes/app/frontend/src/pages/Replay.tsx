@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, FastForward, ListEnd, LocateFixed, Maximize, Pause, Play, Rewind, RotateCcw } from "lucide-react";
 import AppShell from "@/components/AppShell";
@@ -71,7 +71,8 @@ const MINOR = new Set(["passage", "strip", "poste"]);
 const Actions = memo(function Actions({ events, t, playable, onSeek }: { events: ReplayEvent[]; t: number; playable: boolean; onSeek: (ms: number) => void }) {
   const [all, setAll] = useState(false);
   const [reading, setReading] = useState(false); // scrolled by hand
-  const list = useMemo(() => events.filter((e) => all || !MINOR.has(e.type)).map((e) => ({ ms: new Date(e.at).getTime(), label: trServer(e.label), details: e.details && trServer(e.details) })), [events, all]);
+  const list = useMemo(() => events.filter((e) => all || !MINOR.has(e.type)).map((e) => ({ ms: new Date(e.at).getTime(), label: trServer(e.label), details: e.details && trServer(e.details),
+    by: e.type === "position" && e.actor_role !== "systeme" ? e.actor_name : null })) , [events, all]);
   const current = list.reduce((acc, e, i) => (e.ms <= t ? i : acc), -1);
   const box = useRef<HTMLDivElement>(null), row = useRef<HTMLLIElement>(null);
   useEffect(() => {
@@ -104,7 +105,8 @@ const Actions = memo(function Actions({ events, t, playable, onSeek }: { events:
                   <span className="shrink-0 pt-px font-mono text-xs text-muted-foreground">{utc(e.ms).slice(0, 5)}</span>
                   <span className="min-w-0">
                     <span className="block text-[13px] font-semibold leading-snug">{e.label}</span>
-                    {e.details && <span className="block break-words text-xs leading-snug text-muted-foreground">{e.details}</span>}
+                    {e.details && <span className={cn("block break-words text-xs leading-snug", e.by ? "text-foreground/85" : "text-muted-foreground")}>{e.details}</span>}
+                    {e.by && <span className="block break-words text-xs leading-snug text-muted-foreground">{tr("par {0}", [e.by])}</span>}
                   </span>
                 </button>
               </li>
@@ -171,6 +173,11 @@ function ReplayView({ id }: { id: string }) {
     return () => cancelAnimationFrame(raf);
   }, [playing, speed, t1]);
 
+  // back to where the replay was opened from (history, profile, radar); opened by its address: the flight on the radar
+  const nav = useNavigate();
+  const direct = useLocation().key === "default";
+  const back = () => (direct ? nav(`/flights/${id}`) : nav(-1));
+  const backText = direct ? tr("Retour au radar") : tr("Retour");
   const seek = useCallback((v: number) => {
     tRef.current = Math.min(t1, Math.max(t0, v));
     setT(tRef.current);
@@ -235,9 +242,9 @@ function ReplayView({ id }: { id: string }) {
     <div className="flex h-full min-h-0 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
       <aside className="order-2 flex h-[32%] min-h-[11rem] w-full shrink-0 flex-col border-border bg-card lg:order-none lg:h-auto lg:min-h-0 lg:w-[23rem] lg:border-r" data-testid="replay-panel">
         <div className="hidden space-y-3 p-4 lg:block">
-          <Link to={`/flights/${r.id}`} className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground" data-testid="replay-back">
-            <ArrowLeft className="h-3.5 w-3.5" /> {tr("Retour au radar")}
-          </Link>
+          <button type="button" onClick={back} className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground" data-testid="replay-back">
+            <ArrowLeft className="h-3.5 w-3.5" /> {backText}
+          </button>
           <div>
             <div className="font-mono text-2xl font-bold text-[color:var(--sc-accent)]" data-testid="replay-callsign">{r.callsign}</div>
             <div className="text-sm text-muted-foreground">{r.departure} → {r.arrival} · {r.aircraft_type} · {r.pilot_name}</div>
@@ -247,13 +254,12 @@ function ReplayView({ id }: { id: string }) {
       </aside>
       <section className="order-1 flex flex-1 flex-col lg:order-none lg:min-h-0 lg:min-w-0">
         <div className="flex items-center gap-3 border-b border-border bg-card px-3 py-2 lg:hidden">
-          <Link to={`/flights/${r.id}`} aria-label={tr("Retour au radar")} className="-m-1 rounded-md p-1.5 text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" /></Link>
+          <button type="button" onClick={back} title={backText} aria-label={backText} className="-m-1 rounded-md p-1.5 text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" /></button>
           <span className="font-mono text-base font-bold text-[color:var(--sc-accent)]">{r.callsign}</span>
           <span className="min-w-0 truncate text-xs text-muted-foreground">{r.departure} → {r.arrival} · {r.aircraft_type}</span>
         </div>
         <div
           className="replay-map relative min-h-[10rem] flex-1"
-          onWheel={() => setOwnZoom(true)}
           onTouchMove={(e) => e.touches.length > 1 && setOwnZoom(true)}
           onClick={(e) => (e.target as HTMLElement).closest(".leaflet-control-zoom") && setOwnZoom(true)}
         >
@@ -270,6 +276,7 @@ function ReplayView({ id }: { id: string }) {
             followZoom={follow && !ownZoom && cur ? zoomFor(cur.ground, cur.alt) : undefined}
             followAnimate={false}
             onUserPan={() => setFollow(false)}
+            onUserZoom={() => setOwnZoom(true)}
           />
           {cur && (
             <div className="absolute right-3 top-3 z-[500] flex gap-2">

@@ -1,5 +1,5 @@
 import SimbriefRoute from "@/components/SimbriefRoute";
-import { fmtAlt, fmtDateTime, fmtDuration } from "@/lib/phases";
+import { fmtAlt, fmtDateTime, fmtDuration, pointName } from "@/lib/phases";
 import type { FlightDetail } from "@/lib/types";
 
 import { labels, tr } from "@/lib/i18n";
@@ -38,13 +38,13 @@ export default function RouteTab({ flight: f }: { flight: FlightDetail }) {
                 </tr>
               </thead>
               <tbody>
-                {f.route.map((w, i) => (
+                {f.route.map((w, i) => w.hidden ? null : (
                   <tr
                     key={`${w.ident}-${i}`}
                     className={i === f.position.wp_index && f.position.track === "air" ? "text-[color:var(--sc-accent)]" : ""}
                   >
-                    <td>{i}</td>
-                    <td>{w.ident}</td>
+                    <td>{f.route.slice(0, i).filter((x) => !x.hidden).length + 1}</td>
+                    <td>{pointName(w.ident)}</td>
                     <td className="text-right">{fmtAlt(w.alt_ft)}</td>
                     <td className="text-right">{tr("{0} NM", [w.cum_nm.toFixed(0)])}</td>
                     <td className="text-right">{fmtDuration(w.cum_s)}</td>

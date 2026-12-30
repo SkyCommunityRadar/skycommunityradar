@@ -7,7 +7,7 @@ import { errMsg, useMe } from "@/lib/hooks";
 import type { FlightDetail } from "@/lib/types";
 import { tr } from "@/lib/i18n";
 
-const CATS = [
+export const CATS = [
   { id: "hrp", label: "HRP" },
   { id: "phraseologie", label: "Phraséologie" },
   { id: "vitesse_roulage", label: "Vitesse de roulage" },
@@ -75,10 +75,10 @@ function ReportPilotForm({ flight: f }: { flight: FlightDetail }) {
         className="w-full rounded border border-border bg-background px-2 py-1"
         rows={2}
         maxLength={1000}
-        aria-label={tr("Commentaire (optionnel)")}
+        aria-label={tr("Commentaire (facultatif)")}
         value={comment}
         onChange={(e) => setComment(e.target.value)}
-        placeholder={tr("Commentaire (optionnel)")}
+        placeholder={tr("Commentaire (facultatif)")}
         disabled={m.isPending}
       />
       <div className="flex gap-2">
@@ -103,7 +103,7 @@ export default function ReportPilot({ flight: f }: { flight: FlightDetail }) {
 }
 
 // ---------- the pilot reports a controller who handled the flight ----------
-const ATC_CATS = [
+export const ATC_CATS = [
   { id: "non_respect_procedures", label: "Non-respect des procédures" },
   { id: "phraseologie", label: "Phraséologie" },
   { id: "instructions", label: "Instructions erronées ou dangereuses" },
@@ -147,7 +147,7 @@ function ReportControllerForm({ flight: f, controllers }: { flight: FlightDetail
       <select className="w-full rounded border border-border bg-background px-2 py-1" aria-label={tr("Catégorie")} value={cat} onChange={(e) => setCat(e.target.value)} disabled={m.isPending} data-testid="report-atc-category">
         {ATC_CATS.map((c) => <option key={c.id} value={c.id}>{tr(c.label)}</option>)}
       </select>
-      <textarea className="w-full rounded border border-border bg-background px-2 py-1" rows={2} maxLength={1000} aria-label={tr("Commentaire (optionnel)")} value={comment} onChange={(e) => setComment(e.target.value)} placeholder={tr("Commentaire (optionnel)")} disabled={m.isPending} />
+      <textarea className="w-full rounded border border-border bg-background px-2 py-1" rows={2} maxLength={1000} aria-label={tr("Commentaire (facultatif)")} value={comment} onChange={(e) => setComment(e.target.value)} placeholder={tr("Commentaire (facultatif)")} disabled={m.isPending} />
       <div className="flex gap-2">
         <Button size="sm" disabled={m.isPending || !target} onClick={() => m.mutate()} data-testid="report-atc-send">{tr("Envoyer")}</Button>
         <Button size="sm" variant="ghost" disabled={m.isPending} onClick={() => setOpen(false)}>{tr("Annuler")}</Button>

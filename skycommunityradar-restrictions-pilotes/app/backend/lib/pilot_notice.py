@@ -5,6 +5,8 @@ frequency, and the call of a controller who no longer hears them. A sound and a 
 flight["notices"]: [{id, group, code, args, by, at, ack}], one per group (a newer heading replaces the older one).
 flight["contact"]: {to, new, since}, last controller announced to the pilot.
 flight["call"]: {id, by, frequency, user_id, at, seen, silent, ack}.
+flight["atc_call"]: the other way round, the pilot calls the controller {id, to, user_id, at, seen, silent, ack}
+(AtcCallAlert.tsx, through GET /flights/calls).
 Written without changing the version of the flight: an answer never makes an action of the controller fail."""
 
 import uuid
@@ -53,11 +55,29 @@ def calling(f: dict, now: datetime) -> dict | None:
     return c if c and _age(c["at"], now) < KEEP_S else None
 
 
+def calling_atc(f: dict, holder: dict | None, now: datetime) -> dict | None:
+    """The call of the pilot, as long as it is still for the controller in charge of the flight."""
+    c = f.get("atc_call")
+    if not c or not holder or _age(c["at"], now) >= KEEP_S or (holder["user_id"] != c["user_id"] and holder["callsign"] != c["to"]):
+        return None
+    return c
+
+
+def atc_call_view(f: dict, holder: dict | None, now: datetime) -> dict | None:
+    """For the pilot: has the controller seen it, answered it?"""
+    c = calling_atc(f, holder, now)
+    return {**_state(c), "to": holder["callsign"]} if c and not (c["ack"] and _age(c["ack"], now) > ACKED_S) else None
+
+
+def _state(c: dict) -> dict:
+    return {"id": c["id"], "at": aware(c["at"]), "seen": bool(c["seen"]), "silent": bool(c["silent"]), "ack": bool(c["ack"])}
+
+
 def call_view(f: dict, now: datetime) -> dict | None:
     c = calling(f, now)
     if not c or (c["ack"] and _age(c["ack"], now) > ACKED_S):
         return None
-    return {"id": c["id"], "at": aware(c["at"]), "seen": bool(c["seen"]), "silent": bool(c["silent"]), "ack": bool(c["ack"])}
+    return _state(c)
 
 
 def contact(f: dict, holder: dict | None, now: datetime) -> dict | None:
@@ -75,4 +95,5 @@ def contact(f: dict, holder: dict | None, now: datetime) -> dict | None:
     if _age(c["since"], now) < CONTACT_S:
         return None
     put(f, "contact", "contact", None, now, to=to, frequency=holder["frequency"] if to else None)
-    return {"contact": {"to": to, "new": None, "since": None}, "notices": f["notices"], "call": None}
+    same = bool(to and (f.get("atc_call") or {}).get("user_id") == holder["user_id"])  # one person holding both frequencies: the pilot still waits for them
+    return {"contact": {"to": to, "new": None, "since": None}, "notices": f["notices"], "call": None, **({} if same else {"atc_call": None})}

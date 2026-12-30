@@ -1,3 +1,4 @@
+import { usePageTitle } from "@/lib/pageTitle";
 import { EarlyCloseDialog, useEarlyCheck, type Early } from "@/components/EarlyClose";
 import Notepad, { NotepadButton } from "@/components/Notepad";
 import TrainingBar from "@/components/TrainingBar";
@@ -10,6 +11,8 @@ import { motion } from "motion/react";
 import HandoverNotice from "@/components/HandoverNotice";
 import StayOnline from "@/components/StayOnline";
 import PilotAlert from "@/components/PilotAlert";
+import AtcCallAlert from "@/components/AtcCallAlert";
+import ReportOffer from "@/components/ReportOffer";
 import { TransferAlert, TransferNews } from "@/components/Transfer";
 import { CircleX, Award, Bell, Building2, Megaphone, LogOut, Radar, RadioTower, Star, X, PlusCircle, History, UserRound, ShieldCheck, Trophy, PanelLeftClose, PanelLeftOpen, Lock, CalendarDays, Activity, AlertTriangle, Heart, Menu, PartyPopper, ShoppingBag } from "lucide-react";
 import { ApiError, apiGet, apiPost, getModeLock } from "@/lib/api";
@@ -261,7 +264,7 @@ const NOTIF_ICON: Record<string, typeof Bell> = { review: Star, review_received:
 
 /** On arrival on the site, the new notifications (the ones behind the red badge) are shown in large for one minute,
  * then the panel goes away by itself (the timer pauses while the mouse is over it). Once per browser tab. */
-function NotifSplash({ user }: { user: User }) {
+function NotifSplash({ user, onOpen }: { user: User; onOpen: (open: boolean) => void }) {
   const qc = useQueryClient();
   const q = useQuery<{ items: Notif[]; count: number; unread?: number }>({
     queryKey: ["notifications"],
@@ -276,7 +279,11 @@ function NotifSplash({ user }: { user: User }) {
     try { done = sessionStorage.getItem(key) === "1"; sessionStorage.setItem(key, "1"); } catch { /* storage blocked: show it */ }
     setItems(done ? [] : q.data.items.filter((i) => i.unread && i.kind !== "badge"));
   }, [q.data, items, user.id]);
+  useEffect(() => { if (items) onOpen(items.length > 0); }, [items, onOpen]);
+  // the badge just won has its own card, shown once this panel is closed; it is counted here as in the bell
+  const badges = (q.data?.items ?? []).filter((i) => i.unread && i.kind === "badge").reduce((n, i) => n + Math.max(1, i.badges?.length ?? 1), 0);
   if (!items?.length) return null;
+  const total = items.length + (q.data?.items ?? []).filter((i) => i.unread && i.kind === "badge").length;
   const close = (seen: boolean) => {
     setItems([]);
     if (seen) apiPost("/notifications/seen", {}).then(() => qc.invalidateQueries({ queryKey: ["notifications"] })).catch(() => undefined);
@@ -287,10 +294,10 @@ function NotifSplash({ user }: { user: User }) {
         <div className="flex items-center gap-3 border-b border-border px-4 py-3">
           <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[color:var(--sc-primary)]/25 text-[color:var(--sc-accent-soft)]">
             <Bell className="h-5 w-5" />
-            <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[11px] font-bold text-white">{items.length}</span>
+            <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[11px] font-bold text-white">{total}</span>
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-base font-semibold">{items.length > 1 ? tr("{0} nouvelles notifications", [items.length]) : tr("1 nouvelle notification")}</p>
+            <p className="text-base font-semibold">{total > 1 ? tr("{0} nouvelles notifications", [total]) : tr("1 nouvelle notification")}</p>
             <p className="text-xs text-muted-foreground">{tr("Ce panneau se ferme tout seul dans une minute. Elles restent dans la cloche.")}</p>
           </div>
           <button type="button" onClick={() => close(false)} className="rounded-md p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground" title={tr("Fermer")} data-testid="notif-splash-close">
@@ -336,7 +343,8 @@ function NotifSplash({ user }: { user: User }) {
             );
           })}
         </div>
-        <div className="flex items-center justify-end gap-2 border-t border-border px-4 py-2.5">
+        <div className="flex items-center justify-between gap-3 border-t border-border px-4 py-2.5">
+          <span className="text-xs text-muted-foreground">{badges > 0 && (badges > 1 ? tr("Et {0} badges gagnés, à voir juste après.", [badges]) : tr("Et un badge gagné, à voir juste après."))}</span>
           <button type="button" onClick={() => close(true)} className="rounded-md bg-[color:var(--sc-primary)] px-3.5 py-1.5 text-sm font-semibold text-white hover:bg-[color:var(--sc-primary-hover)]" data-testid="notif-splash-seen">
             {tr("J'ai vu")}
           </button>
@@ -386,7 +394,7 @@ function NotifBell({ user }: { user: User }) {
         type="button"
         onClick={toggle}
         className="sc-round relative"
-        title={unread > 0 ? tr("{0} nouvelle(s) notification(s)", [unread]) : tr("Notifications")}
+        title={unread > 0 ? unread > 1 ? tr("{0} nouvelles notifications", [unread]) : tr("1 nouvelle notification") : tr("Notifications")}
       >
         <Bell className={cn("h-[18px] w-[18px]", unread > 0 && "sc-ring")} />
         {unread > 0 && (
@@ -603,6 +611,10 @@ function Sidebar({ user, mode }: { user: User; mode: UiMode }) {
       localStorage.setItem(SIDEBAR_KEY, c ? "0" : "1");
       return !c;
     });
+  useEffect(() => { // the alerts at the bottom of the screen are centred over the page, not over the menu
+    const root = document.documentElement;
+    if (window.matchMedia("(min-width: 768px)").matches) root.style.setProperty("--sc-menu-w", collapsed ? "64px" : "236px");
+  }, [collapsed]);
   return (
     <motion.nav
       initial={false}
@@ -631,8 +643,8 @@ function Sidebar({ user, mode }: { user: User; mode: UiMode }) {
             <span className={cn("whitespace-nowrap transition-opacity duration-150", collapsed ? "opacity-0" : "opacity-100")}>{label}</span>
             {id === "planning" && pending > 0 && (
               <span
-                className={cn("rounded-full bg-amber-500 px-1.5 font-mono text-[11px] font-bold text-black", collapsed ? "absolute right-1.5 top-1.5" : "ml-auto")}
-                title={tr("{0} demande(s) de modification à valider", [pending])}
+                className={cn("rounded bg-amber-500 px-1.5 font-mono text-[11px] font-bold text-black", collapsed ? "absolute right-1.5 top-1.5" : "ml-auto")}
+                title={tr(pending > 1 ? "{0} demandes de modification à valider" : "{0} demande de modification à valider", [pending])}
                 data-testid="nav-planning-badge"
               >
                 {pending}
@@ -640,8 +652,8 @@ function Sidebar({ user, mode }: { user: User; mode: UiMode }) {
             )}
             {id === "suivi" && suivi > 0 && (
               <span
-                className={cn("rounded-full bg-amber-500 px-1.5 font-mono text-[11px] font-bold text-black", collapsed ? "absolute right-1.5 top-1.5" : "ml-auto")}
-                title={tr("{0} demande(s) de réactivation", [suivi])}
+                className={cn("rounded bg-amber-500 px-1.5 font-mono text-[11px] font-bold text-black", collapsed ? "absolute right-1.5 top-1.5" : "ml-auto")}
+                title={tr(suivi > 1 ? "{0} demandes de réactivation" : "{0} demande de réactivation", [suivi])}
                 data-testid="nav-suivi-badge"
               >
                 {suivi}
@@ -682,7 +694,7 @@ function MobileNav({ user, mode }: { user: User; mode: UiMode }) {
   const first = items.filter((i) => FIRST.has(i.id) && !(both && i.id === "history")), more = items.filter((i) => !first.includes(i));
   const tab = (on: boolean) => cn("relative flex min-w-0 flex-1 flex-col items-center gap-0.5 py-2 text-[10px] leading-tight tracking-tight", on ? "text-[color:var(--sc-accent)]" : "text-muted-foreground");
   const waiting = more.reduce((n, i) => n + (pending[i.id] ?? 0), 0);
-  const dot = (n: number, cls: string) => n > 0 && <span className={cn("rounded-full bg-amber-500 px-1 font-mono text-[9px] font-bold text-black", cls)}>{n}</span>;
+  const dot = (n: number, cls: string) => n > 0 && <span className={cn("rounded bg-amber-500 px-1 font-mono text-[10px] font-bold text-black", cls)}>{n}</span>;
   return (
     <div className={cn("relative shrink-0 md:hidden", open && "z-[80]")}>
       {open && (
@@ -720,6 +732,8 @@ export default function AppShell({ children }: { children: (user: User, mode: Ui
   const loc = useLocation();
   const mode = useUiMode(me.data);
   const training = useIsFormation(me.data);
+  const [splash, setSplash] = useState<boolean | null>(null); // panel of the new notifications: null = not known yet
+  usePageTitle();
   if (me.error instanceof ApiError && me.error.status === 401) {
     return <Navigate to="/login" replace state={{ from: loc.pathname + loc.search }} />;
   }
@@ -754,11 +768,13 @@ export default function AppShell({ children }: { children: (user: User, mode: Ui
       {(me.data?.role === "atc" || me.data?.role === "admin") && <HandoverNotice />}
       {(me.data?.role === "atc" || me.data?.role === "admin" || (me.data?.role === "pilote" && me.data.access.atc)) && <StayOnline atc={me.data.role !== "pilote"} />}
       {me.data && ["pilote", "formation_pilote", "admin"].includes(me.data.role) && <PilotAlert />}
+      {(me.data?.role === "atc" || me.data?.role === "admin" || (me.data?.role === "pilote" && me.data.access.atc)) && <AtcCallAlert />}
       {me.data && ["atc", "instructeur", "admin"].includes(me.data.role) && <TransferAlert />}
       {me.data && ["pilote", "atc", "instructeur", "admin"].includes(me.data.role) && <TransferNews />}
       {me.data && <Notepad key={`${me.data.id}${training}`} userId={me.data.id} training={training} atc={mode === "atc"} />}
-      {me.data && <NotifSplash user={me.data} />}
-      {me.data && <BadgeParty />}
+      {me.data && <NotifSplash user={me.data} onOpen={setSplash} />}
+      {me.data && <BadgeParty wait={splash !== false} />}
+      {me.data && <ReportOffer />}
       {me.data && <ReviewPrompt />}{/* role « aucun » was already sent to /mode above */}
     </div>
   );

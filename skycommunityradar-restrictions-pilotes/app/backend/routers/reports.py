@@ -128,7 +128,8 @@ async def create_report(body: ReportIn, user: dict = Depends(require("flight:rea
     if body.target_id == user["id"]:
         raise HTTPException(422, "Impossible de se signaler soi-même.")
     if body.kind == "pilote":  # a controller reports the pilot of the flight
-        if user.get("role") not in ("atc", "admin"):
+        # in ATC mode, or a controller of this very flight who has gone back to flying since (offered after a review)
+        if user.get("role") not in ("atc", "admin") and user["id"] not in await flight_controllers(f["id"]):
             raise HTTPException(403, "Seuls les contrôleurs signalent un pilote.")
         if body.target_id != f["pilot_id"]:
             raise HTTPException(422, "La personne signalée doit être le pilote de ce vol.")

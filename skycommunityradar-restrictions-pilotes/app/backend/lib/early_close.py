@@ -13,6 +13,7 @@ from lib.control import online_positions, responsible
 from lib.db import db, world
 from lib.discord_roles import access_of
 from lib.engine import ACTIVE, aware, utcnow
+from lib.words import count
 
 MIN_ALONE = 30  # minutes
 MIN_TRAFFIC = 60
@@ -49,7 +50,7 @@ async def early(doc: dict, user: dict, now: datetime | None = None) -> dict | No
 
 async def report(doc_id: str, e: dict, user: dict, lost_at: datetime | None = None) -> None:
     """The automatic report, once per frequency. `lost_at`: last sign of life of a controller who did not come back."""
-    why = f"{len(e['traffic'])} avion(s) sous son contrôle : {', '.join(e['traffic'])}" if e["traffic"] else "aucun trafic"
+    why = f"{count(len(e['traffic']), 'avion')} sous son contrôle : {', '.join(e['traffic'])}" if e["traffic"] else "aucun trafic"
     text = (f"{e['callsign']} fermée automatiquement pour inactivité de l'ATC (aucune activité pendant 10 min), après {e['minutes']} min "
             f"au lieu de {e['required']} min ({why}). Pas rouverte dans les 15 minutes."
             if lost_at else f"{e['callsign']} fermée après {e['minutes']} min au lieu de {e['required']} min ({why}).")

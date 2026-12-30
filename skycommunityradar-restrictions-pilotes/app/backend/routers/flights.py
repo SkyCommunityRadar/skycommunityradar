@@ -13,17 +13,18 @@ from lib.engine import abandon_at, arrival_taxi_open, pilot_fix_block, record_pi
     step_for, step_target, track_length, utcnow, aware
 from lib.engine import direct_limit, resume_point, pilot_move_block, record_pilot_move, pilot_action_block
 from lib.engine import RUNWAY_STEPS, backtrack_useful, PILOT_CONFIRMS, pilot_may, add_backtrack, confirm_block, set_track
-from lib.tracks import refine
+from lib.tracks import readable, refine
 from lib.events import log_event
-from lib.geo import haversine_nm
+from lib.geo import bearing_deg as bearing, haversine_nm
 from lib.osm import on_airport, build_taxi_path, gate_ref, get_graph, get_ground
 from models.schemas import (LatLon, PositionAnswerIn, PositionForceIn, NavIn, ProfileMarkerIn, TaxiStopIn, RunwaysIn, ActionIn, HoldingIn, ControlIn, FlightDetail, FlightEvent, FlightsResponse, ForcePhaseIn, GatesIn,
                             NoteIn, NudgeIn, PushPlanIn, RunwayPlanIn, StepIn, TaxiIn)
 from routers.atc import heartbeat as atc_heartbeat
-from lib import ceilings, money, pilot_notice, transfer
+from lib import ceilings, money, pilot_notice, recal, transfer
 from lib.next_step import STEPS, next_step
 from lib.badges import award_id
 from lib.control import ctx_for, pilot_entry, wanted
+from lib.words import count, fr
 from routers.moves import apply_pending, force_at, move_aircraft, nudge_aircraft, propose
 from routers.common import atc_move_view, mark_atc_move, controller_block, pilot_confirms_first, delete_flights_data, apply_runway_change, plan_info, ensure_control, check_version, detail, detail_for, load_flight, save, summary
 
@@ -79,12 +80,14 @@ async def rejected_takeoff(f: dict, body, user: dict, now) -> None:
     f["_exit_name"] = (t["names"] or ["le taxiway choisi"])[0]
 
 
-async def lineup_on_taxiways(f: dict) -> None:
+async def lineup_on_taxiways(f: dict, backtrack: bool = False) -> None:
     """Line-up along the REAL taxiway left between the holding point and the runway (OpenStreetMap network), then
-    onto the centreline, nose in the take-off direction. Falls back to the straight entry when the map has no link."""
+    onto the centreline, nose in the take-off direction. Falls back to the straight entry when the map has no link.
+    When the taxiway splits in front of the runway (LFLL A3), the aircraft takes the branch that turns the right way:
+    towards the take-off to line up there, towards the start of the runway to backtrack."""
     import heapq
     import math
-    from lib.runways import offset, project_on_runway
+    from lib.runways import axis_coords, offset, project_on_runway
     lu, rw = f.get("lineup") or {}, f["route"][0].get("rwy")
     path = lu.get("path") or []
     if not rw or len(path) < 2:
@@ -98,15 +101,17 @@ async def lineup_on_taxiways(f: dict) -> None:
     if haversine_nm(hp[0], hp[1], *g.coords[start]) > 0.05:
         return
     # nodes of THIS runway's centreline as drawn on the map (OpenStreetMap runway way), displaced part included
-    on_rwy = [n for n, (la, lo) in g.coords.items()
-              if any(g.kind.get((n, v)) == "runway" for v, _, _ in g.adj[n])
-              and haversine_nm(la, lo, *project_on_runway(rw, la, lo)) < 0.05]
+    # (15 m from the axis; further only when the map has nothing nearer: the crossing or parallel runway is not ours)
+    away = {n: abs(axis_coords(rw["lat"], rw["lon"], rw["hdg"], la, lo)[1]) for n, (la, lo) in g.coords.items()
+            if any(g.kind.get((n, v)) == "runway" for v, _, _ in g.adj[n])
+            and haversine_nm(la, lo, *project_on_runway(rw, la, lo)) < 0.05}
+    on_rwy = next((s for lim in (0.008, 0.025, 0.05) if (s := {n for n, d in away.items() if d < lim})), set())
     if not on_rwy:
         return
     dist, prev, pq = {start: 0.0}, {}, [(0.0, start)]
     while pq:  # distances from the holding point over the taxiway network (runways penalised, as for taxiing)
         d, u = heapq.heappop(pq)
-        if d > dist.get(u, math.inf) or d > 2.0:
+        if d > dist.get(u, math.inf) or d > 2.0 or (u in on_rwy and u != start):  # the runway is entered once
             continue
         for v, w, _ in g.adj[u]:
             if d + w < dist.get(v, math.inf):
@@ -115,17 +120,58 @@ async def lineup_on_taxiways(f: dict) -> None:
     reach = [n for n in on_rwy if n in dist]
     if not reach:
         return
-    entry = min(reach, key=lambda n: dist[n])
-    seq = [entry]
-    while seq[-1] != start:
-        seq.append(prev[seq[-1]])
-    pts = [list(hp)] + [list(g.coords[n]) for n in reversed(seq)]
-    if len(pts) > 2 and haversine_nm(*pts[0], *pts[1]) < 0.003:
-        pts.pop(1)
+
+    def way(entry) -> list:
+        seq = [entry]
+        while seq[-1] != start:
+            seq.append(prev[seq[-1]])
+        return seq[::-1]
+
+    def turn(a: float, b: float) -> float:
+        return abs((a - b + 180) % 360 - 180)
+
+    wanted = (float(rw["hdg"]) + (180 if backtrack else 0)) % 360
+
+    def off(entry) -> float:
+        """Turn left to make on the runway when it is entered there (measured on the last 15 m or more of the taxiway)."""
+        e = g.coords[entry]
+        for n in reversed(way(entry)[:-1]):
+            if haversine_nm(*g.coords[n], *e) > 0.008:
+                return turn(bearing(*g.coords[n], *e), wanted)
+        return 90.0
+
+    out = (f.get("taxi_out") or {}).get("path") or []
+    came = next((bearing(*q[:2], *hp) for q in reversed(out) if haversine_nm(*q[:2], *hp) > 0.008), None)
+
+    def drawn(entry) -> tuple[list, list, bool]:
+        """(points, names, the aircraft would have to turn round on the taxiway)"""
+        seq = way(entry)
+        pts, names = [list(g.coords[n]) for n in seq], [g.edge_name(a, b) for a, b in zip(seq, seq[1:])]
+        if came is not None and len(pts) > 2 and turn(bearing(*pts[0], *pts[1]), came) > 90:
+            # the fork is just behind the aircraft: it does not turn round, it joins the other branch in front of it
+            k = next((i for i in range(1, len(pts) - 1) if 0.008 < haversine_nm(*hp, *pts[i]) < 0.06
+                      and turn(bearing(*hp, *pts[i]), came) < 60 and turn(bearing(*pts[i], *pts[i + 1]), came) < 90), None)
+            if k:
+                pts, names = [pts[0], *pts[k:]], [names[k - 1], *names[k:]]
+        hdgs, last = [] if came is None else [came], pts[0]
+        for q in pts[1:]:
+            if haversine_nm(*last, *q) > 0.0045:
+                hdgs.append(bearing(*last, *q))
+                last = q
+        return pts, names, any(turn(a, b) > 100 for a, b in zip(hdgs, hdgs[1:]))
+
+    near = min(reach, key=lambda n: dist[n])
+    others = [n for n in reach if n != near and dist[n] <= dist[near] + 0.12 and off(n) <= off(near) - 25]  # really better
+    ways = [w for n in sorted(others, key=lambda n: (off(n), dist[n]))[:4] if not (w := drawn(n))[2]]
+    pts, names, _ = ways[0] if ways else drawn(near)
+    if haversine_nm(*hp, *pts[0]) > 0.003:
+        pts, names = [list(hp), *pts], [names[0] if names else "", *names]
+    else:
+        pts[0] = list(hp)
+    pts[-1] = list(project_on_runway(rw, *pts[-1]))  # exactly on the axis of the take-off
     end = offset(pts[-1][0], pts[-1][1], rw["hdg"], 0.02)  # turn onto the centreline, nose along the runway
     pts.append(list(end))
-    f["lineup"] = {**lu, "path": pts, "seg_names": [g.edge_name(a, b) for a, b in zip(reversed(seq), list(reversed(seq))[1:])] or lu.get("seg_names", []),
-                   "via_taxiway": True}
+    f["lineup"] = {**lu, "path": pts, "seg_names": names or lu.get("seg_names", []), "via_taxiway": True}
 
 
 async def align_taxi_out(f: dict) -> None:
@@ -204,6 +250,11 @@ async def my_next_step(sound: Literal["on", "off"] | None = None, user: dict = D
         return _banner(told, f"notice:{todo[-1]['id']}", ["ack"], "now", notices=todo)
     if move or ceiling:
         return move or ceiling
+    if told and not world() and told["phase"] in ("en_route", "approche"):  # nothing to compare with in training: no simulator
+        r = (await ctx_for(user, now)).responsible(told)
+        under = bool(r and r["user_id"] != user["id"])
+        if check := recal.due(told, under, now):
+            return {**_banner(told, f"recal:{check['key']}", ["recal_ok"], "check", recal={k: check[k] for k in ("here", "points")}), "controlled": under}
     f = await db.flights.find_one({"pilot_id": user["id"], "phase": {"$in": list(STEPS)}}, {"_id": 0}, sort=[("updated_at", -1)])
     if not f:
         return None
@@ -211,6 +262,25 @@ async def my_next_step(sound: Literal["on", "off"] | None = None, user: dict = D
     if r and r["user_id"] == user["id"] and not world():
         return None  # an administrator who controls their own flight
     return next_step(f, bool(r), now)
+
+
+@router.get("/calls")
+async def calls_for_me(sound: Literal["on", "off"] | None = None, user: dict = Depends(require("flight:read"))) -> list[dict]:
+    """Pilots calling me now, asked by every page of a controller, even hidden. `sound`: as in GET /flights/next-step."""
+    docs = await db.flights.find({"phase": {"$in": list(ACTIVE)}, "atc_call.id": {"$type": "string"}, "atc_call.ack": None}, {"_id": 0}).to_list(50)
+    if not docs:
+        return []
+    now, out = utcnow(), []
+    ctx = await ctx_for(user, now)
+    for f in docs:
+        r = ctx.responsible(f)
+        if not r or r["user_id"] != user["id"] or not (c := pilot_notice.calling_atc(f, r, now)):
+            continue
+        silent = c["silent"] if sound is None or c["silent"] is False else sound == "off"
+        if not c["seen"] or c["silent"] != silent:
+            await db.flights.update_one({"id": f["id"], "atc_call.id": c["id"]}, {"$set": {"atc_call.seen": c["seen"] or now, "atc_call.silent": silent}})
+        out.append({"id": c["id"], "flight_id": f["id"], "callsign": f["callsign"], "pilot": f["pilot_name"], "to": r["callsign"], "frequency": r["frequency"], "at": aware(c["at"])})
+    return sorted(out, key=lambda x: x["at"])
 
 
 @router.get("/{flight_id}", response_model=FlightDetail)
@@ -244,13 +314,14 @@ async def flight_replay(flight_id: str, user: dict = Depends(require("flight:rea
     samples = [[int(aware(s["t"]).timestamp() * 1000), s["lat"], s["lon"], s.get("alt", 0), s.get("hdg", 0),
                 s.get("phase"), bool(s.get("ground"))]
                async for s in db.flight_tracks.find({"flight_id": flight_id}, {"_id": 0}).sort("t", 1)]
+    # the distance of a move by hand is written in its event; the older ones are made readable (lib/tracks)
     events = [{"at": aware(e["at"]), "type": e["type"], "label": e["label"], "details": e.get("details"),
                "actor_name": e.get("actor_name"), "actor_role": e.get("actor_role")}
               async for e in db.events.find({"flight_id": flight_id}, {"_id": 0}).sort("at", 1)]
     return {"id": f["id"], "callsign": f["callsign"], "pilot_id": f["pilot_id"], "pilot_name": f.get("pilot_name"),
             "aircraft_type": f.get("aircraft_type"), "departure": f["departure"], "arrival": f["arrival"],
             "phase": f["phase"], "route": [[w["lat"], w["lon"], w.get("ident")] for w in f.get("route") or []],
-            "samples": refine(samples, f), "events": events}
+            "samples": refine(samples, f, readable(events, samples)), "events": events}
 
 
 @router.get("/{flight_id}/events", response_model=list[FlightEvent])
@@ -404,9 +475,10 @@ async def do_action(flight_id: str, body: ActionIn, user: dict = Depends(require
         else:
             enter_phase(f, to, now)
         if to == "alignement" and body.action != "reprendre":
-            await lineup_on_taxiways(f)
             by_plan = body.action == "decollage" and (body.backtrack or (r and (f.get("runway_plan") or {}).get("backtrack")))
-            if (body.action == "remonter_piste" or by_plan) and add_backtrack(f):
+            back = bool(body.action == "remonter_piste" or by_plan)
+            await lineup_on_taxiways(f, back)
+            if back and add_backtrack(f):
                 set_track(f, "lineup", 0.0, now)  # the path changed: start it from the holding point
         if cleared_lineup:
             f["takeoff_cleared"] = True
@@ -480,7 +552,7 @@ async def control(flight_id: str, body: ControlIn, user: dict = Depends(require(
             snapped = snap_distance(f, mp["lat"], mp["lon"])
             reconcile_holding(f, snapped, now)
             p["anchor_dist"] = snapped
-            details = f"reprend depuis le point placé ({snapped:.2f} NM sur la trajectoire)"
+            details = "reprend sa trajectoire depuis le point placé"
         f["manual_position"], p["hold"] = None, False
     elif body.op == "direct_to":
         if f["phase"] not in AIR_PHASES or body.waypoint_index is None:
@@ -495,7 +567,7 @@ async def control(flight_id: str, body: ControlIn, user: dict = Depends(require(
     if body.op in ("set_waypoint", "set_progress", "set_position"):
         mark_atc_move(f, user, ctx, now)
     await save(f, body.version)
-    await log_event("controle", label, user, f, details)
+    await log_event("position" if body.op in ("set_waypoint", "set_progress", "set_position") else "controle", label, user, f, details)
     return detail(f, user, now, ctx)
 
 
@@ -512,7 +584,7 @@ async def _proposed(f: dict, user: dict, now, ctx, version: int) -> FlightDetail
     """The move waits for the pilot: the aircraft goes on along its track."""
     await save(f, version)
     w = f["atc_move"]["pending"]
-    await log_event("position", "Nouvelle position proposée au pilote", user, f, " · ".join(x for x in (w["label"], w["details"]) if x))
+    await log_event("position", "Nouvelle position proposée au pilote", user, f, w["details"] or w["label"])
     return detail(f, user, now, ctx)
 
 
@@ -561,6 +633,10 @@ async def transfer_flight(flight_id: str, body: TransferIn, user: dict = Depends
     return detail(f, user, now, await ctx_for(user, now))
 
 
+class AckIn(BaseModel):
+    ids: list[str] = Field(min_length=1, max_length=10)
+
+
 @router.post("/{flight_id}/call", response_model=FlightDetail)
 async def call_pilot(flight_id: str, user: dict = Depends(require("flight:control"))):
     """The controller no longer hears the pilot: a loud alert on every page of their site, repeated until they answer."""
@@ -582,8 +658,48 @@ async def call_pilot(flight_id: str, user: dict = Depends(require("flight:contro
     return detail(f, user, now, ctx)
 
 
-class AckIn(BaseModel):
-    ids: list[str] = Field(min_length=1, max_length=10)
+@router.post("/{flight_id}/call-atc", response_model=FlightDetail)
+async def call_controller(flight_id: str, user: dict = Depends(require("flight:read"))):
+    """The other way round: the pilot no longer reaches the controller, who gets the same loud alert until they answer."""
+    f, now = await load_flight(flight_id), utcnow()
+    if f["pilot_id"] != user["id"]:
+        raise HTTPException(403, "Ce vol appartient à un autre pilote.")
+    if f["phase"] not in ACTIVE:
+        raise HTTPException(409, "Le vol est clôturé.")
+    ctx = await ctx_for(user, now)
+    r = ctx.responsible(f)
+    if not r or r["user_id"] == user["id"]:
+        raise HTTPException(409, "Personne ne contrôle votre vol pour le moment : il n'y a personne à appeler.")
+    c = pilot_notice.calling_atc(f, r, now)
+    if c and (left := pilot_notice.CALL_AGAIN_S - (now - aware(c["at"])).total_seconds()) > 0:
+        raise HTTPException(409, f"Le contrôleur vient d'être appelé : attendez {math.ceil(left)} secondes.")
+    f["atc_call"] = {"id": uuid.uuid4().hex, "to": r["callsign"], "user_id": r["user_id"], "at": now, "seen": None, "silent": None, "ack": None}
+    await db.flights.update_one({"id": f["id"]}, {"$set": {"atc_call": f["atc_call"]}})
+    await log_event("controle", "Contrôleur appelé par le pilote", user, f, f"alerte sonore à {r['callsign']}")
+    return detail(f, user, now, ctx)
+
+
+@router.post("/{flight_id}/call-atc/ack")
+async def answer_pilot(flight_id: str, body: AckIn, user: dict = Depends(require("flight:read"))) -> dict:
+    """« J'arrive » of the controller."""
+    f, now = await load_flight(flight_id), utcnow()
+    r = (await ctx_for(user, now)).responsible(f)
+    if not r or r["user_id"] != user["id"]:
+        raise HTTPException(403, "Ce vol n'est plus avec vous.")
+    res = await db.flights.update_one({"id": f["id"], "atc_call.id": {"$in": body.ids}, "atc_call.ack": None}, {"$set": {"atc_call.ack": now}})
+    if res.modified_count:
+        await log_event("controle", "Le contrôleur a répondu à l'appel du pilote", user, f)
+    return {"ok": True}
+
+
+@router.post("/{flight_id}/position-ok")
+async def position_is_right(flight_id: str, user: dict = Depends(require("flight:read"))) -> dict:
+    """« Ma position est bonne »: the reminder (lib/recal) comes back later."""
+    f = await load_flight(flight_id)
+    if f["pilot_id"] != user["id"]:
+        raise HTTPException(403, "Ce vol appartient à un autre pilote.")
+    await db.flights.update_one({"id": f["id"]}, {"$set": {"recal_at": utcnow()}})
+    return {"ok": True}
 
 
 @router.post("/{flight_id}/ack", response_model=FlightDetail)
@@ -661,7 +777,7 @@ async def answer_position(flight_id: str, body: PositionAnswerIn, user: dict = D
                 raise
     if w:
         await log_event("position", "Avion replacé, accepté par le pilote" if body.ok else "Nouvelle position refusée par le pilote", user, f,
-                        f"proposée par {m['by']} · {w['label']}")
+                        f"{w['details'] or w['label']} · proposée par {m['by']}")
     else:
         await log_event("position", "Position confirmée par le pilote" if body.ok else "Mauvaise position signalée par le pilote", user, f,
                         f"après le déplacement par {m['by']}")
@@ -692,7 +808,7 @@ async def force_position(flight_id: str, body: PositionForceIn, user: dict = Dep
         raise HTTPException(409, str(e))
     mark_atc_move(f, user, ctx, now)  # the pilot is told, and may still say that the place is wrong
     await save(f, body.version)
-    await log_event("position", "Position forcée, sans réponse du pilote", user, f, " · ".join(x for x in (w["label"], w["details"]) if x))
+    await log_event("position", "Position forcée, sans réponse du pilote", user, f, w["details"] or w["label"])
     return detail(f, user, now, ctx)
 
 
@@ -770,6 +886,8 @@ async def nudge(flight_id: str, body: NudgeIn, user: dict = Depends(require("fli
         pilot_notice.tell(f, user, ctx.responsible(f), "nav", "other", now, text=details or label)
     if under_control and kind == "position":
         label += " par le pilote contrôlé"
+    if f["pilot_id"] == user["id"]:
+        f["recal_at"] = now
     await save(f, body.version)
     await log_event(kind, label, user, f, details)
     return detail(f, user, now, ctx)
@@ -960,8 +1078,8 @@ async def navigation(flight_id: str, body: NavIn, user: dict = Depends(require("
         except ValueError as e:
             raise HTTPException(422, str(e))
         label = f"Hold demandé sur {hp['ident']}"
-        details = (f"{body.turns} tour(s)" if body.turns else "jusqu'à nouvel ordre") + \
-            f" — hippodrome, virages à {'gauche' if hp['turn'] == 'left' else 'droite'}, axe {hp['inbound']:.0f}°, branches de {hp['leg_s'] / 60:g} min"
+        details = (count(body.turns, "tour") if body.turns else "jusqu'à nouvel ordre") + \
+            f" — hippodrome, virages à {'gauche' if hp['turn'] == 'left' else 'droite'}, axe {hp['inbound']:.0f}°, branches de {fr(hp['leg_s'] / 60)} min"
     else:
         if not h:
             raise HTTPException(409, "Aucun hold en cours.")
@@ -978,7 +1096,7 @@ async def navigation(flight_id: str, body: NavIn, user: dict = Depends(require("
             entered, lap = hold_entered_at(f, now), hold_lap_s(h)
             if body.turns and entered and body.turns * lap <= (now - entered).total_seconds():
                 h["turns"] = math.ceil((now - entered).total_seconds() / lap)  # already flown: ends with the lap in progress
-            label, details = f"Hold prolongé sur {h['ident']}", f"{body.turns} tour(s) au total" if body.turns else "jusqu'à nouvel ordre"
+            label, details = f"Hold prolongé sur {h['ident']}", f"{count(body.turns, 'tour')} au total" if body.turns else "jusqu'à nouvel ordre"
     code = "hold_cancel" if label.startswith("Hold annulé") else body.op
     pilot_notice.tell(f, user, ctx.responsible(f), "nav", code, now, ident=ident if body.op == "direct" else hp["ident"] if body.op == "hold" else h["ident"],
                       turns=body.turns, turn=hp["turn"] if body.op == "hold" else None)

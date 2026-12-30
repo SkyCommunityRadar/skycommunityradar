@@ -203,6 +203,7 @@ export interface Waypoint {
   kind: string | null;
   via?: string | null;
   sid_star?: boolean;
+  hidden?: boolean; // only draws a turn after take-off or before the final
   cum_nm: number;
   cum_s: number;
 }
@@ -291,6 +292,7 @@ export interface FlightSummary {
   vector?: VectorInfo | null; // radar vector in progress
   ground_kt?: number; // ground speed, 0 on the ground
   call?: { id: string; at: string; seen: boolean; silent: boolean; ack: boolean } | null; // controller in charge: their call to the pilot
+  atc_call?: { id: string; at: string; seen: boolean; silent: boolean; ack: boolean; to: string } | null; // pilot: their call to the controller
   ceiling_ask?: { to: string; fl: number; above: boolean; mine: boolean } | null; // the pilot was asked whether they are under the ceiling
   handoff?: { to: string | null; frequency: string | null; auto_at: string } | null; // for the controller in charge: at the limit of their airspace
   transferred?: { id: string; from: string | null; to: string | null; frequency: string | null; mine: boolean; left: boolean } | null; // just changed controller
@@ -393,6 +395,7 @@ export interface FlightDetail extends FlightSummary {
   transfer_to?: { callsign: string | null; type: string | null; frequency: string | null }[]; // who may take the flight next, null = UNICOM
   can_take_back?: boolean;
   can_call?: boolean;
+  can_call_atc?: boolean;
   pilot_notices?: (Pick<PilotNoticeItem, "id" | "code" | "args"> & { ack: boolean })[]; // controller in charge: instructions given, answered or not
   ceiling_join?: { to: string; frequency: string; fl: number }[]; // pilot: approaches they may join by saying they are under the ceiling
   direct_max?: number | null; // controller: last point a direct may go to (the TOD is never skipped)
@@ -644,6 +647,9 @@ export interface Interaction {
   deadline?: string | null;
   in_flight?: boolean; // the controller closed the frequency, the flight goes on
 }
+
+/** Answer to a review: categories of a report to offer, when it complains about something (server: lib/review_watch). */
+export interface ReviewSent extends Review { report: string[] }
 
 /** Badge of a member (server: lib/badges). */
 export interface Badge {

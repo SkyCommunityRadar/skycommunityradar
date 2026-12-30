@@ -13,6 +13,7 @@ from lib.engine import ACTIVE, aware, enter_phase, utcnow
 from lib.events import log_event
 from lib.handover import close_positions
 from lib.security import NEW_ACCOUNT_HOURS, security_settings, set_lockdown
+from lib.words import count
 from pydantic import BaseModel, Field
 from models.schemas import AdminUserPatch, FlightEvent, UserOut
 from routers.atc import cancel_preopening_of
@@ -174,7 +175,7 @@ async def delete_user(user_id: str, user: dict = Depends(require("admin:users"))
     if (why := _why_not_deletable(u, user)):
         raise HTTPException(400 if u["id"] == user["id"] else 403, why)
     n = await _delete_user(u, user)
-    await log_event("admin", "Profil supprimé", user, None, f"{u['display_name']} — {n} vol(s) supprimé(s)")
+    await log_event("admin", "Profil supprimé", user, None, f"{u['display_name']} — {count(n, 'vol supprimé', 'vols supprimés')}")
     return {"ok": True}
 
 
@@ -191,9 +192,9 @@ async def delete_users(body: IdsIn, user: dict = Depends(require("admin:users"))
             skipped.append(f"{u['display_name']} : {why}")
             continue
         n = await _delete_user(u, user)
-        deleted.append(f"{u['display_name']} ({n} vol(s))")
+        deleted.append(f"{u['display_name']} ({count(n, 'vol')})")
     if deleted:
-        await log_event("admin", f"{len(deleted)} profil(s) supprimé(s)", user, None, ", ".join(deleted))
+        await log_event("admin", count(len(deleted), "profil supprimé", "profils supprimés"), user, None, ", ".join(deleted))
     return {"deleted": len(deleted), "skipped": skipped}
 
 
@@ -222,8 +223,9 @@ async def suspend_users(body: SuspendIn, user: dict = Depends(require("admin:use
             await _release(u, user, None if u.get("disabled") else until)
         done.append(u["display_name"])
     if done:
-        what = f"suspendu(s) {body.hours} h" if until else "suspension levée"
-        await log_event("admin", f"{len(done)} membre(s) : {what}", user, None, ", ".join(done) + (f" — {reason}" if until and reason else ""))
+        one, many = ("membre suspendu", "membres suspendus") if until else ("membre", "membres")
+        what = f" {body.hours} h" if until else " : suspension levée"
+        await log_event("admin", count(len(done), one, many) + what, user, None, ", ".join(done) + (f" — {reason}" if until and reason else ""))
     return {"done": len(done), "skipped": skipped}
 
 
@@ -233,7 +235,7 @@ async def delete_flights(body: IdsIn, user: dict = Depends(require("admin:flight
     docs = await db.flights.find({"id": {"$in": list(set(body.ids))}}, {"_id": 0, "id": 1, "callsign": 1}).to_list(500)
     await _delete_flights([d["id"] for d in docs])
     if docs:
-        await log_event("admin", f"{len(docs)} vol(s) supprimé(s)", user, None, ", ".join(d["callsign"] for d in docs))
+        await log_event("admin", count(len(docs), "vol supprimé", "vols supprimés"), user, None, ", ".join(d["callsign"] for d in docs))
     return {"deleted": len(docs), "skipped": []}
 
 
@@ -271,7 +273,7 @@ async def reset_site(body: ResetIn, user: dict = Depends(require("admin:users"))
     await db.users.update_one({"id": user["id"]}, {"$set": {"atc_seconds": 0}, "$unset": {"inactivity": "", "badges": "", "badges_seen_at": "", "atc_seconds_before": "", "atc_counted_until": "",
                                                                                         "wallet": "", "bonus": "", "badges_paid": "", "badges_gain": "", "items": "", "style": "", "atc_level": "", "atc_practice": ""}})
     await log_event("admin", "Remise à zéro du site", user, None,
-                    f"{counts['comptes']} compte(s), {counts['flights']} vol(s) supprimé(s)")
+                    f"Comptes supprimés : {counts['comptes']}, vols supprimés : {counts['flights']}")
     return counts
 
 

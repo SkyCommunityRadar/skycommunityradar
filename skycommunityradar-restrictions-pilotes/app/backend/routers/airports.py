@@ -1,5 +1,8 @@
 import json
 import math
+import re
+import unicodedata
+from functools import lru_cache
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -42,6 +45,50 @@ def find_airports(text: str, limit: int) -> list[str]:
     return out
 
 
+def _flat(text: str) -> str:
+    """« Saint-Étienne » and « saint etienne » are the same search."""
+    text = unicodedata.normalize("NFKD", text.replace("ø", "o").replace("Ø", "O"))
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", "".join(c for c in text if not unicodedata.combining(c)).lower()).split())
+
+
+@lru_cache(maxsize=1)
+def _search_index() -> tuple[list, list]:
+    """Cities written in French first (data/cities.json), then every ICAO airport by the words of its name."""
+    with open(Path(__file__).resolve().parent.parent / "data" / "cities.json", encoding="utf-8") as fh:
+        cities = [(names.split("|"), [_flat(n) for n in names.split("|")], codes) for names, codes in json.load(fh).items()]
+    rw = runways_mod._all()
+    names = [(max((r[8] or 0 for r in rw.get(c, [])), default=0), c, _flat(v[0])) for c, v in _ref().items() if len(c) == 4]
+    return cities, sorted(names, reverse=True)  # the longest runway first: the big airport before the airfield
+
+
+def search_airports(text: str, limit: int = 6) -> list[tuple[str, str]]:
+    """(code, name) for « Paris », « saint etienne », « heathrow » or the start of a code."""
+    q = _flat(text)
+    if len(q) < 2:
+        return []
+    ref, (cities, names) = _ref(), _search_index()
+    found: dict[str, str | None] = {}
+    if len(q) == 4 and q.upper() in ref:
+        found[q.upper()] = None
+    for exact in (True, False):  # « Porto » before « Porto-Vecchio »
+        for shown, flat, codes in cities:
+            if any(n == q if exact else n.startswith(q) for n in flat):
+                for c in codes:
+                    if c not in found:  # the city is added when the name of the airport does not say it
+                        found[c] = None if any(n in _flat(ref[c][0]) for n in flat) else shown[0]
+    if len(q) >= 3:
+        for _, c, n in names:
+            if len(found) >= limit:
+                break
+            if c not in found and (f" {q}" in f" {n}" or c.lower().startswith(q)):
+                found[c] = None
+    out = []
+    for c, city in list(found.items())[:limit]:
+        name = re.sub(r"\s+(international\s+)?(airport|aerodrome)$", "", ref[c][0], flags=re.I)
+        out.append((c, f"{city} · {name}" if city else name))
+    return out
+
+
 def _icao(icao: str) -> str:
     code = icao.strip().upper()
     if len(code) != 4 or not code.isalnum():
@@ -77,6 +124,12 @@ async def nearby(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, 
     hits.sort()
     loaded = {d["icao"] async for d in db.ground.find({"icao": {"$in": [h[1] for h in hits[:limit]]}}, {"icao": 1})}
     return [AirportRef(icao=c, name=n, lat=a, lon=o, configured=c in loaded) for _, c, n, a, o in hits[:limit]]
+
+
+@router.get("/search", response_model=list[AirportRef])
+async def search(q: str = Query(max_length=40), user: dict = Depends(current_user)):
+    """Search bar: an airport by its city, its name or its code."""
+    return [AirportRef(icao=c, name=n, lat=_ref()[c][1], lon=_ref()[c][2], configured=False) for c, n in search_airports(q)]
 
 
 @router.get("/lookup/{icao}", response_model=AirportRef)

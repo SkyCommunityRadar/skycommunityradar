@@ -90,7 +90,7 @@ export function trServer(msg: string): string {
       return en.replace(/\{\}/g, () => trServer(m[i++] ?? ""));
     }
   }
-  return msg;
+  return msg.replace(/^(\d+),(\d+)(?= ?(NM|min)?$)/, "$1.$2"); // « 12,5 NM »
 }
 
 /** Locale for dates and numbers. */

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import type { RadarTarget } from "@/components/TopSearch";
 import { AnimatePresence, motion } from "motion/react";
-import { type LucideIcon, List, PanelRightClose, PanelRightOpen, Plane, Radio, StickyNote } from "lucide-react";
+import { type LucideIcon, Crosshair, List, PanelRightClose, PanelRightOpen, Plane, Radio, StickyNote } from "lucide-react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import AppShell, { type UiMode, useIsFormation } from "@/components/AppShell";
@@ -23,7 +23,7 @@ type Tab = "vol" | "vols" | "strips" | "atc";
 type Sheet = "min" | "half" | "tall";
 
 /** Phone / tablet: the panel is a sheet at the bottom of the radar, resized by dragging its handle. */
-const SHEET_H: Record<Sheet, string> = { min: "5.75rem", half: "50%", tall: "calc(100% - 17dvh)" };
+const SHEET_H: Record<Sheet, string> = { min: "5.75rem", half: "54%", tall: "calc(100% - 17dvh)" };
 const SHEET_MIN_PX = 92;
 const PANEL_KEY = "sc.panel.collapsed";
 
@@ -55,8 +55,10 @@ function RadarView({ user, mode }: { user: User; mode: UiMode }) {
   const asideRef = useRef<HTMLElement | null>(null);
   const sheetSnaps = (): [Sheet, number][] => {
     const parent = asideRef.current?.parentElement?.getBoundingClientRect().height ?? window.innerHeight;
-    return [["min", SHEET_MIN_PX], ["half", parent * 0.5], ["tall", parent - window.innerHeight * 0.17]];
+    return [["min", SHEET_MIN_PX], ["half", parent * 0.54], ["tall", parent - window.innerHeight * 0.17]];
   };
+  const loc = useLocation();
+  const nav = useNavigate();
   const [params, setParams] = useSearchParams();
   const selectedId = params.get("f");
   // a flight given in the address (or clicked on the map) opens its panel directly
@@ -141,6 +143,30 @@ function RadarView({ user, mode }: { user: User; mode: UiMode }) {
   };
   const list = flights.data?.flights ?? [];
   const selected = sel.data && sel.data.id === selectedId ? sel.data : null;
+  const centre = () => selected && setFocus({ c: [selected.position.lat, selected.position.lon], z: selected.position.on_ground ? 15 : 8, k: `fl-${Date.now()}` });
+  // the alerts at the bottom of the screen stay over the map: they never cover this panel (PilotAlert, Transfer)
+  useEffect(() => {
+    const root = document.documentElement;
+    if (desktop) root.style.setProperty("--sc-panel-w", panelOpen ? "26.0625rem" : "4rem");
+    return () => { root.style.removeProperty("--sc-panel-w"); };
+  }, [desktop, panelOpen]);
+  // phone: the radar opens on the aircraft instead of a map where they are all pushed against an edge. Once only.
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current || desktop || !flights.data || !view) return;
+    opened.current = true;
+    if (focus || loc.state) return;
+    const own = list.find((x) => x.id === selectedId) ?? list.find((x) => x.pilot_id === user.id);
+    if (own) return setFocus({ c: [own.position.lat, own.position.lon], z: own.position.on_ground ? 14 : 7, k: `own-${own.id}` });
+    // those around the middle of the opening map, close enough together for their labels to stay readable (zoom 6)
+    const [s, w, n, e] = view.bbox, mid = [(s + n) / 2, (w + e) / 2];
+    const near = list.filter((x) => Math.abs(x.position.lat - mid[0]) < 5 && Math.abs(x.position.lon - mid[1]) < 5);
+    if (!near.length) return;
+    const la = near.map((x) => x.position.lat), lo = near.map((x) => x.position.lon);
+    const c: [number, number] = [(Math.min(...la) + Math.max(...la)) / 2, (Math.min(...lo) + Math.max(...lo)) / 2];
+    setFocus({ c, z: Math.max(6, Math.min(8, view.zoom)), k: "first" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [desktop, flights.data, view]);
   // flight opened from another page (history, replay, notification): shown where it is, or its whole route once finished
   const [showId, setShowId] = useState<string | null>(null);
   useEffect(() => {
@@ -165,8 +191,7 @@ function RadarView({ user, mode }: { user: User; mode: UiMode }) {
   }, [ed.focusKey]);
   const [apFoundIcao, setApFoundIcao] = useState<string | null>(null);
   const apGround = useGround(apFoundIcao);
-  const center: [number, number] | null = view ? [(view.bbox[0] + view.bbox[2]) / 2, (view.bbox[1] + view.bbox[3]) / 2] : null;
-  const nearby = useNearbyGrounds(center, view?.zoom ?? 0);
+  const nearby = useNearbyGrounds(view?.bbox ?? null, view?.zoom ?? 0);
   const grounds = [depGround.data, arrGround.data, apGround.data, ...nearby.grounds]
     .filter((g, i, arr) => !!g && arr.findIndex((x) => x?.icao === g.icao) === i)
     .map((g) => g!);
@@ -191,8 +216,6 @@ function RadarView({ user, mode }: { user: User; mode: UiMode }) {
   };
 
   // the search of the top bar (from any page) asks the radar to show an airport or a flight
-  const loc = useLocation();
-  const nav = useNavigate();
   useEffect(() => {
     const target = loc.state as RadarTarget | null;
     if (target?.show) {
@@ -267,6 +290,9 @@ function RadarView({ user, mode }: { user: User; mode: UiMode }) {
         {nearby.loading.length > 0 && (
           <div className="absolute bottom-6 left-1/2 z-[500] -translate-x-1/2 rounded-lg border border-[color:var(--sc-accent)]/40 bg-background/90 px-3 py-1.5 text-xs text-[color:var(--sc-accent-soft)] backdrop-blur" data-testid="ground-loading">{tr("Chargement du plan de {0} (OpenStreetMap)…", [nearby.loading.join(", ")])}</div>
         )}
+        {nearby.loading.length === 0 && (nearby.failed.length > 0 || nearby.lost) && (
+          <div className="absolute bottom-6 left-1/2 z-[500] -translate-x-1/2 rounded-lg border border-amber-500/50 bg-background/90 px-3 py-1.5 text-xs text-amber-200 backdrop-blur" role="status" data-testid="ground-failed">{nearby.failed.length ? tr("Plan de {0} pas encore reçu : nouvel essai automatique…", [nearby.failed.join(", ")]) : tr("Plan de l'aéroport pas encore reçu : nouvel essai automatique…")}</div>
+        )}
         {(apFound || apError) && (
           <div
             className={`absolute left-14 top-3 z-[500] max-w-[calc(100%-4.5rem)] sm:max-w-xs rounded-lg border bg-background/90 px-3 py-2 text-xs backdrop-blur ${apError ? "border-red-500/50 text-red-300" : "border-border text-foreground"}`}
@@ -332,7 +358,7 @@ function RadarView({ user, mode }: { user: User; mode: UiMode }) {
         <div
           role="button"
           tabIndex={0}
-          className="flex h-8 w-full shrink-0 cursor-grab touch-none select-none items-center justify-center active:cursor-grabbing lg:hidden"
+          className="flex h-6 w-full shrink-0 cursor-grab touch-none select-none items-center justify-center active:cursor-grabbing lg:hidden"
           aria-label={tr("Faire glisser pour agrandir ou réduire le panneau")}
           onPointerDown={(e) => {
             const el = asideRef.current;
@@ -380,7 +406,7 @@ function RadarView({ user, mode }: { user: User; mode: UiMode }) {
             </button>
           ))}
         </div>
-        <div className="min-h-0 w-full flex-1 overflow-y-auto lg:w-[26rem]">
+        <div className="min-h-0 w-full flex-1 overflow-y-auto max-lg:pb-[var(--sc-alert-h,0px)] lg:w-[26rem]">
           <AnimatePresence mode="wait">
             <motion.div key={activeTab + (activeTab === "vol" ? selected?.id ?? "" : "")} initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} className="h-full">
               {activeTab === "vol" && selected ? (
@@ -388,7 +414,7 @@ function RadarView({ user, mode }: { user: User; mode: UiMode }) {
                   flight={selected}
                   ed={ed}
                   onClose={() => select(null)}
-                  onCenter={() => setFocus({ c: [selected.position.lat, selected.position.lon], z: selected.position.on_ground ? 15 : 8, k: `fl-${Date.now()}` })}
+                  onCenter={centre}
                 />
               ) : activeTab === "strips" && isAtc ? (
                 <StripBoard selectedId={selectedId} onSelect={(id) => select(id)} mine={atcQ.data?.find((p) => p.user_id === user.id)} />
@@ -402,15 +428,23 @@ function RadarView({ user, mode }: { user: User; mode: UiMode }) {
             </motion.div>
           </AnimatePresence>
         </div>
-        <button
-          type="button"
-          onClick={() => foldPanel(true)}
-          className="m-2.5 hidden h-10 w-[24.75rem] shrink-0 items-center justify-center gap-2 rounded-lg border border-border text-sm text-muted-foreground transition-colors duration-150 hover:bg-secondary hover:text-foreground lg:flex"
-          title={tr("Masquer le panneau")}
-          data-testid="toggle-right-panel"
-        >
-          {tr("Réduire")} <PanelRightClose className="h-5 w-5" />
-        </button>
+        {/* one line for both: the panel keeps its height for the flight */}
+        <div className="m-2.5 hidden w-[24.75rem] shrink-0 gap-2 lg:flex">
+          {activeTab === "vol" && selected && (
+            <button type="button" onClick={centre} className="flex h-10 flex-[1.4] items-center justify-center gap-2 rounded-lg border border-border bg-secondary/60 text-sm font-medium text-foreground transition-colors duration-150 hover:bg-secondary" data-testid="center-on-flight">
+              <Crosshair className="h-4 w-4" /> {tr("Centrer sur l'avion")}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => foldPanel(true)}
+            className="flex h-10 flex-1 items-center justify-center gap-2 rounded-lg border border-border text-sm text-muted-foreground transition-colors duration-150 hover:bg-secondary hover:text-foreground"
+            title={tr("Masquer le panneau")}
+            data-testid="toggle-right-panel"
+          >
+            {tr("Réduire")} <PanelRightClose className="h-5 w-5" />
+          </button>
+        </div>
         </>)}
       </motion.aside>
     </div>

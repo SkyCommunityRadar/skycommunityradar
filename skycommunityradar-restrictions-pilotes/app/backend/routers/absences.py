@@ -24,6 +24,7 @@ from lib.db import db
 from lib.engine import aware, utcnow
 from lib.events import log_event
 from lib.security import guard_write
+from lib import words
 from routers.common import avatar_url
 
 router = APIRouter(prefix="/absences", tags=["absences"])
@@ -218,7 +219,7 @@ async def declare(body: AbsenceIn, request: Request, user: dict = Depends(curren
                          f"⚠️ Absences fréquentes : {user['display_name']} a déclaré {count} absence(s) pour {total} jours "
                          f"sur les 90 derniers jours.", {"user_id": user["id"], "kind": k}, path=f"/suivi?tab={k}")
             await log_event("absence", "Alerte : absences fréquentes", None, None,
-                            f"{user['display_name']} — {count} absence(s), {total} jours sur 90 jours", scope=k)
+                            f"{user['display_name']} — {words.count(count, 'absence')}, {total} jours sur 90 jours", scope=k)
     return _out(a, user)
 
 

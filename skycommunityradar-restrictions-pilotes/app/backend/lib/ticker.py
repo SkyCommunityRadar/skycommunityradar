@@ -16,6 +16,7 @@ from lib.tracks import record_tracks
 from lib.db import db, set_world, world
 from lib.engine import ABANDON_S, abandon_at, waiting_departure, ACTIVE, mark_ready, threshold_nm, end_holding, hold_entered_at, leave_holding_at, LINEUP_HOLD_S, PHASES, TRACK_OF, approach_target, compute_position, enter_phase, lined_up_since, utcnow
 from lib.events import log_event
+from lib.words import count
 
 logger = logging.getLogger(__name__)
 # after a restart of the site everybody has the whole time again: nobody could act while it was stopped
@@ -47,13 +48,13 @@ async def _holding_tick(f: dict, now) -> None:
     label = None
     if entered and not h.get("entered_at"):
         h["entered_at"] = entered
-        label = (f"Entrée en hold sur {h['ident']}", f"{h['turns']} tour(s) prévu(s)" if h.get("turns") else "jusqu'à nouvel ordre")
+        label = (f"Entrée en hold sur {h['ident']}", count(h["turns"], "tour prévu", "tours prévus") if h.get("turns") else "jusqu'à nouvel ordre")
     at = leave_holding_at(f, now)
     if at and at <= now:
         planned = not h.get("exit") and h.get("turns")
         end_holding(f, at)
         label = (f"Sortie du hold sur {h['ident']}",
-                 f"{h['turns']} tour(s) prévu(s) effectué(s), reprise de la route" if planned else "reprise de la route")
+                 f"{count(h['turns'], 'tour effectué', 'tours effectués')}, reprise de la route" if planned else "reprise de la route")
     if not label:
         return
     f["version"], f["updated_at"] = v + 1, now
@@ -124,8 +125,8 @@ async def tick_once() -> None:
                 if res.modified_count:
                     f["last_wp_index"] = idx
                     for i in range(last + 1, idx + 1):
-                        if f["route"][i].get("hidden"):
-                            continue  # only draws a turn (lib/runways)
+                        if f["route"][i].get("synthetic"):
+                            continue  # turns and runway thresholds added to the line (lib/runways): not points of the plan
                         await log_event("passage", f"Passage estimé du point {f['route'][i]['ident']}", None, f)
             if f["phase"] == "decollage" and pos["distance_nm"] >= min(5.0, pos["total_nm"] * 0.05):
                 await _auto(f, "en_route", "Montée initiale terminée (automatique)", now)

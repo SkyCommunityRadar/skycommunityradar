@@ -96,8 +96,9 @@ export function BadgeWall({ badges, pilot, atc, company = false }: { badges: Bad
 const CONFETTI = ["#4AA8F0", "#34D399", "#FBBF24", "#F43F5E", "#F8FAFC"];
 
 /** A badge has just been won: a small card with confetti, on any page. It blocks nothing (one may be controlling or
- * landing at that moment), goes away by itself, and waits for the end-of-flight review window to be closed. */
-export function BadgeParty() {
+ * landing at that moment), goes away by itself, and waits for the end-of-flight review window and the panel of the new
+ * notifications (`wait`) to be closed. */
+export function BadgeParty({ wait = false }: { wait?: boolean }) {
   const qc = useQueryClient();
   const training = useIsTraining();
   const notifs = useQuery<{ items: Notif[] }>({ queryKey: ["notifications"], queryFn: () => apiGet("/notifications"), enabled: false });
@@ -107,13 +108,13 @@ export function BadgeParty() {
   const busy = reviews.data ? reviews.data.some((i) => !i.snoozed) : !reviews.isError;
   const shown = useRef(new Set<string>());
   useEffect(() => {
-    if (won || busy || training) return;
+    if (won || busy || training || wait) return;
     const list = fresh.filter((b) => !shown.current.has(b.key));
     if (!list.length) return;
     list.forEach((b) => shown.current.add(b.key));
     setWon(list);
     apiPost("/badges/seen", {}).then(() => qc.invalidateQueries({ queryKey: ["notifications"] })).catch(() => undefined);
-  }, [fresh, busy, training, won, qc]);
+  }, [fresh, busy, training, wait, won, qc]);
   const paper = useMemo(() => Array.from({ length: 60 }, (_, i) => ({
     left: `${Math.random() * 100}%`, background: CONFETTI[i % CONFETTI.length], animationDelay: `${Math.random() * 0.9}s`,
     animationDuration: `${2.4 + Math.random() * 1.8}s`, "--dx": `${Math.random() * 160 - 80}px`, "--turn": `${Math.random() * 1080 - 540}deg`,

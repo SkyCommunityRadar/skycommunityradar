@@ -1,3 +1,4 @@
+import LoadError from "@/components/LoadError";
 import { Link, useSearchParams } from "react-router-dom";
 import { useState } from "react";
 import { ArrowUpToLine, Building2, ChevronDown, Coins, Crown, Megaphone, Palette, PlaneTakeoff, RadioTower, RefreshCw, ScrollText, ShieldAlert, ShieldCheck, Star, Trash2, UsersRound, type LucideIcon } from "lucide-react";
@@ -216,7 +217,7 @@ function Users({ me }: { me: User }) {
   const del = useMutation<BulkResult, unknown, string[]>({
     mutationFn: (x) => apiPost<BulkResult>("/admin/users/delete", { ids: x }),
     onSuccess: (r, x) => {
-      toast.success(tr("{0} profil(s) supprimé(s)", [r.deleted]));
+      toast.success(tr(r.deleted > 1 ? "{0} profils supprimés" : "{0} profil supprimé", [r.deleted]));
       r.skipped.forEach((y) => toast.info(trServer(y)));
       s.remove(x);
     },
@@ -238,7 +239,7 @@ function Users({ me }: { me: User }) {
         <SuspendForm count={chosen.length} pending={suspend.isPending || del.isPending} onSuspend={(hours, reason) => suspend.mutate({ ids: chosen, hours, reason })} testId="admin-users-bulk-suspend" />
         {anySuspended && <Button size="sm" variant="outline" disabled={suspend.isPending} onClick={() => suspend.mutate({ ids: chosen, hours: 0, reason: "" })} data-testid="admin-users-bulk-lift">{tr("Lever la suspension")}</Button>}
       </BulkBar>
-      {q.isLoading ? <p className="text-sm text-muted-foreground">{tr("Chargement…")}</p> : shown.length === 0 ? <Empty icon={UsersRound} title={word ? tr("Aucun membre à ce nom.") : tr("Personne n'est suspendu ni bloqué.")} /> : (
+      {q.isLoading ? <p className="text-sm text-muted-foreground">{tr("Chargement…")}</p> : q.isError && !q.data ? <LoadError error={q.error} onRetry={() => void q.refetch()} /> : shown.length === 0 ? <Empty icon={UsersRound} title={word ? tr("Aucun membre à ce nom.") : tr("Personne n'est suspendu ni bloqué.")} /> : (
         <div className={LIST} data-testid="admin-users-table">
           {ids.length > 0 && (
             <label className="flex cursor-pointer items-center gap-3 bg-background/40 px-4 py-2 text-xs font-semibold text-muted-foreground">
@@ -329,7 +330,7 @@ function Flights() {
     <div className="space-y-3">
       <SearchBox value={search} onChange={setSearch} placeholder={tr("Rechercher un vol, un pilote ou un aéroport")} testId="admin-flights-search" />
       <BulkBar count={s.sel.size} what={tr("vol")} pending={del.isPending} onDelete={() => del.mutate([...s.sel])} onClear={s.clear} testId="admin-flights-bulk" />
-      {q.isLoading ? <p className="text-sm text-muted-foreground">{tr("Chargement…")}</p> : shown.length === 0 ? <Empty icon={PlaneTakeoff} title={tr("Aucun vol.")} /> : (
+      {q.isLoading ? <p className="text-sm text-muted-foreground">{tr("Chargement…")}</p> : q.isError && !q.data ? <LoadError error={q.error} onRetry={() => void q.refetch()} /> : shown.length === 0 ? <Empty icon={PlaneTakeoff} title={tr("Aucun vol.")} /> : (
         <div className={LIST} data-testid="admin-flights-table">
           <label className="flex cursor-pointer items-center gap-3 bg-background/40 px-4 py-2 text-xs font-semibold text-muted-foreground">
             <input type="checkbox" className={box} checked={shown.every((f) => s.sel.has(f.id))} onChange={(e) => (e.target.checked ? s.setAll([...new Set([...s.sel, ...shown.map((f) => f.id)])], true) : s.remove(shown.map((f) => f.id)))} data-testid="admin-flights-select-all" />
@@ -377,7 +378,7 @@ function Journal() {
         ))}
       </div>
       <SearchBox value={callsign} onChange={(v) => setCallsign(v.slice(0, 12))} placeholder={tr("Filtrer par indicatif (un seul vol)")} testId="admin-journal-callsign" />
-      {q.isLoading ? <p className="text-sm text-muted-foreground">{tr("Chargement…")}</p> : q.data?.length ? <LogList rows={q.data} testId="admin-journal" /> : <Empty icon={ScrollText} title={tr("Rien pour le moment.")} />}
+      {q.isLoading ? <p className="text-sm text-muted-foreground">{tr("Chargement…")}</p> : q.isError && !q.data ? <LoadError error={q.error} onRetry={() => void q.refetch()} /> : q.data?.length ? <LogList rows={q.data} testId="admin-journal" /> : <Empty icon={ScrollText} title={tr("Rien pour le moment.")} />}
     </div>
   );
 }
@@ -534,7 +535,7 @@ function ResetSite() {
       setOpen(false);
       setTyped("");
       qc.invalidateQueries();
-      toast.success(tr("Site remis à zéro : {0} compte(s) et {1} vol(s) supprimés", [n.comptes ?? 0, n.flights ?? 0]));
+      toast.success(tr("Site remis à zéro. Comptes supprimés : {0}, vols supprimés : {1}.", [n.comptes ?? 0, n.flights ?? 0]));
     },
     onError: (e) => toast.error(errMsg(e)),
   });

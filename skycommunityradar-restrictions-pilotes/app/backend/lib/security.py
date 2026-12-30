@@ -9,6 +9,7 @@ import time
 from collections import deque
 from datetime import timedelta
 
+import jwt
 from fastapi import HTTPException, Request
 
 from lib.db import db
@@ -16,13 +17,14 @@ from lib.engine import aware, utcnow
 
 MAX_BODY_BYTES = 256 * 1024  # largest legitimate request (taxi route, strip, review…) is a few kB
 
-# (name, method filter, path test, max requests, window in seconds). Every matching rule applies, per client IP.
+# (name, method filter, path test, max requests, window in seconds). Every matching rule applies, per member when the
+# request carries a valid session, per client IP otherwise.
 RULES: list[tuple[str, str | None, callable, int, int]] = [
     ("global", None, lambda p: True, 900, 60),                       # ~15 req/s: radar polling of several tabs
     ("writes", "write", lambda p: True, 90, 60),                      # any change (actions, notes, strips…)
     ("login", None, lambda p: p.startswith("/api/auth/discord/") or p == "/api/auth/test-login", 20, 60),
     ("simbrief", "write", lambda p: p == "/api/simbrief/fetch", 10, 60),
-    ("ground", "GET", lambda p: p.startswith("/api/airports/") and p.endswith("/ground"), 40, 60),
+    ("ground", "GET", lambda p: p.startswith("/api/airports/") and p.endswith("/ground"), 120, 60),
     ("reviews", "write", lambda p: p == "/api/reviews", 15, 3600),
     ("reports", "POST", lambda p: p == "/api/reports", 10, 3600),
     ("notes", "write", lambda p: p.startswith("/api/flights/") and p.endswith("/notes"), 20, 600),
@@ -77,6 +79,18 @@ def _sweep(now: float) -> None:
         del _hits[k]
 
 
+def _who(request: Request) -> str:
+    """Who a request is counted for. Behind two proxies in a row, every visitor arrives with the address of the first
+    one: counted by address, the whole community shared one limit and the map lost its airports at busy times."""
+    token = request.cookies.get("skyradar_session")  # lib/auth.COOKIE
+    if token:
+        try:
+            return "membre:" + str(jwt.decode(token, os.environ["JWT_SECRET"], algorithms=["HS256"], options={"require": ["exp", "sub"]})["sub"])
+        except (jwt.PyJWTError, KeyError):
+            pass
+    return client_ip(request)
+
+
 def check_rate(request: Request) -> tuple[str, int] | None:
     """(rule name, seconds to wait) when the client exceeded a limit, else None (and the hit is recorded)."""
     path, method = request.url.path, request.method
@@ -88,14 +102,16 @@ def check_rate(request: Request) -> tuple[str, int] | None:
         return None  # local automated tests only (they fire hundreds of requests from this machine)
     _sweep(now)
     matching = [r for r in RULES if (r[1] is None or (r[1] == "write" and is_write) or r[1] == method) and r[2](path)]
-    for name, _, _, limit, window in matching:
-        q = _hits.setdefault((name, ip), deque())
+    who = _who(request)
+    keys = [(name, ip if name == "login" else who) for name, *_ in matching]
+    for key, (name, _, _, limit, window) in zip(keys, matching):
+        q = _hits.setdefault(key, deque())
         while q and now - q[0] > window:
             q.popleft()
         if len(q) >= limit:
             return name, max(1, int(window - (now - q[0])) + 1)
-    for name, *_ in matching:
-        _hits[(name, ip)].append(now)
+    for key in keys:
+        _hits[key].append(now)
     return None
 
 

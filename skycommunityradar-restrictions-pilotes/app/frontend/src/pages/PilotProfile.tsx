@@ -1,6 +1,7 @@
+import { hours as hm, note } from "@/lib/format";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Plane, RadioTower, Star, type LucideIcon } from "lucide-react";
+import { Plane, RadioTower, type LucideIcon } from "lucide-react";
 import AppShell from "@/components/AppShell";
 import DeleteButton from "@/components/DeleteButton";
 import { CompanyLogo } from "@/components/CompanyMark";
@@ -13,19 +14,11 @@ import { errMsg } from "@/lib/hooks";
 import { fmtDateTime } from "@/lib/phases";
 import type { AtcLevel, HistoryEntry, PublicProfile, User } from "@/lib/types";
 import { PhaseBadge } from "@/components/Badges";
+import { Rating, Stars } from "@/components/Rating";
 import { ReplayLink } from "@/lib/replay";
 
 import { cn } from "@/lib/utils";
 import { locale, tr } from "@/lib/i18n";
-export function Stars({ value, testId }: { value: number | null; testId?: string }) {
-  return (
-    <span className="inline-flex items-center gap-0.5" data-testid={testId} title={value != null ? `${value}/5` : tr("Aucune note")}>
-      {[1, 2, 3, 4, 5].map((i) => (
-        <Star key={i} className={`h-4 w-4 ${value != null && i <= Math.round(value) ? "fill-amber-400 text-amber-400" : "text-muted-foreground/40"}`} />
-      ))}
-    </span>
-  );
-}
 
 /** One side of the member (pilot or controller): title, progress to the next one, and the figures. */
 function Side({ icon: Icon, title, color, level, grade, hours, next, stats, testId }: {
@@ -40,7 +33,7 @@ function Side({ icon: Icon, title, color, level, grade, hours, next, stats, test
           {level && <p className="mt-1 text-lg font-bold" data-testid={`${testId}-level`}>{tr(level)}</p>}
           {grade && <LevelMark level={grade.level} className="mt-1.5" />}
         </div>
-        <p className="font-mono text-3xl font-bold leading-none" data-testid={`profile-stat-${testId === "side-pilot" ? "pilot" : "atc"}-hours`}>{hours}<span className="ml-1 text-base font-normal text-muted-foreground">h</span></p>
+        <p className="shrink-0 whitespace-nowrap font-mono text-3xl font-bold leading-none" data-testid={`profile-stat-${testId === "side-pilot" ? "pilot" : "atc"}-hours`}>{hm(hours)}</p>
       </div>
       <div className="space-y-1.5">
         <div className="h-2 overflow-hidden rounded-sm bg-secondary"><div className="h-full rounded-sm" style={{ width: `${pct}%`, background: color }} /></div>
@@ -75,8 +68,7 @@ export function ProfileCard({ p }: { p: PublicProfile }) {
             <RoleBadges roles={p.roles} className="mt-3" testId="profile-roles" />
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 sm:flex-col sm:items-end sm:pt-4">
-            <Stars value={p.rating} testId="profile-rating-stars" />
-            <p className="text-sm text-muted-foreground" data-testid="profile-rating">{p.rating != null ? `${p.rating.toFixed(1)}/5 · ${p.reviews_count} ${tr("avis")}` : tr("Pas d'avis")}</p>
+            <Rating value={p.rating} count={p.reviews_count} className="text-sm sm:justify-end" testId="profile-rating" />
           </div>
         </div>
       </div>
@@ -88,7 +80,7 @@ export function ProfileCard({ p }: { p: PublicProfile }) {
             <span className="block truncate text-lg font-bold">{p.company.name}</span>
           </span>
           <span className="text-sm text-muted-foreground">
-            <span className="block font-mono font-semibold text-foreground">{p.company.hours} h · {tr(p.company.flights > 1 ? "{0} vols" : "{0} vol", [p.company.flights])}</span>
+            <span className="block font-mono font-semibold text-foreground">{hm(p.company.hours)} · {tr(p.company.flights > 1 ? "{0} vols" : "{0} vol", [p.company.flights])}</span>
             {tr("Depuis le {0}", [new Date(p.company.joined_at).toLocaleDateString(locale(), { day: "numeric", month: "long", year: "numeric" })])}
           </span>
         </Link>
@@ -96,11 +88,11 @@ export function ProfileCard({ p }: { p: PublicProfile }) {
       <div className={cn("grid gap-4", pilot && atc && "md:grid-cols-2")}>
         {pilot && (
           <Side testId="side-pilot" icon={Plane} title={tr("Heures de vol")} color="#4AA8F0" level={p.level} hours={p.pilot_hours} next={p.next_level}
-            stats={[[tr("Vols réalisés"), p.flights ? String(p.flights) : tr("Pas de vol"), "flights"], [tr("Vols annulés"), String(p.flights_cancelled), "cancelled"]]} />
+            stats={[[tr("Vols réalisés"), String(p.flights), "flights"], [tr("Vols annulés"), String(p.flights_cancelled), "cancelled"]]} />
         )}
         {atc && (
           <Side testId="side-atc" icon={RadioTower} title={tr("Heures de contrôle")} color="#34D399" level={p.level_atc} grade={p.atc_grade} hours={p.atc_hours} next={p.next_level_atc}
-            stats={[[tr("Vols contrôlés"), p.atc_flights ? String(p.atc_flights) : tr("Pas de vol"), "atc-flights"]]} />
+            stats={[[tr("Vols contrôlés"), String(p.atc_flights), "atc-flights"]]} />
         )}
       </div>
       <BadgeWall badges={p.badges ?? []} pilot={pilot} atc={atc} company={!!p.company} />

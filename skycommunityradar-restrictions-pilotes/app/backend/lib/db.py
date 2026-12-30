@@ -68,6 +68,8 @@ INDEXES: dict[str, list[IndexModel]] = {
         IndexModel([("pilot_id", ASCENDING), ("updated_at", DESCENDING)], name="pilot_updated"),
         IndexModel([("callsign", ASCENDING), ("phase", ASCENDING)], name="callsign_phase"),
         IndexModel([("controllers", ASCENDING)], name="controllers"),
+        IndexModel([("atc_done", ASCENDING)], name="atc_done"),
+        IndexModel([("atc_parts.uid", ASCENDING)], name="atc_parts"),
         IndexModel([("company_id", ASCENDING), ("created_at", DESCENDING)], name="company",
                    partialFilterExpression={"company_id": {"$type": "string"}}),
     ],

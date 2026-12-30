@@ -12,7 +12,7 @@ import ProfileMarkers from "@/components/ProfileMarkers";
 import NavPanel, { VectorStatus } from "@/components/NavPanel";
 import RouteTab from "@/components/RouteTab";
 import TaxiTab from "@/components/TaxiTab";
-import { CallPilot } from "@/components/PilotNotices";
+import { CallController, CallPilot } from "@/components/PilotNotices";
 import { CeilingAsk, CeilingJoin, TransferCard } from "@/components/Transfer";
 import StillHere from "@/components/StillHere";
 import { ReplayLink } from "@/lib/replay";
@@ -24,6 +24,7 @@ import type { FlightEditing } from "@/lib/useFlightEditing";
 import { cn } from "@/lib/utils";
 
 import { tr, trServer } from "@/lib/i18n";
+const iconBtn = "flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground pointer-coarse:h-9 pointer-coarse:w-9";
 type Tab = "details" | "taxi" | "route" | "history";
 
 // codes of the « fin ou interruption du vol » actions (same list as FlightActions' DANGER)
@@ -73,7 +74,7 @@ export default function FlightPanel({
 
   return (
     <div className="flex min-h-full flex-col" data-testid="selected-flight-panel">
-      <div className="space-y-3 p-4 pb-0">
+      <div className="space-y-2.5 px-4 pt-3 pb-0">
         {f.company && (
           <div className="flex items-center gap-2 rounded-md bg-secondary/60 px-2.5 py-1.5 text-xs" style={{ borderLeft: `3px solid ${f.company.color}` }} data-testid="flight-company">
             <span className="truncate font-semibold">{f.company.name}</span>
@@ -96,22 +97,25 @@ export default function FlightPanel({
         {f.is_owner && f.phase === "parking" && !f.returned_to_stand && !f.skipped && (
           <p className="rounded-md border border-sky-500/40 bg-sky-500/10 px-2.5 py-2 text-xs text-sky-100" data-testid="flight-finish-hint">{tr("Touchez « Terminer le vol » : c'est là que vos heures sont comptées.")}</p>
         )}
-        <div className="flex items-center justify-between gap-2">
-          <Link to={`/pilotes/${f.pilot_id}`} title={f.pilot_name} className="min-w-0 flex-1 truncate text-sm text-muted-foreground hover:text-[color:var(--sc-accent)]" data-testid="selected-pilot-link">{tr("Pilote :")}{" "}<span className="font-semibold text-foreground underline-offset-2 hover:underline">{f.pilot_name}</span>
-          </Link>
-          <div className="flex shrink-0 items-center gap-1.5">
-            {f.phase !== "preparation" && <ReplayLink flightId={f.id} label />}
-            {onClose && (
-              <button onClick={onClose} className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground" title={tr("Fermer")} data-testid="close-flight-panel">
-                <X className="h-4 w-4" />
+        <FlightStrip flight={f}>
+          <span className="-mr-1 flex shrink-0 items-center gap-0.5">
+            {f.phase !== "preparation" && <span className="mr-1 flex"><ReplayLink flightId={f.id} /></span>}
+            {onCenter && (
+              // phone: here instead of a full line at the bottom of a panel that is already short
+              <button type="button" onClick={onCenter} className={cn(iconBtn, "lg:hidden")} title={tr("Centrer sur l'avion")} aria-label={tr("Centrer sur l'avion")} data-testid="center-on-flight-small">
+                <Crosshair className="h-4.5 w-4.5" />
               </button>
             )}
-          </div>
-        </div>
-        <FlightStrip flight={f} />
+            {onClose && (
+              <button type="button" onClick={onClose} className={iconBtn} title={tr("Fermer")} aria-label={tr("Fermer")} data-testid="close-flight-panel">
+                <X className="h-4.5 w-4.5" />
+              </button>
+            )}
+          </span>
+        </FlightStrip>
       </div>
 
-      <div className="sticky top-0 z-10 mt-3 border-b border-border bg-card/95 px-2 backdrop-blur" role="tablist">
+      <div className="sticky top-0 z-10 mt-1.5 border-b border-border bg-card/95 px-2 backdrop-blur" role="tablist">
         <div className="flex">
           {tabs.map(({ k, label }) => (
             <button
@@ -120,7 +124,7 @@ export default function FlightPanel({
               aria-selected={active === k}
               onClick={() => setTab(k)}
               className={cn(
-                "relative flex-1 px-2 py-3 text-sm font-medium transition-colors",
+                "relative flex-1 px-2 py-2.5 text-sm font-medium transition-colors",
                 active === k ? "text-[color:var(--sc-accent-soft)]" : "text-muted-foreground hover:text-foreground",
               )}
               data-testid={`tab-${k === "details" ? "details" : k === "taxi" ? "taxi" : k}`}
@@ -164,6 +168,11 @@ export default function FlightPanel({
             {f.can_call && (
               <Card icon={BellRing} title={tr("Appeler le pilote")} testId="card-call-pilot">
                 <CallPilot flight={f} />
+              </Card>
+            )}
+            {f.can_call_atc && (
+              <Card icon={BellRing} title={tr("Appeler votre contrôleur")} testId="card-call-atc">
+                <CallController flight={f} />
               </Card>
             )}
             {(!!f.transfer_to?.length || f.can_take_back || f.ceiling_ask) && (
@@ -225,12 +234,6 @@ export default function FlightPanel({
         {active === "history" && <EventTimeline flightId={f.id} canNote={f.can_control || f.is_owner} />}
       </motion.div>
 
-      {onCenter && (
-        <div className="sticky bottom-0 border-t border-border bg-card/95 p-3 backdrop-blur">
-          <Button variant="outline" size="lg" className="w-full" onClick={onCenter} data-testid="center-on-flight">
-            <Crosshair className="h-4 w-4" />{" "}{tr("Centrer sur l'avion")}</Button>
-        </div>
-      )}
     </div>
   );
 }

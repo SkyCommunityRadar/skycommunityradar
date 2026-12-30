@@ -1,15 +1,18 @@
 import type { Map as GlMap, StyleSpecification } from "maplibre-gl";
+import { getLang, tr } from "@/lib/i18n";
 import type { SiteTheme } from "@/lib/theme";
 
 /** Aviation-oriented dark style on OpenFreeMap vector tiles (OpenMapTiles schema, © OpenStreetMap).
  * No streets, shops or POIs: water, country/state borders (dashed), cities in LATIN script,
  * and — close to airports — aprons, buildings/terminals, taxiways (gold) and runways (light grey).
  * Vector tiles stay sharp at every zoom (no blurry upscaled raster). */
-const LATIN = ["coalesce", ["get", "name:latin"], ["get", "name_en"], ["get", "name"]];
 const LABEL = "#9AA4B2";
 const HALO = "#0B1018";
 
-export const MAP_STYLE: StyleSpecification = {
+/** Built when a map opens: names of cities and countries in the language of the site (Londres, Gênes, Cologne). */
+export function mapStyle(): StyleSpecification {
+  const LATIN = ["coalesce", ["get", getLang() === "en" ? "name:en" : "name:fr"], ["get", "name:latin"], ["get", "name_en"], ["get", "name"]];
+  return {
   version: 8,
   glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
   sources: {
@@ -17,7 +20,7 @@ export const MAP_STYLE: StyleSpecification = {
       type: "vector",
       url: "https://tiles.openfreemap.org/planet",
       attribution:
-        '<a href="https://openfreemap.org" target="_blank">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/" target="_blank">OpenMapTiles</a> Données © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>',
+        '<a href="https://openfreemap.org" target="_blank">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/" target="_blank">OpenMapTiles</a> ' + tr("Données") + ' © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>',
     },
   },
   layers: [
@@ -70,7 +73,7 @@ export const MAP_STYLE: StyleSpecification = {
     {
       id: "apron-area", type: "fill", source: "omt", "source-layer": "aeroway", minzoom: 11,
       filter: ["all", ["match", ["geometry-type"], ["Polygon", "MultiPolygon"], true, false], ["==", ["get", "class"], "apron"]],
-      paint: { "fill-color": "#1E2533" },
+      paint: { "fill-color": "#222838" },
     },
     {
       id: "building", type: "fill", source: "omt", "source-layer": "building", minzoom: 14,
@@ -84,7 +87,14 @@ export const MAP_STYLE: StyleSpecification = {
     },
     {
       id: "aeroway-runway", type: "line", source: "omt", "source-layer": "aeroway", minzoom: 8,
-      filter: ["all", ["==", ["get", "class"], "runway"], ["match", ["geometry-type"], ["LineString", "MultiLineString"], true, false]],
+      filter: ["all", ["==", ["get", "class"], "runway"], ["has", "ref"], ["match", ["geometry-type"], ["LineString", "MultiLineString"], true, false]],
+      layout: { "line-cap": "butt" },
+      paint: { "line-color": "#D3D9E2", "line-width": ["interpolate", ["exponential", 2], ["zoom"], 8, 1, 12, 3, 15, 22, 18, 170] },
+    },
+    // a runway without a number: closed or an airfield strip. Close up, the plan of the airport decides (RadarMap)
+    {
+      id: "aeroway-runway-unnamed", type: "line", source: "omt", "source-layer": "aeroway", minzoom: 8, maxzoom: 12,
+      filter: ["all", ["==", ["get", "class"], "runway"], ["!", ["has", "ref"]], ["match", ["geometry-type"], ["LineString", "MultiLineString"], true, false]],
       layout: { "line-cap": "butt" },
       paint: { "line-color": "#D3D9E2", "line-width": ["interpolate", ["exponential", 2], ["zoom"], 8, 1, 12, 3, 15, 22, 18, 170] },
     },
@@ -115,23 +125,24 @@ export const MAP_STYLE: StyleSpecification = {
       paint: { "text-color": "#7A8494", "text-halo-color": HALO, "text-halo-width": 1 },
     },
   ],
-};
+  };
+}
 
 // ---------- seasonal themes: the base map takes the colours of the site theme ----------
 // Only the background (land, water, borders, roads, airport areas) changes. Runways, taxiways, aircraft, routes and
 // sectors keep their colours so that the radar stays exactly as readable in every theme.
 type MapPalette = {
-  bg: string; water: string; state: string; country: string; aerodrome: string; apron: string;
+  bg: string; water: string; state: string; country: string; aerodrome: string; apron: string; terminal: string;
   building: string; outline: string; roadMinor: string; roadSecondary: string; roadMajor: string;
 };
 export const MAP_THEMES: Record<SiteTheme, MapPalette> = {
-  standard: { bg: "#0B1018", water: "#17212F", state: "#2B3341", country: "#4A5466", aerodrome: "#111722", apron: "#1E2533",
+  standard: { bg: "#0B1018", water: "#17212F", state: "#2B3341", country: "#4A5466", aerodrome: "#111722", apron: "#222838", terminal: "#2A3142",
               building: "#1F2635", outline: "#2C3547", roadMinor: "#1A2130", roadSecondary: "#232C3D", roadMajor: "#2E3A50" },
-  noel: { bg: "#08130E", water: "#12302E", state: "#22402F", country: "#3F6B50", aerodrome: "#0D1B14", apron: "#18291F",
+  noel: { bg: "#08130E", water: "#12302E", state: "#22402F", country: "#3F6B50", aerodrome: "#0D1B14", apron: "#18291F", terminal: "#223B2D",
           building: "#1A2D22", outline: "#27412F", roadMinor: "#13241A", roadSecondary: "#1A3022", roadMajor: "#244031" },
-  halloween: { bg: "#0D0714", water: "#1B1030", state: "#34204A", country: "#5B3A7E", aerodrome: "#130A1C", apron: "#20132E",
+  halloween: { bg: "#0D0714", water: "#1B1030", state: "#34204A", country: "#5B3A7E", aerodrome: "#130A1C", apron: "#20132E", terminal: "#2F1D44",
                building: "#231632", outline: "#33204A", roadMinor: "#1A0F26", roadSecondary: "#24163A", roadMajor: "#30204D" },
-  paques: { bg: "#0D0C1D", water: "#152443", state: "#2E2B57", country: "#4C4888", aerodrome: "#131229", apron: "#1E1B3A",
+  paques: { bg: "#0D0C1D", water: "#152443", state: "#2E2B57", country: "#4C4888", aerodrome: "#131229", apron: "#1E1B3A", terminal: "#2B2755",
             building: "#211E40", outline: "#2F2B57", roadMinor: "#18163A", roadSecondary: "#211E48", roadMajor: "#2B2860" },
 };
 

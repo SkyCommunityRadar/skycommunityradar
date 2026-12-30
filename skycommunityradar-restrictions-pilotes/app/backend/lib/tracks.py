@@ -7,11 +7,14 @@ About 360 small documents per hour of cruise (up to 1 200 on the ground); they a
 """
 
 import math
+import re
+from bisect import bisect_right
 from datetime import datetime
 
 from lib.db import db, world
 from lib.engine import ACTIVE, AIR_PHASES, compute_position
 from lib.geo import bearing_deg, cumulative, haversine_nm, locate, project
+from lib.words import distance, shift
 
 SAMPLE_S = 10.0  # one point every 10 s while the aircraft moves
 TURNS_S = 4.5  # departure, approach, hold, radar vector
@@ -57,6 +60,39 @@ async def record_tracks(now: datetime) -> None:
 
 # ---------- drawing of the replay ----------
 
+# the aircraft was moved at that moment (journal of the flight): old labels, then those of today
+_OLD = ("Position ajustée", "Position recalée", "Correction : ")
+_MOVED = (*_OLD, "Avion déplacé", "Avion replacé, accepté", "Position forcée")
+_MOVE_WAIT_MS = 1500  # the event is written just after the aircraft is moved
+
+
+def readable(events: list[dict], rows: list[list]) -> list[int]:
+    """Times (ms) when the aircraft was moved by hand. The events written before the distances were noted (« route :
+    45.30 / 312.40 NM », coordinates) get the distance measured on the recorded track instead."""
+    times = [r[0] for r in rows]
+    out = []
+    for e in events:
+        if not e["label"].startswith(_MOVED):
+            continue
+        at = int(e["at"].timestamp() * 1000)
+        out.append(at)
+        if not e["label"].startswith(_OLD):
+            continue
+        i = bisect_right(times, at)
+        nm = ground = None
+        if 0 < i < len(rows):
+            a, b = rows[i - 1], rows[i]
+            if times[i - 1] > at - _MOVE_WAIT_MS and i > 1 and _jump(rows[i - 2], a):
+                a, b = rows[i - 2], a
+            if (b[0] - a[0]) <= 2 * IDLE_S * 1000 and _jump(a, b):
+                nm, ground = haversine_nm(a[1], a[2], b[1], b[2]), a[6] and b[6]
+        back = "arrière" in e["label"]
+        keep = re.sub(r"\s*\([\d.]+ / [\d.]+ NM\)", "", e["details"] or "") if e["label"].startswith("Position recalée") else None
+        e["details"] = " · ".join(x for x in (nm and f"environ {shift(-nm if back else nm, ground)}" if "ajustée en a" in e["label"] else nm and f"à environ {distance(nm, ground)} de là où il était", keep) if x) or None
+        e["label"] = "Avion déplacé" + (" par le pilote contrôlé" if e["label"].endswith("par le pilote contrôlé") else "")
+    return out
+
+
 RUNWAY_PHASES = {"alignement", "decollage", "atterrissage"}
 
 
@@ -101,7 +137,7 @@ def _turn(a: list, b: list) -> list[tuple[float, float, float]]:
     return out
 
 
-def refine(rows: list[list], f: dict) -> list[list]:
+def refine(rows: list[list], f: dict, moved: list[int] = ()) -> list[list]:
     """Recorded points -> points to draw: taxiway corners and turns are filled in instead of being cut straight, and
     each point says (last value) whether the aircraft was moved there by hand rather than flown."""
     paths = []
@@ -112,7 +148,8 @@ def refine(rows: list[list], f: dict) -> list[list]:
     out: list[list] = []
     for b in rows:
         a = out[-1] if out else None
-        jump = bool(a) and _jump(a, b)
+        # `moved`: a small move by hand looks like a sudden burst of speed when it is not known as such
+        jump = bool(a) and (_jump(a, b) or any(a[0] <= t < b[0] for t in moved) and haversine_nm(a[1], a[2], b[1], b[2]) > 0.003)
         if a and not jump and (a[1], a[2]) != (b[1], b[2]):
             extra = _turn(a, b) if not (a[6] or b[6]) else _on_taxiways(a, b, paths) if a[6] and b[6] else []
             dh = (b[4] - a[4] + 540) % 360 - 180

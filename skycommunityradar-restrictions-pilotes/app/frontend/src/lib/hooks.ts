@@ -57,19 +57,28 @@ export const useFlightEvents = (id: string | null | undefined) =>
     refetchInterval: 4000,
   });
 
+/** Ground plan of an airport. A refused or failed request is asked again until it works: before, one failure was enough
+ * to leave the airport empty (only the rough lines of the base map) until the page was loaded again. */
+const groundQuery = (icao: string) => ({
+  queryKey: ["ground", icao],
+  queryFn: () => apiGet<Ground>(`/airports/${icao}/ground`),
+  staleTime: 10 * 60_000,
+  gcTime: 60 * 60_000,
+  retry: 1,
+  refetchInterval: (q: { state: { status: string; error: unknown } }) =>
+    q.state.status === "error" && !(q.state.error instanceof ApiError && [401, 403, 404].includes(q.state.error.status)) ? 8000 : (false as const),
+});
+
 /** Real ground data (OpenStreetMap). First load of an airport can take up to ~1 min (Overpass). */
 export const useGround = (icao: string | null | undefined) =>
-  useQuery<Ground>({
-    queryKey: ["ground", icao],
-    queryFn: () => apiGet<Ground>(`/airports/${icao}/ground`),
-    enabled: !!icao && /^[A-Z0-9]{4}$/.test(icao),
-    staleTime: 10 * 60_000,
-    retry: 1,
-  });
+  useQuery<Ground>({ ...groundQuery(icao ?? ""), enabled: !!icao && /^[A-Z0-9]{4}$/.test(icao) });
 
-/** Airports around the map centre (zoom >= 12): their ground plan loads automatically, for every airport. */
-export function useNearbyGrounds(center: [number, number] | null, zoom: number) {
-  const on = !!center && zoom >= 12;
+/** Airports around the map centre (zoom >= 12): their ground plan loads automatically, for every airport. Those already
+ * loaded stay drawn as long as they are on the screen, even when others are nearer to the centre. */
+export function useNearbyGrounds(bbox: [number, number, number, number] | null, zoom: number) {
+  const qc = useQueryClient();
+  const on = !!bbox && zoom >= 12;
+  const center = bbox && [(bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2];
   // ~1 km grid: small pans reuse the same answer
   const key = on ? `${center![0].toFixed(2)},${center![1].toFixed(2)}` : null;
   const near = useQuery<AirportRef[]>({
@@ -77,21 +86,20 @@ export function useNearbyGrounds(center: [number, number] | null, zoom: number) 
     queryFn: () => apiGet<AirportRef[]>(`/airports/nearby?lat=${center![0]}&lon=${center![1]}&radius_nm=8&limit=2`),
     enabled: on,
     staleTime: 10 * 60_000,
+    gcTime: 60 * 60_000,
     placeholderData: (prev) => prev,
+    refetchInterval: (q) => (q.state.status === "error" ? 5000 : false),
   });
   const codes = on ? (near.data ?? []).map((a) => a.icao) : [];
-  const grounds = useQueries({
-    queries: codes.map((icao) => ({
-      queryKey: ["ground", icao],
-      queryFn: () => apiGet<Ground>(`/airports/${icao}/ground`),
-      staleTime: 10 * 60_000,
-      retry: 1,
-    })),
-  });
+  const M = 0.03; // degrees: an airport is wider than its reference point
+  const kept = !on ? [] : qc.getQueriesData<Ground>({ queryKey: ["ground"] }).map(([, g]) => g)
+    .filter((g): g is Ground => !!g && !codes.includes(g.icao) && g.lat > bbox![0] - M && g.lat < bbox![2] + M && g.lon > bbox![1] - M && g.lon < bbox![3] + M);
+  const grounds = useQueries({ queries: codes.map(groundQuery) });
   return {
-    grounds: grounds.map((g) => g.data).filter((g): g is Ground => !!g),
+    grounds: [...grounds.map((g) => g.data).filter((g): g is Ground => !!g), ...kept.slice(0, 4)].sort((a, b) => a.icao.localeCompare(b.icao)), // same order: nothing is drawn again
     loading: codes.filter((_, i) => grounds[i]?.isLoading),
-    failed: codes.filter((_, i) => grounds[i]?.isError),
+    failed: codes.filter((_, i) => grounds[i]?.isError && !grounds[i]?.data && !(grounds[i]?.error instanceof ApiError && (grounds[i].error as ApiError).status === 404)),
+    lost: on && near.isError && !kept.length, // the list itself does not come
   };
 }
 

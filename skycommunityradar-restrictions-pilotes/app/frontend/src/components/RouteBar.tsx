@@ -1,6 +1,6 @@
 import { Headset, MapPin, Navigation, Plane, Route } from "lucide-react";
 import { tr } from "@/lib/i18n";
-import { MOVING_PHASES, PHASE_COLORS, TAXIING_PHASES } from "@/lib/phases";
+import { MOVING_PHASES, PHASE_COLORS, TAXIING_PHASES, cap, fmtAlt, pointName } from "@/lib/phases";
 import type { FlightSummary } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -11,7 +11,6 @@ export const fmtDur = (s: number) => {
 };
 
 /** Labels shown as chips start with a capital letter (« Au poste N08 »). */
-const cap = (s: string) => (s ? s.charAt(0).toLocaleUpperCase() + s.slice(1) : s);
 
 /** Where the aircraft is right now, in a few words (same text in the list and on the flight page). */
 export function whereNow(f: FlightSummary): string {
@@ -22,8 +21,8 @@ function whereNowRaw(f: FlightSummary): string {
   const p = f.position;
   const phase = f.phase === "suspendu" ? f.prev_phase ?? f.phase : f.phase;
   if (p.track === "air") {
-    return [p.alt_ft != null ? (p.alt_ft >= 10000 ? `FL${String(Math.round(p.alt_ft / 100)).padStart(3, "0")}` : `${p.alt_ft} ft`) : null,
-            p.next_wp ? tr("vers {0}", [p.next_wp]) : null].filter(Boolean).join(" · ");
+    return [p.alt_ft != null ? fmtAlt(p.alt_ft) : null,
+            p.next_wp ? tr("vers {0}", [pointName(p.next_wp)]) : null].filter(Boolean).join(" · ");
   }
   if (TAXIING_PHASES.has(phase)) return p.next_wp ? tr("roule vers {0}", [p.next_wp]) : tr("au roulage");
   const stand = phase === "parking" && f.returned_to_stand ? f.dep_gate : f.arr_gate;

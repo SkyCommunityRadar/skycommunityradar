@@ -102,6 +102,8 @@ compte Discord `1433916473629212865` (KRD67) → Créateur (seul et unique, fix�
 ## Données embarquées et licences
 - `backend/data/airports_ref.json`, `frequencies.json`, `runways.json` : OurAirports (domaine public), régénérables
   depuis https://davidmegginson.github.io/ourairports-data/ (airports.csv, airport-frequencies.csv, runways.csv).
+  Les positions de `runways.json` sont ensuite recalées sur les pistes d'OpenStreetMap (© contributeurs OpenStreetMap, ODbL) avec
+  `backend/tools/recale_pistes.py` : à refaire si le fichier est régénéré, sinon les avions décollent à côté de l'axe.
 - `frontend/public/simbrief-logo.png` : logo SimBrief by Navigraph (marque de Navigraph), utilisé pour le bouton d'import.
 
 ## Sécurité (à lire par l'hébergeur)

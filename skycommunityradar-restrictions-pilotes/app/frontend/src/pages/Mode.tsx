@@ -1,3 +1,4 @@
+import { usePageTitle } from "@/lib/pageTitle";
 import { useState } from "react";
 import LangSwitch from "@/components/LangSwitch";
 import { RoleBadges } from "@/components/Member";
@@ -81,6 +82,7 @@ function Suspended({ mode, st, onSent }: { mode: AM; st: InactivityStatus; onSen
 /** After login: choose Pilote or ATC. A mode the member has no Discord role for stays visible but locked,
  * and a mode suspended for inactivity explains why and lets the member ask for its reactivation. */
 export default function Mode() {
+  usePageTitle();
   const logo = useLogoSrc();
   const me = useMe();
   const qc = useQueryClient();

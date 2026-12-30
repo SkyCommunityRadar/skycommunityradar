@@ -40,20 +40,51 @@ export function noticeText({ code, args: a }: Pick<PilotNoticeItem, "code" | "ar
 
 const AGAIN_S = 30; // same as the server (lib/pilot_notice.CALL_AGAIN_S)
 
-/** For the controller in charge: a loud alert on the pilot's side when they no longer answer, and what they have answered. */
-export function CallPilot({ flight: f }: { flight: FlightDetail }) {
-  const qc = useQueryClient();
-  const m = useFlightMutation(f.id);
+/** Seconds since `at`, every second while `running`. */
+function useSince(at: string | undefined, running: boolean): number {
   const [now, setNow] = useState(() => Date.now());
-  const c = f.call;
-  const since = c ? (now - Date.parse(c.at)) / 1000 : Infinity;
-  const running = !!c && !c.ack;
   useEffect(() => {
     setNow(Date.now());
     if (!running) return;
     const t = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(t);
-  }, [running, c?.id]);
+  }, [running, at]);
+  return at ? (now - Date.parse(at)) / 1000 : Infinity;
+}
+
+/** The other way round, for the pilot: the same loud alert on the pages of the controller who no longer answers. */
+export function CallController({ flight: f }: { flight: FlightDetail }) {
+  const m = useFlightMutation(f.id);
+  const c = f.atc_call;
+  const running = !!c && !c.ack;
+  const since = useSince(c?.at, running);
+  const left = Math.max(0, Math.min(AGAIN_S, Math.ceil(AGAIN_S - since)));
+  const wait = running && left > 0;
+  const state = !c ? null
+    : c.ack ? { ok: true, text: tr("Votre contrôleur a répondu : il revient sur la fréquence.") }
+    : c.seen && c.silent ? { ok: false, text: tr("L'alerte est affichée chez votre contrôleur, mais son site est sans son.") }
+    : c.seen ? { ok: false, text: tr("L'alerte sonne chez votre contrôleur. Pas encore de réponse.") }
+    : since < 12 ? { ok: false, text: tr("Appel en cours…") }
+    : { ok: false, text: tr("L'alerte n'arrive pas chez votre contrôleur : sa page SkyRadar est peut-être fermée.") };
+  return (
+    <div className="space-y-2.5" data-testid="call-atc">
+      <Button variant="outline" className="h-10 w-full border-amber-400/60 text-amber-200 hover:bg-amber-400/10" disabled={m.isPending || wait} data-testid="call-atc-button"
+        onClick={() => m.mutate({ fn: () => apiPost<FlightDetail>(`/flights/${f.id}/call-atc`, {}), success: tr("Alerte sonore envoyée à votre contrôleur") })}>
+        <BellRing className="h-4 w-4" /> {wait ? tr("Rappeler dans {0} s", [left]) : running ? tr("Rappeler le contrôleur") : tr("Envoyer une alerte sonore")}
+      </Button>
+      {state ? <p className={cn("text-xs", state.ok ? "text-emerald-300" : "text-amber-200")} data-testid="call-atc-state">{state.text}</p>
+        : <p className="text-xs text-muted-foreground">{tr("Si {0} ne vous répond plus en vocal : une alerte sonne sur toutes ses pages SkyRadar jusqu'à sa réponse.", [f.controller_callsign ?? tr("votre contrôleur")])}</p>}
+    </div>
+  );
+}
+
+/** For the controller in charge: a loud alert on the pilot's side when they no longer answer, and what they have answered. */
+export function CallPilot({ flight: f }: { flight: FlightDetail }) {
+  const qc = useQueryClient();
+  const m = useFlightMutation(f.id);
+  const c = f.call;
+  const running = !!c && !c.ack;
+  const since = useSince(c?.at, running);
   const left = Math.max(0, Math.min(AGAIN_S, Math.ceil(AGAIN_S - since)));
   const wait = running && left > 0;
   const state = !c ? null

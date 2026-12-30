@@ -1,24 +1,43 @@
-import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { MapPinned, Search } from "lucide-react";
 import { toast } from "sonner";
 import AppShell from "@/components/AppShell";
+import LoadError from "@/components/LoadError";
+import { PageHead } from "@/components/Member";
 import RadarMap from "@/components/RadarMap";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { apiPost } from "@/lib/api";
+import { apiGet, apiPost } from "@/lib/api";
 import { errMsg, useGround, useLoadedAirports } from "@/lib/hooks";
-import { fmtDateTime } from "@/lib/phases";
-import type { Ground, User } from "@/lib/types";
-
 import { tr } from "@/lib/i18n";
+import type { AirportRef, Ground, User } from "@/lib/types";
+import { cn } from "@/lib/utils";
+
+const card = "rounded-xl border border-border bg-card p-4";
+
+/** Ground plan of an airport: its stands, taxiways and runways. Opens on the last airport loaded, never on an empty map. */
 function AirportsView({ user }: { user: User }) {
   const qc = useQueryClient();
   const loaded = useLoadedAirports();
   const [input, setInput] = useState("");
+  const [asked, setAsked] = useState("");
   const [icao, setIcao] = useState<string | null>(null);
   const [gateFilter, setGateFilter] = useState("");
   const [focus, setFocus] = useState<{ c: [number, number]; k: string } | null>(null);
   const g = useGround(icao);
+  useEffect(() => {
+    const t = window.setTimeout(() => setAsked(input.trim()), 200);
+    return () => window.clearTimeout(t);
+  }, [input]);
+  const found = useQuery<AirportRef[]>({
+    queryKey: ["airport-search", asked.toUpperCase()],
+    queryFn: () => apiGet<AirportRef[]>(`/airports/search?q=${encodeURIComponent(asked)}`),
+    enabled: asked.length >= 2,
+    staleTime: Infinity,
+  });
+  const latest = loaded.data?.length ? [...loaded.data].sort((a, b) => b.fetched_at.localeCompare(a.fetched_at))[0].icao : null;
+  useEffect(() => { if (latest) setIcao((cur) => cur ?? latest); }, [latest]);
   const refresh = useMutation<Ground, unknown, void>({
     mutationFn: () => apiPost<Ground>(`/airports/${icao}/ground/refresh`),
     onSuccess: (d) => {
@@ -28,108 +47,76 @@ function AirportsView({ user }: { user: User }) {
     },
     onError: (e) => toast.error(errMsg(e)),
   });
-
   const open = (code: string) => {
-    const c = code.trim().toUpperCase();
-    if (/^[A-Z0-9]{4}$/.test(c)) {
-      setIcao(c);
-      setFocus(null);
-    }
+    setIcao(code);
+    setFocus(null);
+    setGateFilter("");
+    setInput("");
   };
   const gates = (g.data?.gates ?? []).filter((x) => !gateFilter || x.ref.includes(gateFilter.toUpperCase()));
+  const line = (code: string, name: string, right: string | null, testId: string) => (
+    <li key={code}>
+      <button type="button" onClick={() => open(code)} data-testid={testId}
+        className={cn("flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm transition-colors duration-150", icao === code ? "bg-[color:var(--sc-primary)]/20" : "hover:bg-secondary")}>
+        <span className="font-mono font-semibold text-[color:var(--sc-accent)]">{code}</span>
+        <span className="min-w-0 flex-1 truncate">{name}</span>
+        {right && <span className="shrink-0 text-xs text-muted-foreground">{right}</span>}
+      </button>
+    </li>
+  );
 
   return (
-    <div className="flex h-full flex-col-reverse md:flex-row">
-      <aside className="min-h-0 flex-1 border-t border-border md:w-80 md:flex-none md:border-r md:border-t-0 bg-card overflow-y-auto p-3 space-y-4">
-        <div className="space-y-2">
-          <h1 className="text-sm font-semibold">{tr("Aéroports")}</h1>
-          <form
-            className="flex gap-1.5"
-            onSubmit={(e) => {
-              e.preventDefault();
-              open(input);
-            }}
-          >
-            <Input
-              value={input}
-              onChange={(e) => setInput(e.target.value.toUpperCase())}
-              placeholder={tr("Code OACI (ex. LFMN)")}
-              maxLength={4}
-              className="h-8 font-mono text-xs uppercase"
-              data-testid="airport-search-input"
-            />
-            <Button size="sm" type="submit" data-testid="airport-search-button">{tr("Ouvrir")}</Button>
-          </form>
-          <p className="text-[10px] text-muted-foreground">{tr("Postes, taxiways et pistes réels issus d'OpenStreetMap (© contributeurs OSM). Premier chargement : jusqu'à 1 min.")}</p>
-        </div>
-        <div className="space-y-1">
-          <div className="text-[10px] uppercase tracking-wider text-muted-foreground">{tr("Déjà chargés")}</div>
-          <ul className="space-y-0.5" data-testid="airport-list">
-            {(loaded.data ?? []).map((a) => (
-              <li key={a.icao}>
-                <button
-                  onClick={() => open(a.icao)}
-                  className={`w-full rounded px-2 py-1.5 text-left text-xs transition-colors duration-150 ${icao === a.icao ? "bg-accent" : "hover:bg-accent/50"}`}
-                  data-testid={`airport-item-${a.icao}`}
-                >
-                  <span className="font-mono font-semibold text-[color:var(--sc-accent)]">{a.icao}</span> {a.name}
-                  <div className="text-[10px] text-muted-foreground">{tr("{0} postes · {1}", [a.gates, fmtDateTime(a.fetched_at)])}</div>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-        {icao && (
-          <div className="space-y-2" data-testid="airport-detail">
-            {g.isLoading && <p className="text-xs text-[color:var(--sc-accent)]">{tr("Chargement du plan au sol de {0}…", [icao])}</p>}
-            {g.isError && (
-              <p className="text-xs text-red-400" data-testid="airport-error">
-                {errMsg(g.error)}
-              </p>
-            )}
-            {g.data && (
+    <div className="mx-auto max-w-6xl space-y-5 p-4 sm:p-6">
+      <PageHead icon={MapPinned} title={tr("Aéroports")} text={tr("Les postes, les voies de roulage et les pistes de chaque aéroport.")} />
+      <div className="grid gap-4 lg:grid-cols-[22rem_1fr]">
+        <div className="space-y-4">
+          <section className={cn(card, "space-y-2")}>
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input value={input} onChange={(e) => setInput(e.target.value)} maxLength={40} placeholder={tr("Une ville, un aéroport ou un code OACI")} aria-label={tr("Rechercher un aéroport")} className="h-10 pl-9" data-testid="airport-search-input"
+                onKeyDown={(e) => { if (e.key === "Enter" && found.data?.[0]) open(found.data[0].icao); }} />
+            </div>
+            {asked.length >= 2 ? (
+              <ul className="-mx-1" data-testid="airport-results">
+                {(found.data ?? []).map((a) => line(a.icao, a.name, null, `airport-hit-${a.icao}`))}
+                {found.isSuccess && !found.data.length && <li className="px-3 py-2 text-sm text-muted-foreground">{tr("Aucun résultat : essayez le nom de la ville ou le code OACI.")}</li>}
+              </ul>
+            ) : loaded.isError ? <LoadError error={loaded.error} onRetry={() => void loaded.refetch()} /> : (
               <>
-                <div className="text-xs">
-                  <span className="font-mono font-semibold">{g.data.icao}</span> {g.data.name}
-                </div>
-                <Input
-                  value={gateFilter}
-                  onChange={(e) => setGateFilter(e.target.value)}
-                  placeholder={tr("Filtrer les postes")}
-                  className="h-8 text-xs font-mono"
-                  data-testid="gate-filter-input"
-                />
-                <div className="flex max-h-64 flex-wrap gap-1 overflow-y-auto" data-testid="gate-list">
-                  {gates.map((x) => (
-                    <button
-                      key={x.ref}
-                      onClick={() => setFocus({ c: [x.lat, x.lon], k: `${x.ref}-${Date.now()}` })}
-                      className="rounded border border-border px-1.5 py-0.5 font-mono text-[10px] hover:border-[color:var(--sc-accent)] transition-colors duration-150"
-                      data-testid={`gate-chip-${x.ref}`}
-                    >
-                      {x.ref}
-                    </button>
-                  ))}
-                </div>
-                {user.role === "admin" && (
-                  <Button size="sm" variant="secondary" disabled={refresh.isPending} onClick={() => refresh.mutate()} data-testid="ground-refresh-button">
-                    {refresh.isPending ? tr("Rechargement…") : tr("Recharger depuis OpenStreetMap")}
-                  </Button>
-                )}
+                <h2 className="px-1 pt-1 text-xs font-semibold text-muted-foreground">{tr("Déjà ouverts")}</h2>
+                <ul className="-mx-1 max-h-72 overflow-y-auto" data-testid="airport-list">
+                  {(loaded.data ?? []).map((a) => line(a.icao, a.name, tr("{0} postes", [a.gates]), `airport-item-${a.icao}`))}
+                </ul>
               </>
             )}
-          </div>
-        )}
-      </aside>
-      <section className="relative h-[42%] shrink-0 md:h-auto md:flex-1 md:shrink">
-        <RadarMap
-          testId="airport-map"
-          grounds={g.data ? [g.data] : []}
-          center={focus?.c ?? (g.data ? [g.data.lat, g.data.lon] : undefined)}
-          zoom={focus ? 18 : 15}
-          focusKey={focus?.k ?? g.data?.icao}
-        />
-      </section>
+          </section>
+          {icao && g.data && (
+            <section className={cn(card, "space-y-3")} data-testid="airport-detail">
+              <h2 className="text-sm font-semibold"><span className="font-mono text-[color:var(--sc-accent)]">{g.data.icao}</span> {g.data.name}</h2>
+              <Input value={gateFilter} onChange={(e) => setGateFilter(e.target.value)} placeholder={tr("Chercher un poste")} aria-label={tr("Chercher un poste")} className="h-9 font-mono" data-testid="gate-filter-input" />
+              <div className="flex max-h-56 flex-wrap gap-1.5 overflow-y-auto" data-testid="gate-list">
+                {gates.map((x) => (
+                  <button key={x.ref} type="button" onClick={() => setFocus({ c: [x.lat, x.lon], k: `${x.ref}-${Date.now()}` })} data-testid={`gate-chip-${x.ref}`}
+                    className="min-h-8 rounded-md border border-border px-2 font-mono text-xs transition-colors duration-150 hover:border-[color:var(--sc-accent)]">{x.ref}</button>
+                ))}
+              </div>
+              {user.role === "admin" && (
+                <Button size="sm" variant="secondary" disabled={refresh.isPending} onClick={() => refresh.mutate()} data-testid="ground-refresh-button">
+                  {refresh.isPending ? tr("Rechargement…") : tr("Recharger depuis OpenStreetMap")}
+                </Button>
+              )}
+            </section>
+          )}
+        </div>
+        <section className="relative h-[60vh] min-h-80 overflow-hidden rounded-xl border border-border lg:h-[calc(100dvh-13rem)]">
+          <RadarMap testId="airport-map" grounds={g.data ? [g.data] : []} center={focus?.c ?? (g.data ? [g.data.lat, g.data.lon] : undefined)} zoom={focus ? 18 : 14.5} focusKey={focus?.k ?? g.data?.icao} />
+          {(g.isLoading || g.isError) && icao && (
+            <p className={cn("absolute bottom-6 left-1/2 z-[500] w-max max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-lg border bg-background/90 px-3 py-1.5 text-xs", g.isError ? "border-red-500/50 text-red-300" : "border-[color:var(--sc-accent)]/40 text-[color:var(--sc-accent-soft)]")} role="status" data-testid={g.isError ? "airport-error" : "airport-loading"}>
+              {g.isError ? errMsg(g.error) : tr("Chargement du plan de {0} (OpenStreetMap)…", [icao])}
+            </p>
+          )}
+        </section>
+      </div>
     </div>
   );
 }
