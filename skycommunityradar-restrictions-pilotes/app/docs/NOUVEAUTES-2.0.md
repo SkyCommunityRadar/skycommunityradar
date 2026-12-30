@@ -477,6 +477,7 @@ Le site reste en « Version 2.0 ».
 ## Nouveaux badges pour les contrôleurs (30 décembre 2026)
 
 - **9 badges de plus, 14 en tout** : English only, Comme un local (en anglais dans un pays anglophone), Sans frontières (5 pays), Les six continents (sans l'Antarctique), Dans la cour des grands (un grand aéroport), Veilleur de nuit, Pilier de la fréquence (50 fois), On recommence (contrôler une remise de gaz), Heure de pointe (8 vols en une session).
-- **« Tenir une fréquence »** : au moins 1 heure, avec au moins un avion d'un autre membre. Ouvrir puis fermer ne suffit pas.
+- **« Tenir une fréquence »** : au moins 1 heure, avec au moins un vol d'un autre membre vraiment contrôlé, comme pour « Vols contrôlés » : au départ il a quitté la zone, en croisière il l'a traversée, à l'arrivée il est au poste. Un avion resté à son poste ne suffit pas. Les sessions d'avant cette version gardent l'ancienne règle (un avion suffit). Les niveaux ATC ne changent pas.
+- **Badge pilote « Bien guidé »** : un vol compte s'il a passé au moins 5 minutes sous le contrôle d'un autre membre, comme pour les crédits du badge. Un badge déjà gagné reste gagné.
 - **Ce qui est déjà fait compte** pour les pays, les continents, les grands aéroports, la nuit et les 50 fois. La langue et le nombre de vols par session comptent à partir de cette version. La langue est celle choisie à l'ouverture de la fréquence.
 - **Crédits, une seule fois** : Six continents 1 200, Pilier de la fréquence 500, Sans frontières 300, Heure de pointe 300, Cour des grands 100, On recommence 100. Les trois autres n'en donnent pas. Le Créateur peut changer les montants dans « Régler les crédits ».

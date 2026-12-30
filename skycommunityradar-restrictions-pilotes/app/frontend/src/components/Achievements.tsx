@@ -59,7 +59,7 @@ export function BadgeWall({ badges, pilot, atc, company = false }: { badges: Bad
       {sides.map((s) => (
         <div key={s.id} className="space-y-2">
           <h3 className="text-xs font-semibold" style={{ color: s.color }}>{tr(s.label)}</h3>
-          {s.id === "atc" && <p className="text-xs text-muted-foreground">{tr("« Tenir une fréquence » : au moins 1 heure, avec au moins un avion à contrôler.")}</p>}
+          {s.id === "atc" && <p className="text-xs text-muted-foreground">{tr("« Tenir une fréquence » : au moins 1 heure, avec au moins un vol contrôlé.")}</p>}
           <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
             {[...s.list].sort((a, b) => Number(!!b.at) - Number(!!a.at)).map((b) => (
               <li

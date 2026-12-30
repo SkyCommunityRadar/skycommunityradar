@@ -69,10 +69,13 @@ async def controlled_ids(user_id: str) -> set[str]:
     return ids
 
 
+def _own_traffic(doc: dict) -> dict:
+    """Mongo filter: the aircraft of somebody else that this very controller had on that frequency."""
+    return {"id": {"$in": [t["id"] for t in doc.get("traffic") or []]}, "controllers": doc["user_id"], "pilot_id": {"$ne": doc["user_id"]}}
+
+
 async def had_traffic(doc: dict) -> bool:
-    """This very controller had an aircraft of somebody else on that frequency."""
-    mine = {"id": {"$in": [t["id"] for t in doc.get("traffic") or []]}, "controllers": doc["user_id"], "pilot_id": {"$ne": doc["user_id"]}}
-    return bool(doc.get("traffic")) and await real_db.flights.find_one(mine, {"_id": 1}) is not None
+    return bool(doc.get("traffic")) and await real_db.flights.find_one(_own_traffic(doc), {"_id": 1}) is not None
 
 
 async def add_session(doc: dict, end: datetime) -> None:
@@ -81,7 +84,8 @@ async def add_session(doc: dict, end: datetime) -> None:
     if world() is not None or end - start < SESSION_MIN:
         return
     if await had_traffic(doc):
-        new = await _keep_session(doc["user_id"], doc["callsign"], start, end, doc.get("languages"))
+        new = await _keep_session(doc["user_id"], doc["callsign"], start, end, doc.get("languages"),
+                                  await real_db.flights.distinct("id", _own_traffic(doc)))
         user = await real_db.users.find_one({"id": doc["user_id"]}, {"_id": 0, "password_hash": 0})
         if not user:
             return
@@ -117,9 +121,10 @@ async def notifications(user: dict) -> list[dict]:
     return out
 
 
-async def _keep_session(user_id: str, callsign: str, start: datetime, end: datetime, languages: str | None = None) -> bool:
-    """True when it is a new one."""
-    r = await real_db.atc_sessions.update_one({"user_id": user_id, "start": start}, {"$set": {"callsign": callsign, "end": end, **({"languages": languages} if languages else {})}}, upsert=True)
+async def _keep_session(user_id: str, callsign: str, start: datetime, end: datetime, languages: str | None = None, flights: list[str] | None = None) -> bool:
+    """True when it is a new one. `flights`: its aircraft, for the badges (lib/badges.held); the older sessions have none."""
+    more = {"$addToSet": {"flights": {"$each": flights}}} if flights else {}
+    r = await real_db.atc_sessions.update_one({"user_id": user_id, "start": start}, {"$set": {"callsign": callsign, "end": end, **({"languages": languages} if languages else {})}, **more}, upsert=True)
     return r.upserted_id is not None
 
 

@@ -577,7 +577,7 @@ export const EN: Record<string, string> = {
   "Contrôler une remise de gaz": "Control a go-around",
   "Heure de pointe": "Rush hour",
   "Contrôler 8 vols en une seule session": "Control 8 flights in a single session",
-  "« Tenir une fréquence » : au moins 1 heure, avec au moins un avion à contrôler.": "“Hold a frequency”: for at least 1 hour, with at least one aircraft to control.",
+  "« Tenir une fréquence » : au moins 1 heure, avec au moins un vol contrôlé.": "“Hold a frequency”: for at least 1 hour, with at least one flight controlled.",
   "Très apprécié": "Highly rated",
   "Garder 4,5/5 ou plus avec au moins 5 avis": "Keep 4.5/5 or more with at least 5 reviews",
   "Bon conseil": "Good advice",

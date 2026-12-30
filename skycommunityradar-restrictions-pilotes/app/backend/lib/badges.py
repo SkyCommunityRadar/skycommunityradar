@@ -111,10 +111,11 @@ def continent(icao: str) -> str | None:
     return next((name for name, letters in {"EU": "E", "AF": "DFGH", "AS": "ORVWZ", "NA": "CKMT", "SA": "S", "OC": "ANY"}.items() if c[0] in letters), None)
 
 
-async def held(user_id: str) -> dict[str, int]:
-    """Progress of the badges « Tenir une fréquence »: the sessions of at least 1 hour with an aircraft of somebody else
-    (lib/atc_levels). The language is the one chosen at the opening, written down since 30/12/2026."""
-    rows = await db.atc_sessions.find({"user_id": user_id}, {"_id": 0}).to_list(5000)
+async def held(user_id: str, controlled: set[str]) -> dict[str, int]:
+    """Progress of the badges « Tenir une fréquence »: the sessions of at least 1 hour (lib/atc_levels) with at least one
+    flight really controlled (lib/atc_credit), perhaps finished after the closing. The older sessions do not say which
+    flights they had: an aircraft of somebody else is enough. The language is the one chosen at the opening."""
+    rows = [r async for r in db.atc_sessions.find({"user_id": user_id}, {"_id": 0}) if "flights" not in r or controlled & set(r["flights"])]
     big = (await atc_settings())["big"] if rows else set()
     places = [(r, r["callsign"].split("_")[0]) for r in rows]
     english = [icao for r, icao in places if set(re.findall(r"[A-Z]{2}", r.get("languages") or "")) == {"EN"}]
@@ -180,11 +181,11 @@ async def progress(u: dict) -> tuple[dict[str, int], dict[str, int]]:
         "gros_porteur": sum(1 for f in flights if HEAVY.match((f.get("aircraft_type") or "").upper())),
         "flotte": len({(f.get("aircraft_type") or "").upper() for f in flights} - {""}),
         "nuit": sum(1 for f in flights if night(f)),
-        "bien_guide": sum(1 for f in flights if set(f.get("controllers") or []) - {uid}),
+        "bien_guide": g,  # really under control for 5 minutes, not only seen at the stand
         "remise_gaz": len(await db.events.distinct("flight_id", {"flight_id": {"$in": ids}, "label": "Remise de gaz"})) if ids else 0,
         "premier_contact": len(controlled), "aiguilleur": len(controlled), "maitre_ciel": len(controlled),
         "fidele": int((float(u.get("atc_seconds") or 0) + (await running_atc(uid)).get(uid, 0)) // 3600),
-        "polyvalent": len(kinds & ATC_KINDS), **await held(uid),
+        "polyvalent": len(kinds & ATC_KINDS), **await held(uid, controlled),
         "remise_gaz_atc": len(rounds & controlled), "heure_pointe": max(paid_flights, default=0),
         "apprecie": min(len(ratings), 5 if ratings and sum(ratings) / len(ratings) >= 4.5 else 4),
         "bon_conseil": await db.reviews.count_documents({"author_id": uid, "status": "accepted"}),
