@@ -2581,8 +2581,6 @@ export const EN: Record<string, string> = {
   "Confirmer la rétractation": "Confirm the withdrawal",
   "Garder mon achat": "Keep my purchase",
   "Mode essai : vous seul voyez ces achats, et aucun argent réel ne bouge.": "Test mode: only you see these purchases, and no real money moves.",
-  "Décoration seulement : aucun avantage sur le radar ni au classement. {0} au plus par membre sur 30 jours.": "Decoration only: no advantage on the radar or in the ranking. {0} at most per member over 30 days.",
-  "Conditions de vente et remboursement": "Terms of sale and refunds",
   "Vos achats en euros": "Your purchases in euros",
   ": article, prix, date et numéro de commande. Votre carte bancaire n'arrive jamais chez nous.": ": item, price, date and order number. Your bank card never reaches us.",
   "Stripe": "Stripe",

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ExternalLink, Lock } from "lucide-react";
+import { Lock } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Coin, credits } from "@/components/Style";
@@ -176,13 +176,8 @@ export function Purchases({ orders }: { orders: EuroOrder[] }) {
   );
 }
 
-/** Under everything that is sold in euros. */
+/** Test mode only (seen by the Créateur alone): nothing is written there for the members. */
 export function EuroNote({ euro }: { euro: Euros }) {
-  return (
-    <p className="text-xs leading-relaxed text-muted-foreground" data-testid="euro-note">
-      {euro.test && <span className="mb-1 block font-semibold text-amber-300">{tr("Mode essai : vous seul voyez ces achats, et aucun argent réel ne bouge.")}</span>}
-      {tr("Décoration seulement : aucun avantage sur le radar ni au classement. {0} au plus par membre sur 30 jours.", [euros(euro.cap)])}{" "}
-      <Link to="/conditions-de-vente" className="inline-flex items-center gap-1 underline hover:text-foreground" data-testid="euro-terms-link">{tr("Conditions de vente et remboursement")}<ExternalLink className="h-3 w-3" /></Link>
-    </p>
-  );
+  if (!euro.test) return null;
+  return <p className="text-xs font-semibold leading-relaxed text-amber-300" data-testid="euro-note">{tr("Mode essai : vous seul voyez ces achats, et aucun argent réel ne bouge.")}</p>;
 }

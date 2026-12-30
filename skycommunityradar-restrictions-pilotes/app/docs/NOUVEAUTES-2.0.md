@@ -436,3 +436,7 @@ Le site reste en « Version 2.0 ».
 ## Strips : altitudes dans l'ordre du vol (30 décembre 2026)
 
 - Sur le strip et dans son formulaire : montée initiale, puis croisière, puis approche. Avant, la croisière était en premier.
+
+## Boutique : phrase retirée (30 décembre 2026)
+
+- La petite phrase sous les packs est retirée de la boutique et de la page des compagnies.
