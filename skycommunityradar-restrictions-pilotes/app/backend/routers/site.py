@@ -224,7 +224,7 @@ async def put_euros(body: EurosIn, request: Request, user: dict = Depends(curren
     was = await premium.settings()
     if v["open"] and (need := premium.missing(v)):
         raise HTTPException(422, f"Avant d'ouvrir la vente, il manque : {', '.join(need)}.")
-    await db.settings.update_one({"_id": "euros"}, {"$set": {**v, "by": user["display_name"], "at": utcnow()}}, upsert=True)
+    await db.settings.update_one({"_id": "euros"}, {"$set": {**premium.changes(v), "by": user["display_name"], "at": utcnow()}}, upsert=True)
     names = {k: p["name"] for k, p in premium.PRODUCTS.items()}
     changes = [*(["vente ouverte" if v["open"] else "vente fermée"] if v["open"] != was["open"] else []),
                *(f"{names[k]} : {premium.euros(was['prices'][k])} → {premium.euros(n)}" for k, n in v["prices"].items() if n != was["prices"][k]),

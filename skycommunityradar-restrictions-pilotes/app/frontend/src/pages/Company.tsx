@@ -178,8 +178,8 @@ function Fleet({ c }: { c: CompanyT }) {
   const remove = useCompanyAction<string>(c.id, (a) => apiDelete(`/companies/${c.id}/aircraft/${a}`), tr("Avion vendu"));
   return (
     <section className="space-y-3">
-      {c.can_manage && <AddAircraft c={c} cash={c.finances?.cash ?? 0} />}
-      {!c.fleet.length ? <Empty testId="company-no-fleet">{c.can_manage ? tr("La flotte est vide : achetez un avion pour que vos pilotes puissent voler pour la compagnie.") : tr("La flotte est vide pour le moment.")}</Empty> : (
+      {c.can_spend && <AddAircraft c={c} cash={c.finances?.cash ?? 0} />}
+      {!c.fleet.length ? <Empty testId="company-no-fleet">{c.can_spend ? tr("La flotte est vide : achetez un avion pour que vos pilotes puissent voler pour la compagnie.") : tr("La flotte est vide pour le moment.")}</Empty> : (
         <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3" data-testid="company-fleet">
           {c.fleet.map((a) => (
             <li key={a.id} className={cn(PANEL, "flex flex-col gap-3 p-4")} data-testid={`company-aircraft-${a.reg}`}>
@@ -189,7 +189,7 @@ function Fleet({ c }: { c: CompanyT }) {
                   : <span className="rounded-md border border-emerald-400/40 bg-emerald-500/10 px-2 py-0.5 text-xs font-semibold text-emerald-300">{tr("Disponible")}</span>}
               </div>
               <p className="truncate text-xs text-muted-foreground">{a.busy ? `${a.busy.callsign} · ${a.busy.pilot_name}` : `${h(a.hours)} · ${flights(a.flights)}`}</p>
-              {c.can_manage && <ConfirmButton label={a.resale ? tr("Vendre · {0}", [credits(a.resale)]) : tr("Retirer")} confirmLabel={tr("Confirmer")} disabled={!!a.busy || remove.isPending} onConfirm={() => remove.mutate(a.id)} testId={`company-drop-${a.reg}`} className="self-start" />}
+              {c.can_spend && <ConfirmButton label={a.resale ? tr("Vendre · {0}", [credits(a.resale)]) : tr("Retirer")} confirmLabel={tr("Confirmer")} disabled={!!a.busy || remove.isPending} onConfirm={() => remove.mutate(a.id)} testId={`company-drop-${a.reg}`} className="self-start" />}
             </li>
           ))}
         </ul>
@@ -230,16 +230,16 @@ function Salaries({ c, f }: { c: CompanyT; f: CompanyFinances }) {
       <h2 className="font-semibold">{tr("Salaires par heure contrôlée")}</h2>
       <div className="flex flex-wrap items-end gap-3">
         {([["eleve", "Élève", tr("Dès l'arrivée")], ["copilote", "Copilote", tr("Dès {0} h", [f.grades.copilote])], ["commandant", "Commandant", tr("Dès {0} h", [f.grades.commandant])]] as const).map(([k, l, from]) => (
-          <div key={k} className="space-y-1.5"><Label htmlFor={`pay-${k}`}>{trServer(l)}</Label><Input id={`pay-${k}`} inputMode="numeric" value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value.replace(/\D/g, "").slice(0, 8) })} className="w-24 font-mono" data-testid={`company-pay-${k}`} /><p className="text-[11px] text-muted-foreground">{from}</p></div>
+          <div key={k} className="space-y-1.5"><Label htmlFor={`pay-${k}`}>{trServer(l)}</Label><Input id={`pay-${k}`} inputMode="numeric" value={v[k]} disabled={!c.can_spend} onChange={(e) => setV({ ...v, [k]: e.target.value.replace(/\D/g, "").slice(0, 8) })} className="w-24 font-mono" data-testid={`company-pay-${k}`} /><p className="text-[11px] text-muted-foreground">{from}</p></div>
         ))}
       </div>
       <p className="text-xs text-muted-foreground">{tr("De {0} à {1} crédits, un grade plus élevé n'est jamais moins payé. Un salaire ne dépasse jamais {2} % de ce que le vol rapporte : un vol ne fait jamais perdre d'argent.", [f.limits.min, f.limits.max, f.limits.share])}</p>
-      <Button type="submit" disabled={!good || save.isPending} data-testid="company-pay-save">{tr("Enregistrer")}</Button>
+      {c.can_spend && <Button type="submit" disabled={!good || save.isPending} data-testid="company-pay-save">{tr("Enregistrer")}</Button>}
     </form>
   );
 }
 
-/** Cash of the company, for its CEO and the administrators. */
+/** Cash of the company, for its CEO and the Créateur; the other administrators only look. */
 function Finances({ c, f }: { c: CompanyT; f: CompanyFinances }) {
   const euro = useQuery<Euros>({ queryKey: ["euros"], queryFn: () => apiGet("/shop/euros"), enabled: c.is_ceo });
   return (
@@ -299,7 +299,7 @@ function CompanyView({ id, user, money = false }: { id: string; user: User; mone
   if (q.isLoading) return <p className="text-muted-foreground">{tr("Chargement…")}</p>;
   if (!q.data) return <Empty>{errMsg(q.error)}</Empty>;
   const c = q.data, me = c.pilots.find((p) => p.user_id === user.id);
-  const shown = (tab === "settings" && !c.can_admin) || (tab === "money" && !c.can_manage) ? "pilots" : tab;
+  const shown = (tab === "settings" && !c.can_admin) || (tab === "money" && !c.finances) ? "pilots" : tab;
   return (
     <div className="space-y-4" data-testid="company-view">
       <section className={cn(PANEL, "overflow-hidden")} style={{ borderTop: `4px solid ${c.color}` }}>
@@ -336,7 +336,7 @@ function CompanyView({ id, user, money = false }: { id: string; user: User; mone
           )}
         </section>
       )}
-      <div className="overflow-x-auto pb-1 sm:max-lg:[&_svg]:hidden"><Segmented<Tab> value={shown} onChange={setTab} testId="company-tab" options={[
+      <div className="sm:overflow-x-auto sm:pb-1 sm:max-lg:[&_svg]:hidden"><Segmented<Tab> stack value={shown} onChange={setTab} testId="company-tab" options={[
         { id: "pilots", label: tr("Pilotes"), count: c.pilots.length, icon: Users },
         { id: "fleet", label: tr("Flotte"), count: c.fleet.length, icon: Plane },
         { id: "flights", label: tr("Derniers vols") },

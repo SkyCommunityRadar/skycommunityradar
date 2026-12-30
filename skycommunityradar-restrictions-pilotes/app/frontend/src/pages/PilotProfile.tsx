@@ -8,7 +8,8 @@ import { CompanyLogo } from "@/components/CompanyMark";
 import { LevelMark } from "@/components/AtcLevel";
 import { BadgeWall } from "@/components/Achievements";
 import { Avatar, RoleBadges } from "@/components/Member";
-import { MemberName, bannerStyle } from "@/components/Style";
+import Banner from "@/components/Banner";
+import { MemberName } from "@/components/Style";
 import { apiGet } from "@/lib/api";
 import { errMsg } from "@/lib/hooks";
 import { fmtDateTime } from "@/lib/phases";
@@ -57,7 +58,7 @@ export function ProfileCard({ p }: { p: PublicProfile }) {
   return (
     <div className="space-y-4">
       <div className="overflow-hidden rounded-xl border border-border bg-card">
-        <div className={p.style?.banner ? "h-28 sm:h-40" : "h-16 opacity-80"} style={bannerStyle(p.style)} data-testid="profile-banner" data-banner={p.style?.banner} />
+        <Banner banner={p.style?.banner} className={p.style?.banner ? "h-28 sm:h-40" : "h-16 opacity-80"} testId="profile-banner" />
         <div className="flex flex-col gap-x-5 gap-y-3 px-5 pb-5 sm:flex-row">
           <Avatar url={p.avatar_url} name={p.display_name} className="relative -mt-10 h-24 w-24 text-3xl ring-4 ring-[color:var(--card)]" look={p.style} moving testId="profile-avatar" />
           <div className="min-w-0 flex-1 sm:pt-3">

@@ -42,7 +42,7 @@ export default function Confidentialite() {
         </S>
 
         <S title={tr("Ce qui est visible par les autres membres")}>
-          <p>{tr("Votre nom affiché, votre avatar, votre niveau, vos statistiques (heures, vols), les avis validés, vos badges, votre compagnie, vos inscriptions aux événements et vos vols sur le radar. Vos crédits et leur historique ne sont visibles que par vous et par les administrateurs ; votre CEO voit ce que la compagnie vous a versé. Rien n'est visible sans être connecté avec un compte du serveur Discord SkyCommunity.")}</p>
+          <p>{tr("Votre nom affiché, votre avatar, votre niveau, vos statistiques (heures, vols), les avis validés, vos badges, votre compagnie, vos inscriptions aux événements et vos vols sur le radar. Vos crédits et leur historique ne sont visibles que par vous, les administrateurs et les responsables ; votre CEO voit ce que la compagnie vous a versé. Rien n'est visible sans être connecté avec un compte du serveur Discord SkyCommunity.")}</p>
         </S>
 
         <S title={tr("Cookies")}>

@@ -3,12 +3,13 @@ import { useEffect, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Activity, CalendarX2, ChevronDown, History as HistoryIcon, Hourglass, Inbox, Palmtree, Plane, RadioTower, Settings2, UsersRound } from "lucide-react";
+import { Activity, CalendarX2, ChevronDown, Coins, History as HistoryIcon, Hourglass, Inbox, Palmtree, Plane, RadioTower, Settings2, UsersRound } from "lucide-react";
 import AppShell from "@/components/AppShell";
 import { PreopeningItem, usePreopenings } from "@/components/AtcPositionPanel";
 import { LeadAbsences, usePendingAbsences } from "@/components/Absences";
 import { LevelMark, LevelPick, LevelSettings } from "@/components/AtcLevel";
 import ConfirmButton from "@/components/ConfirmButton";
+import CreditHistory from "@/components/CreditHistory";
 import { Empty, LogList, Panel, SearchBox, plain } from "@/components/Manage";
 import { Avatar, PageHead, Segmented } from "@/components/Member";
 import { Button } from "@/components/ui/button";
@@ -253,7 +254,7 @@ function Members({ kind, rows }: { kind: Kind; rows: MemberActivity[] }) {
   );
 }
 
-const VIEWS = ["todo", "members", "absences", "settings", "history"] as const;
+const VIEWS = ["todo", "members", "absences", "settings", "history", "credits"] as const;
 type ViewId = (typeof VIEWS)[number];
 
 function Side({ kind, s, user, view, setView }: { kind: Kind; s: ActivitySettings; user: User; view: ViewId | null; setView: (v: ViewId) => void }) {
@@ -272,13 +273,14 @@ function Side({ kind, s, user, view, setView }: { kind: Kind; s: ActivitySetting
   const ready = !q.isLoading && !absences.isLoading && !pre.isLoading;
   const [first, setFirst] = useState<ViewId | null>(null);
   useEffect(() => { if (ready && !first) setFirst(todo ? "todo" : "members"); }, [ready, first, todo]);
-  const shown = view ?? first;
+  const wallets = user.role !== "admin"; // the administrators have it in Administration
+  const shown = view === "credits" && !wallets ? first : view ?? first;
   return (
     <div className="space-y-4">
-      <nav className="grid grid-cols-2 gap-1 rounded-lg border border-border bg-card p-1 sm:grid-cols-5" aria-label={tr("Rubriques")}>
-        {([["todo", tr("À traiter"), Inbox], ["members", tr("Membres"), UsersRound], ["absences", tr("Absences"), Palmtree], ["settings", tr("Réglages"), Settings2], ["history", tr("Historique"), HistoryIcon]] as const).map(([id, label, Icon]) => (
+      <nav className={cn("grid grid-cols-2 gap-1 rounded-lg border border-border bg-card p-1", wallets ? "sm:grid-cols-3 lg:grid-cols-6" : "sm:grid-cols-5")} aria-label={tr("Rubriques")}>
+        {([["todo", tr("À traiter"), Inbox], ["members", tr("Membres"), UsersRound], ["absences", tr("Absences"), Palmtree], ["settings", tr("Réglages"), Settings2], ["history", tr("Historique"), HistoryIcon], ...(wallets ? [["credits", tr("Crédits"), Coins] as const] : [])] as const).map(([id, label, Icon]) => (
           <button key={id} type="button" aria-current={shown === id ? "page" : undefined} onClick={() => setView(id)} data-testid={`suivi-view-${id}`}
-            className={cn("flex h-10 items-center justify-center gap-2 rounded-md px-2 text-sm font-semibold transition-colors duration-150 first:col-span-2 sm:first:col-span-1", shown === id ? "bg-[color:var(--sc-primary)] text-white" : "text-muted-foreground hover:bg-secondary hover:text-foreground")}>
+            className={cn("flex h-10 items-center justify-center gap-2 rounded-md px-2 text-sm font-semibold transition-colors duration-150", !wallets && "first:col-span-2 sm:first:col-span-1", shown === id ? "bg-[color:var(--sc-primary)] text-white" : "text-muted-foreground hover:bg-secondary hover:text-foreground")}>
             <Icon className="h-4 w-4 shrink-0" />{label}
             {id === "todo" && todo > 0 && <span className="rounded bg-amber-400 px-1.5 text-xs font-bold text-black" data-testid="suivi-todo-count">{todo}</span>}
           </button>
@@ -305,6 +307,7 @@ function Side({ kind, s, user, view, setView }: { kind: Kind; s: ActivitySetting
       {shown === "absences" && <LeadAbsences kind={kind} />}
       {shown === "settings" && <><RuleCard kind={kind} s={s} />{kind === "atc" && <LevelSettings />}</>}
       {shown === "history" && <Decisions kind={kind} />}
+      {shown === "credits" && <CreditHistory admin />}
     </div>
   );
 }

@@ -280,6 +280,8 @@ def _runway_hidden(f: dict, code: str) -> bool:
 def _company(f: dict, owner: bool, user: dict) -> dict | None:
     """Company of the flight; what it paid is only for its pilot and the administrators."""
     c = f.get("company")
+    if c and (c.get("pay") or {}).get("before"):  # paid before the credits went back to zero (lib/credits_reset)
+        c = {k: v for k, v in c.items() if k != "pay"}
     if c and owner and f["phase"] != "annule":
         c = {**c, "controlled_min": int(float(f.get("control_s") or 0) // 60)}
     return c if not c or owner or user["role"] == "admin" else {k: v for k, v in c.items() if k != "pay"}

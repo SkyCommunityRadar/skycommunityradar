@@ -3,7 +3,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import LoadError from "@/components/LoadError";
 import { Avatar } from "@/components/Member";
-import { MemberName, bannerStyle, credits, type Look } from "@/components/Style";
+import Banner from "@/components/Banner";
+import { MemberName, credits, type Look } from "@/components/Style";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiGet, apiPut } from "@/lib/api";
@@ -40,7 +41,7 @@ function Row({ c, user }: { c: ShopRelease; user: Pick<User, "avatar_url" | "dis
   const look: Look = Object.fromEntries(c.items.map((i) => [i.kind, i.key]));
   return (
     <li className={cn("overflow-hidden rounded-lg border bg-background/40", c.open ? "border-emerald-500/60" : "border-border")} data-testid={`release-${c.key}`} data-open={c.open}>
-      <div className="h-16" style={bannerStyle(look, true)} />
+      <Banner banner={look.banner} small className="h-16" />
       <div className="flex items-end gap-3 px-3">
         <Avatar url={user.avatar_url} name={user.display_name} className="relative -mt-5 h-11 w-11 text-base ring-2 ring-[color:var(--card)]" look={look} moving />
         <div className="min-w-0 flex-1 pt-1.5 text-sm font-bold"><MemberName name={user.display_name} look={look} /></div>

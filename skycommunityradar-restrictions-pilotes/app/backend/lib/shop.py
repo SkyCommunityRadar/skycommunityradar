@@ -4,7 +4,7 @@ advantage on the radar.
 Everything goes by collection: four pieces that match, a crest beside the name, the colour of the name, the frame around
 the picture and the banner of the profile. The same order everywhere, from the cheapest to the dearest: in a collection
 the crest comes first and the banner last, and « Première classe » (gold) is the top of every kind. The drawings are in
-the site under the same keys (components/Style.tsx, components/Frames.tsx, components/Crest.tsx, tools/bannieres).
+the site under the same keys (components/Style.tsx, Banner.tsx, Frames.tsx, Crest.tsx, tools/bannieres).
 
 - `fixe`: always there.
 - `saison` and `limite`: ready, but out of the shop until the Créateur puts them in it (routers/site), if they want with a
@@ -23,7 +23,7 @@ PARIS = ZoneInfo("Europe/Paris")
 # Level asked to buy: 0 everyone, 1 and 2 as below, as a pilot OR as a controller. (title of the pilot, level of the controller)
 STEPS = [None, ("Pilote confirmé", 2), ("Commandant", 3)]
 # Level to begin with, by collection (the Créateur changes it: lib/economy); the seasons are for everyone.
-STEP = {"lune": 1, "piste": 1, "orage": 1, "aurore": 2, "or": 2, "volcan": 1, "eclipse": 1, "orbite": 1}
+STEP = {"sommets": 1, "lune": 1, "ville": 1, "piste": 1, "cockpit": 1, "orage": 1, "finale": 1, "horizon": 1, "tour": 1, "routes": 2, "turbine": 2, "aurore": 2, "or": 2, "volcan": 1, "eclipse": 1, "orbite": 1, "comete": 1, "banquise": 1}
 NEWS_DAYS = 7  # how long the bell tells that a collection has arrived
 _SEASON, _LIMITED = (900, 1_200, 1_900, 3_000), (1_800, 2_500, 4_000, 6_500)
 
@@ -31,18 +31,44 @@ _SEASON, _LIMITED = (900, 1_200, 1_900, 3_000), (1_800, 2_500, 4_000, 6_500)
 _C = [
     ("ciel", "fixe", "Ciel clair", "Le premier vol du matin, au-dessus des nuages.", None,
      ("ecusson_ciel", "Écusson nuage", 300), ("nom_ciel", "Bleu ciel", 400), ("cadre_bleu", "Cadre azur", 600), ("fond_ciel", "Ciel du matin", 900)),
+    ("brume", "fixe", "Brume", "La forêt sort de la brume au lever du jour.", None,
+     ("ecusson_brume", "Écusson sapin", 350), ("nom_brume", "Brume", 450), ("cadre_brume", "Cadre brume", 700), ("fond_brume", "Forêt dans la brume", 1_000)),
     ("crepuscule", "fixe", "Crépuscule", "La dernière lumière sur les montagnes.", None,
      ("ecusson_couchant", "Écusson soleil", 400), ("nom_corail", "Corail", 500), ("cadre_corail", "Cadre corail", 800), ("fond_couchant", "Coucher de soleil", 1_200)),
+    ("desert", "fixe", "Désert", "Les dunes à perte de vue, sous le soleil.", None,
+     ("ecusson_desert", "Écusson dune", 450), ("nom_desert", "Sable", 600), ("cadre_desert", "Cadre sable", 950), ("fond_desert", "Mer de dunes", 1_400)),
     ("radar", "fixe", "Radar", "L'écran du contrôleur, avec ses avions.", None,
      ("ecusson_radar", "Écusson radar", 500), ("nom_emeraude", "Émeraude", 700), ("cadre_radar", "Cadre radar", 1_100), ("fond_radar", "Écran radar", 1_700)),
+    ("hublot", "fixe", "Côté hublot", "L'aile au-dessus des nuages, à la bonne place.", None,
+     ("ecusson_hublot", "Écusson hublot", 550), ("nom_hublot", "Aube rosée", 750), ("cadre_hublot", "Cadre hublot", 1_200), ("fond_hublot", "Place fenêtre", 1_900)),
+    ("ocean", "fixe", "Grand large", "Rien que l'océan, jusqu'à l'horizon.", None,
+     ("ecusson_ocean", "Écusson vague", 650), ("nom_ocean", "Bleu océan", 850), ("cadre_ocean", "Cadre écume", 1_350), ("fond_ocean", "Plein océan", 2_050)),
     ("nuit", "fixe", "Nuit étoilée", "La Voie lactée vue du cockpit.", None,
      ("ecusson_nuit", "Écusson étoile", 800), ("nom_violet", "Violet", 1_000), ("cadre_nuit", "Cadre étoilé", 1_600), ("fond_nuit", "Nuit étoilée", 2_400)),
+    ("escale", "fixe", "Escale de nuit", "Le tableau des départs, dernier appel porte B27.", None,
+     ("ecusson_escale", "Écusson dérive", 900), ("nom_escale", "Dernier appel", 1_150), ("cadre_escale", "Cadre tarmac", 1_800), ("fond_escale", "Tableau des départs", 2_700)),
+    ("sommets", "fixe", "Sommets", "Les crêtes enneigées à la première lumière.", None,
+     ("ecusson_sommets", "Écusson montagne", 1_000), ("nom_sommets", "Neige rosée", 1_300), ("cadre_sommets", "Cadre des cimes", 2_000), ("fond_sommets", "Crêtes enneigées", 3_100)),
     ("lune", "fixe", "Clair de lune", "La pleine lune sur une mer de nuages.", None,
      ("ecusson_lune", "Écusson croissant", 1_200), ("nom_argent", "Argent", 1_600), ("cadre_argent", "Cadre argent", 2_500), ("fond_lune", "Clair de lune", 3_900)),
+    ("ville", "fixe", "Métropole", "La ville allumée se reflète dans la baie.", None,
+     ("ecusson_ville", "Écusson gratte-ciel", 1_550), ("nom_ville", "Néon", 2_000), ("cadre_ville", "Cadre gratte-ciel", 3_150), ("fond_ville", "Ville de nuit", 4_800)),
+    ("finale", "fixe", "Courte finale", "Trois degrés de descente, la piste est en vue.", None,
+     ("ecusson_finale", "Écusson atterrissage", 1_700), ("nom_finale", "Dernière lueur", 2_250), ("cadre_finale", "Cadre PAPI", 3_600), ("fond_finale", "Plan de descente", 5_400)),
     ("piste", "fixe", "Piste de nuit", "Le balisage allumé, juste avant de se poser.", None,
      ("ecusson_piste", "Écusson piste", 1_900), ("nom_piste", "Balisage", 2_500), ("cadre_neon", "Cadre balisage", 4_000), ("fond_piste", "Piste de nuit", 6_000)),
+    ("horizon", "fixe", "Horizon artificiel", "Le ciel en haut, la terre en bas, même dans les nuages.", None,
+     ("ecusson_horizon", "Écusson horizon", 2_150), ("nom_horizon", "Ciel et terre", 2_850), ("cadre_horizon", "Cadre d'inclinaison", 4_600), ("fond_horizon", "Écran de pilotage", 6_800)),
+    ("cockpit", "fixe", "Poste de pilotage", "L'aube au-dessus des nuages, vue du cockpit.", None,
+     ("ecusson_cockpit", "Écusson horizon", 2_400), ("nom_cockpit", "Instruments", 3_200), ("cadre_cockpit", "Cadre compas", 5_200), ("fond_cockpit", "Aube en croisière", 7_700)),
+    ("tour", "fixe", "Tour de contrôle", "La vigie allumée, sa voix porte jusqu'au dernier avion.", None,
+     ("ecusson_tour", "Écusson tour", 2_700), ("nom_tour", "Vigie", 3_600), ("cadre_tour", "Cadre vigie", 5_800), ("fond_tour", "Heure bleue à la tour", 8_600)),
     ("orage", "fixe", "Orage", "La foudre au loin, l'avion la contourne.", None,
      ("ecusson_orage", "Écusson éclair", 3_000), ("nom_orage", "Foudre", 4_000), ("cadre_orage", "Cadre foudre", 6_500), ("fond_orage", "Ciel d'orage", 9_500)),
+    ("turbine", "fixe", "Réacteur", "La soufflante tourne, face à vous.", None,
+     ("ecusson_turbine", "Écusson soufflante", 4_000), ("nom_turbine", "Titane", 5_200), ("cadre_turbine", "Cadre soufflante", 8_300), ("fond_turbine", "Soufflante", 12_500)),
+    ("routes", "fixe", "Routes du ciel", "Le monde la nuit, dessiné par ses aéroports.", None,
+     ("ecusson_routes", "Écusson planisphère", 4_500), ("nom_routes", "Grand cercle", 5_850), ("cadre_routes", "Cadre des routes", 9_400), ("fond_routes", "Carte des routes", 14_250)),
     ("aurore", "fixe", "Aurore boréale", "Les rideaux de lumière du Grand Nord.", None,
      ("ecusson_aurore", "Écusson aurore", 5_000), ("nom_aurore", "Aurore", 6_500), ("cadre_aurore", "Cadre aurore", 10_500), ("fond_aurore", "Aurore boréale", 16_000)),
     ("or", "fixe", "Première classe", "Tout en or. Le sommet de la boutique.", None,
@@ -50,20 +76,22 @@ _C = [
     # seasons, in the order of the year
     ("nouvel_an", "saison", "Nouvel An", "Le ciel de minuit s'allume.", ("12-26", "01-10"),
      ("ecusson_nouvel_an", "Écusson feu d'artifice"), ("nom_nouvel_an", "Minuit"), ("cadre_nouvel_an", "Cadre étincelles"), ("fond_nouvel_an", "Feux de minuit")),
-    ("valentin", "saison", "Saint-Valentin", "Deux traînées dans un ciel rose.", ("02-07", "02-20"),
-     ("ecusson_valentin", "Écusson cœur"), ("nom_valentin", "Rose tendre"), ("cadre_valentin", "Cadre tressé"), ("fond_valentin", "Ciel rose")),
-    ("printemps", "saison", "Printemps", "Les cerisiers en fleurs au bout de la piste.", ("03-20", "05-10"),
+    ("valentin", "saison", "Saint-Valentin", "Un cœur d'étoiles au-dessus du lac.", ("02-07", "02-20"),
+     ("ecusson_valentin", "Écusson cœur"), ("nom_valentin", "Rose tendre"), ("cadre_valentin", "Cadre tressé"), ("fond_valentin", "Cœur dans le ciel")),
+    ("printemps", "saison", "Printemps", "Les cerisiers en fleurs au bord du lac.", ("03-20", "05-10"),
      ("ecusson_printemps", "Écusson fleur"), ("nom_printemps", "Fleur de cerisier"), ("cadre_printemps", "Cadre en fleurs"), ("fond_printemps", "Cerisiers en fleurs")),
-    ("ete", "saison", "Été", "L'arrivée au-dessus du lagon.", ("06-21", "08-31"),
+    ("paques", "saison", "Pâques", "Les œufs sont cachés, le lapin veille.", ("03-20", "04-26"),  # Easter falls between March 22 and April 25
+     ("ecusson_paques", "Écusson œuf peint"), ("nom_paques", "Œufs peints"), ("cadre_paques", "Cadre d'osier"), ("fond_paques", "Matin de Pâques")),
+    ("ete", "saison", "Été", "Le soleil se couche derrière les palmiers.", ("06-21", "08-31"),
      ("ecusson_ete", "Écusson soleil d'été"), ("nom_ete", "Turquoise"), ("cadre_ete", "Cadre soleil"), ("fond_ete", "Lagon")),
     ("tricolore", "saison", "14 Juillet", "Le défilé aérien, bleu, blanc, rouge.", ("07-07", "07-20"),
      ("ecusson_tricolore", "Écusson tricolore"), ("nom_tricolore", "Tricolore"), ("cadre_tricolore", "Cadre tricolore"), ("fond_tricolore", "Défilé aérien")),
     ("automne", "saison", "Automne", "La brume du matin sur la forêt rousse.", ("09-22", "10-20"),
      ("ecusson_automne", "Écusson feuille"), ("nom_automne", "Cuivre"), ("cadre_automne", "Cadre de feuilles"), ("fond_automne", "Forêt d'automne")),
-    ("halloween", "saison", "Halloween", "La pleine lune se lève sur la forêt, dans la brume.", ("10-15", "11-05"),
-     ("ecusson_halloween", "Écusson chauve-souris"), ("nom_halloween", "Braise"), ("cadre_halloween", "Cadre de ronces"), ("fond_halloween", "Nuit d'Halloween")),
-    ("noel", "saison", "Noël", "La neige tombe sur la vallée, le village s'éclaire.", ("12-01", "01-06"),
-     ("ecusson_noel", "Écusson flocon"), ("nom_noel", "Givre"), ("cadre_noel", "Couronne de sapin"), ("fond_noel", "Nuit de Noël")),
+    ("halloween", "saison", "Halloween", "Les citrouilles s'allument devant le manoir.", ("10-15", "11-05"),
+     ("ecusson_halloween", "Écusson citrouille"), ("nom_halloween", "Braise"), ("cadre_halloween", "Cadre citrouilles"), ("fond_halloween", "Nuit d'Halloween")),
+    ("noel", "saison", "Noël", "Le grand sapin s'illumine sous la neige.", ("12-01", "01-06"),
+     ("ecusson_noel", "Écusson boule de Noël"), ("nom_noel", "Guirlande"), ("cadre_noel", "Couronne de Noël"), ("fond_noel", "Nuit de Noël")),
     # limited: whenever the Créateur likes
     ("volcan", "limite", "Volcan", "Une coulée de lave dans la nuit.", None,
      ("ecusson_volcan", "Écusson volcan"), ("nom_volcan", "Lave"), ("cadre_volcan", "Cadre de lave"), ("fond_volcan", "Éruption")),
@@ -71,10 +99,16 @@ _C = [
      ("ecusson_eclipse", "Écusson éclipse"), ("nom_eclipse", "Couronne solaire"), ("cadre_eclipse", "Cadre éclipse"), ("fond_eclipse", "Éclipse totale")),
     ("orbite", "limite", "Orbite", "La Terre vue de tout là-haut.", None,
      ("ecusson_orbite", "Écusson planète"), ("nom_orbite", "Stratosphère"), ("cadre_orbite", "Cadre orbite"), ("fond_orbite", "Vue d'orbite")),
+    ("comete", "limite", "Comète", "Elle ne passe qu'une fois.", None,
+     ("ecusson_comete", "Écusson comète"), ("nom_comete", "Queue de comète"), ("cadre_comete", "Cadre comète"), ("fond_comete", "Nuit de la comète")),
+    ("banquise", "limite", "Banquise", "Les icebergs dans la lumière du pôle.", None,
+     ("ecusson_banquise", "Écusson iceberg"), ("nom_banquise", "Glacier"), ("cadre_banquise", "Cadre de glace"), ("fond_banquise", "Icebergs")),
     ("anniversaire", "limite", "Anniversaire", "Pour fêter SkyCommunity.", None,
      ("ecusson_anniversaire", "Écusson lauriers"), ("nom_anniversaire", "Champagne"), ("cadre_anniversaire", "Cadre de lauriers"), ("fond_anniversaire", "Lanternes de fête")),
 ]
-COLLECTIONS: list[dict] = [{"key": k, "group": g, "name": n, "text": t, "period": p} for k, g, n, t, p, *_ in _C]
+# The shop shows the permanent ones on two shelves
+AVIATION = {"radar", "hublot", "escale", "finale", "piste", "horizon", "cockpit", "tour", "turbine", "routes", "or"}
+COLLECTIONS: list[dict] = [{"key": k, "group": g, "name": n, "text": t, "period": p, "shelf": ("aviation" if k in AVIATION else "paysages") if g == "fixe" else None} for k, g, n, t, p, *_ in _C]
 COLLECTION = {c["key"]: c for c in COLLECTIONS}
 # key, kind, name, price to begin with (the Créateur changes it: lib/economy), collection
 ITEMS: list[tuple[str, str, str, int, str]] = [
@@ -90,7 +124,7 @@ _E = [
     ("diamant", "Diamant", "Taille brillant, et la lumière qui s'y brise.",
      ("ecusson_diamant", "Écusson diamant"), ("nom_diamant", "Éclat"), ("cadre_diamant", "Cadre serti"), ("fond_diamant", "Lumière brisée")),
 ]
-PRESTIGE: list[dict] = [{"key": k, "group": "prestige", "name": n, "text": t, "period": None} for k, n, t, *_ in _E]
+PRESTIGE: list[dict] = [{"key": k, "group": "prestige", "name": n, "text": t, "period": None, "shelf": None} for k, n, t, *_ in _E]
 PRESTIGE_ITEMS: list[tuple[str, str, str, int, str]] = [(p[0], kind, p[1], 0, k) for k, _, _, *pieces in _E for kind, p in zip(KINDS, pieces)]
 BY_KEY = {i[0]: i for i in ITEMS + PRESTIGE_ITEMS}
 

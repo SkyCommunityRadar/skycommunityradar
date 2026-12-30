@@ -11,7 +11,7 @@ from pymongo.errors import DuplicateKeyError
 
 from lib import airlines, badges, companies as co, economy, images, money, shop
 from lib.aircraft import MODELS, model_name, size
-from lib.auth import require
+from lib.auth import is_creator, require
 from lib.db import db, set_world, world
 from lib.discord_roles import access_of
 from lib.engine import aware, utcnow
@@ -92,6 +92,18 @@ async def managed(company_id: Id, user: dict = Depends(real_site)) -> tuple[dict
     return c, user
 
 
+def _can_spend(c: dict, user: dict) -> bool:
+    """The credits of a company: its CEO, and the Créateur. The other administrators only look."""
+    return is_creator(user) or (c["ceo_id"] == user["id"] and co.is_ceo(user))
+
+
+async def spending(company_id: Id, user: dict = Depends(real_site)) -> tuple[dict, dict]:
+    c = await _company(company_id)
+    if not _can_spend(c, user):
+        raise HTTPException(403, "Les crédits d'une compagnie sont réservés à son CEO et au Créateur.")
+    return c, user
+
+
 def admin_only(user: dict = Depends(real_site)) -> dict:
     if not access_of(user)["admin"]:
         raise HTTPException(403, "Réservé aux administrateurs.")
@@ -142,7 +154,7 @@ async def _join(c: dict, target: dict, by: dict) -> None:
 
 async def _page(c: dict, user: dict) -> dict:
     """Everything the page of a company shows to its CEO, its pilots and the administrators."""
-    manage, cfg = _can_manage(c, user), await economy.settings()
+    manage, spend, cfg = _can_manage(c, user), _can_spend(c, user), await economy.settings()
     rows = await db.company_members.find({"company_id": c["id"], "active": True}, {"_id": 0}).to_list(2000)
     users = {u["id"]: u async for u in db.users.find({"id": {"$in": [m["user_id"] for m in rows] + [c["ceo_id"]]}}, {"_id": 0, "password_hash": 0})}
     flights = await co.flights_of(c["id"])
@@ -156,7 +168,7 @@ async def _page(c: dict, user: dict) -> dict:
             continue
         t = co.totals(by_pilot.get(u["id"], []))
         pilots.append({"grade": money.grade(t["hours"], cfg)[1], "style": shop.style(u),
-                       "bonus_left": money.bonus_left(u, cfg) if manage and u["id"] != user["id"] else None, "user_id": u["id"], "name": u["display_name"], "avatar_url": avatar_url(u),
+                       "bonus_left": money.bonus_left(u, cfg) if spend and u["id"] != user["id"] else None, "user_id": u["id"], "name": u["display_name"], "avatar_url": avatar_url(u),
                        "discord_username": u.get("discord_username"), "ceo": u["id"] == c["ceo_id"],
                        "joined_at": aware(m["joined_at"]), **t})
     pilots.sort(key=lambda p: (not p["ceo"], -p["hours"], p["name"].casefold()))
@@ -169,7 +181,7 @@ async def _page(c: dict, user: dict) -> dict:
     async for a in db.company_aircraft.find({"company_id": c["id"], "active": True}, {"_id": 0}):
         f, t = busy.get(a["id"]), co.totals(use.get(a["id"], []))
         fleet.append({"id": a["id"], "type": a["type"], "model": model_name(a["type"]), "reg": a["reg"],
-                      "hours": t["hours"], "flights": t["flights"], "resale": money.resale(a, cfg) if manage else None,
+                      "hours": t["hours"], "flights": t["flights"], "resale": money.resale(a, cfg) if spend else None,
                       "busy": {"flight_id": f["id"], "callsign": f["callsign"], "pilot_name": f["pilot_name"]} if f else None})
     fleet.sort(key=lambda a: (a["model"], a["reg"]))
     ceo = users.get(c["ceo_id"])
@@ -179,7 +191,7 @@ async def _page(c: dict, user: dict) -> dict:
         mine = {"wallet": (users.get(user["id"]) or {}).get("wallet", 0), "earned": await money.earned(user["id"], c["id"]),
                 "grade": me["grade"], "next_grade": money.next_grade(me["hours"], cfg),
                 "salary": money.salaries(c, cfg)[money.grade(me["hours"], cfg)[0]]}
-    return {**co.card(c), "mine": mine, "badges": await badges.award_company(c["id"]), "finances": await money.finances(c) if manage else None, "created_at": aware(c["created_at"]), "can_manage": manage, "can_admin": access_of(user)["admin"],
+    return {**co.card(c), "mine": mine, "badges": await badges.award_company(c["id"]), "finances": await money.finances(c) if manage else None, "created_at": aware(c["created_at"]), "can_manage": manage, "can_spend": spend, "can_admin": access_of(user)["admin"],
             "models": co.models(c), "ceo_id": c["ceo_id"],
             "is_member": any(p["user_id"] == user["id"] for p in pilots), "is_ceo": c["ceo_id"] == user["id"],
             "ceo_name": ceo["display_name"] if ceo else None, "stats": co.totals(flights), "pilots": pilots, "fleet": fleet,
@@ -403,7 +415,7 @@ async def set_ceo(body: CeoIn, ctx: tuple[dict, dict] = Depends(administered)):
 # ---------- fleet ----------
 
 @router.post("/{company_id}/aircraft")
-async def add_aircraft(body: AircraftIn, ctx: tuple[dict, dict] = Depends(managed)):
+async def add_aircraft(body: AircraftIn, ctx: tuple[dict, dict] = Depends(spending)):
     c, user = ctx
     kind, reg = body.type.strip().upper(), body.reg.strip().upper()
     if kind not in MODELS:
@@ -432,7 +444,7 @@ async def add_aircraft(body: AircraftIn, ctx: tuple[dict, dict] = Depends(manage
 
 
 @router.delete("/{company_id}/aircraft/{aircraft_id}")
-async def remove_aircraft(aircraft_id: Id, ctx: tuple[dict, dict] = Depends(managed)):
+async def remove_aircraft(aircraft_id: Id, ctx: tuple[dict, dict] = Depends(spending)):
     c, user = ctx
     a = await db.company_aircraft.find_one({"id": aircraft_id, "company_id": c["id"], "active": True}, {"_id": 0})
     if not a:
@@ -452,7 +464,7 @@ async def remove_aircraft(aircraft_id: Id, ctx: tuple[dict, dict] = Depends(mana
 # ---------- money ----------
 
 @router.put("/{company_id}/salaries")
-async def set_salaries(body: SalariesIn, ctx: tuple[dict, dict] = Depends(managed)):
+async def set_salaries(body: SalariesIn, ctx: tuple[dict, dict] = Depends(spending)):
     c, user = ctx
     if not body.eleve <= body.copilote <= body.commandant:
         raise HTTPException(422, "Un grade plus élevé ne peut pas être moins payé.")
@@ -466,7 +478,7 @@ async def set_salaries(body: SalariesIn, ctx: tuple[dict, dict] = Depends(manage
 
 
 @router.post("/{company_id}/members/{user_id}/bonus")
-async def bonus(user_id: Id, body: BonusIn, ctx: tuple[dict, dict] = Depends(managed)):
+async def bonus(user_id: Id, body: BonusIn, ctx: tuple[dict, dict] = Depends(spending)):
     c, user = ctx
     if user_id == user["id"]:
         raise HTTPException(403, "On ne peut pas se donner une prime à soi-même.")

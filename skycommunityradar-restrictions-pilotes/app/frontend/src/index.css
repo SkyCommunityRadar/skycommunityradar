@@ -434,7 +434,40 @@ html[data-theme="paques"] [data-testid="sidebar"] a[aria-current="page"]::before
 }
 }
 /* what is bought in the shop: colours of a name that flow, frames that live (components/Frames) */
-@keyframes sc-sheen { 0%, 25% { background-position: 170% 0, center; } 75%, 100% { background-position: -70% 0, center; } }
+/* banners (components/Banner.tsx): the stage keeps the shape of the pictures (5 to 1) and covers the box, so every layer stays in place.
+   Only opacity and transform move. A layer that is hidden without movement stays hidden for those who asked for less of it. */
+.sb-box { position: relative; overflow: hidden; container-type: size; }
+.sb-stage { position: absolute; left: 50%; top: 50%; width: 100%; height: 100%; width: max(100cqw, 500cqh); height: max(20cqw, 100cqh); transform: translate(-50%, -50%); }
+.sb-stage img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; }
+.sb-stage .sb-spin { inset: auto; left: 37.3%; top: -13.5%; width: 25.4%; height: 127%; }
+.sb-a, .sb-b, .sb-storm, .sb-shoot { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .sb-a { animation: sb-a var(--sb-t, 10s) linear infinite; }
+  .sb-b { animation: sb-b var(--sb-t, 10s) linear infinite; }
+  .sb-storm { animation: sb-storm 9s linear infinite; }
+  .sb-spin { animation: sf-spin 9s linear infinite; }
+  .sb-pulse { animation: sb-pulse 5s ease-in-out infinite alternate; }
+  .sb-twinkle { animation: sb-pulse 1.9s ease-in-out infinite alternate; }
+  .sb-rise { animation: sb-rise var(--sb-t, 14s) linear infinite; }
+  .sb-half { animation-delay: calc(var(--sb-t, 24s) / -2); }
+  .sb-candle { animation: sb-candle 4.6s ease-in-out infinite; }
+  .sb-drift { animation: sb-drift 34s ease-in-out infinite alternate; }
+  .sb-snow { animation: sb-snow 24s linear infinite; }
+  .sb-fly { animation: sb-fly 7s ease-in-out infinite alternate; }
+  .sb-fly.sb-flame { animation: sb-fly 7s ease-in-out infinite alternate, sb-flame 0.9s ease-in-out infinite alternate; }
+  .sb-shoot { animation: sb-shoot 11s linear infinite; }
+}
+@keyframes sb-a { 0% { opacity: 0; } 33% { opacity: 1; } 66.6% { opacity: 1; } 66.7%, 100% { opacity: 0; } }
+@keyframes sb-b { 0%, 33% { opacity: 0; } 66% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes sb-storm { 0%, 46% { opacity: 1; } 47% { opacity: 0.1; } 50% { opacity: 0.75; } 52% { opacity: 0; } 62%, 100% { opacity: 1; } }
+@keyframes sb-pulse { from { opacity: 0.15; } to { opacity: 1; } }
+@keyframes sb-rise { 0% { opacity: 0; transform: translateY(9%); } 22%, 72% { opacity: 1; } 100% { opacity: 0; transform: translateY(-16%); } }
+@keyframes sb-candle { 0%, 100% { opacity: 0.55; } 18% { opacity: 0.9; } 31% { opacity: 0.45; } 47% { opacity: 1; } 63% { opacity: 0.6; } 82% { opacity: 0.95; } }
+@keyframes sb-drift { from { transform: translate(-7%, 5%); } to { transform: translate(9%, -4%); } }
+@keyframes sb-snow { 0% { opacity: 0; transform: translate(3%, -9%); } 20%, 78% { opacity: 1; } 100% { opacity: 0; transform: translate(-3%, 11%); } }
+@keyframes sb-fly { from { transform: translate(-1.6%, 5%); } to { transform: translate(1.6%, -4%); } }
+@keyframes sb-flame { from { opacity: 0.55; } to { opacity: 1; } }
+@keyframes sb-shoot { 0%, 58% { opacity: 0; transform: translate(-3%, -17%); } 60% { opacity: 1; } 66% { opacity: 0; transform: translate(9%, 9.8%); } 100% { opacity: 0; } }
 @keyframes sc-name { to { background-position: -300% 0; } }
 .sf-spin { animation: sf-spin 26s linear infinite; } .sf-quick { animation-duration: 7s; }
 .sf-twinkle { animation: theme-twinkle 2.6s ease-in-out infinite; } .sf-d1 { animation-delay: -0.9s; } .sf-d2 { animation-delay: -1.7s; }
@@ -447,7 +480,7 @@ html[data-theme="paques"] [data-testid="sidebar"] a[aria-current="page"]::before
 @keyframes sf-orbit { 0% { transform: translate(-53.7px, 8px); } 25% { transform: translate(-31px, 13.9px); } 50% { transform: translate(0, 16px); } 75% { transform: translate(31px, 13.9px); } 100% { transform: translate(53.7px, 8px); } }
 .sf-still .sf-flash { opacity: 0; }
 .sf-still * { animation: none !important; }
-@media (prefers-reduced-motion: reduce) { .sf-spin, .sf-twinkle, .sf-glow, .sf-flash, .sf-orbit, [style*="sc-name"], [style*="sc-sheen"] { animation: none !important; } .sf-flash { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .sf-spin, .sf-twinkle, .sf-glow, .sf-flash, .sf-orbit, [style*="sc-name"] { animation: none !important; } .sf-flash { opacity: 0; } }
 .place-ghost { pointer-events: none; }
 /* place proposed by the controller, waiting for the pilot */
 .move-ghost { pointer-events: none; }

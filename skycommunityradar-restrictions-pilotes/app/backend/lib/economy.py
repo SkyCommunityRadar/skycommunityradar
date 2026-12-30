@@ -23,12 +23,12 @@ DEFAULTS: dict[str, dict[str, int]] = {
     # start_cash: cash of a new company; resale: % of the price paid; pay_share: % of what the flight brought, at most;
     # bonus_cap: bonuses per pilot and per calendar month; full_hours: paid in full each week, pilot and controller
     # together, then extra_pay % of the pay (`worth`)
-    "rules": {"start_cash": 150_000, "resale": 50, "pay_min": 150, "pay_max": 900, "pay_share": 60, "bonus_cap": 2_000,
-              "full_hours": 20, "extra_pay": 50},
+    "rules": {"start_cash": 50_000, "resale": 50, "pay_min": 150, "pay_max": 750, "pay_share": 60, "bonus_cap": 2_000,
+              "full_hours": 10, "extra_pay": 25},
     # Controllers (lib/atc_pay): per hour with traffic, by level; then for each flight controlled.
-    "atc": {"debutant": 350, "confirme": 500, "expert": 650, "flight": 50},
-    # Bonus of the ranking (lib/rank_bonus): per day spent at a place, pilots and controllers alike.
-    "rank": {"first": 60, "second": 45, "third": 30, "others": 15},
+    "atc": {"debutant": 350, "confirme": 500, "expert": 650, "flight": 25},
+    # Bonus of the ranking (lib/rank_bonus): per day spent at a place, pilots and controllers alike. The podium only.
+    "rank": {"first": 40, "second": 25, "third": 15},
     # Badges of the members that bring credits, once. For the badges of the pilots, the credits come when the goal is
     # reached with flights that earn (lib/hours.earns: finished, flown for real, with a controller), even if the badge
     # itself was won before. Not here: what can be had by waiting, or with the frequency left open.
@@ -120,13 +120,13 @@ def problem(v: dict[str, dict[str, int]]) -> str | None:
         return "Les salaires de départ doivent rester entre le minimum et le maximum."
     if not v["atc"]["debutant"] <= v["atc"]["confirme"] <= v["atc"]["expert"]:
         return "Un niveau ATC plus élevé ne peut pas être moins payé."
-    if not v["rank"]["first"] >= v["rank"]["second"] >= v["rank"]["third"] >= v["rank"]["others"]:
+    if not v["rank"]["first"] >= v["rank"]["second"] >= v["rank"]["third"]:
         return "Une meilleure place ne peut pas être moins payée."
     return None
 
 
 ATC_NAMES = {"debutant": "Débutant", "confirme": "Confirmé", "expert": "Expert", "flight": "par vol contrôlé"}
-RANK_NAMES = {"first": "1re place", "second": "2e place", "third": "3e place", "others": "4e à 10e place"}
+RANK_NAMES = {"first": "1re place", "second": "2e place", "third": "3e place"}
 _PARTS = {"atc": "paie ATC", "rank": "prime de classement", "income": "gain par heure", "price": "prix d'achat", "grades": "heures pour le grade", "pay": "salaire de départ",
           "badges": "badge", "company_badges": "badge de compagnie", "shop": "boutique", "shop_level": "niveau demandé"}
 _RULES = {"start_cash": "caisse de départ", "resale": "revente (%)", "pay_min": "salaire minimum", "pay_max": "salaire maximum",

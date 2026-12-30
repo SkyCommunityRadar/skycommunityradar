@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 import os
 
 from lib import ledger, planning_order
-from lib.auth import is_creator, require
+from lib.auth import current_user, is_creator, require
 from lib.discord_roles import access_of, roles_with_bot, store_roles
 from lib.db import db
 from datetime import datetime, timedelta
@@ -241,9 +241,17 @@ async def delete_flights(body: IdsIn, user: dict = Depends(require("admin:flight
 
 # ---------- credits of the members ----------
 
+def credits_reader(user: dict = Depends(current_user)) -> dict:
+    """The administrators and the responsables may look at everybody's credits. Only look: nothing here gives or changes any."""
+    a = access_of(user)
+    if user["role"] != "admin" and not a["pilot_lead"] and not a["atc_lead"]:
+        raise HTTPException(403, "Réservé aux administrateurs et aux responsables.")
+    return user
+
+
 @router.get("/credits")
 async def credits_history(user_id: str | None = Query(None, max_length=60), q: str = Query("", max_length=60), kind: str | None = Query(None, max_length=20),
-                          skip: int = Query(0, ge=0, le=100_000), user: dict = Depends(require("admin:users"))):
+                          skip: int = Query(0, ge=0, le=100_000), user: dict = Depends(credits_reader)):
     """Movements of everybody's credits, or of one member (lib/ledger)."""
     return await ledger.page(user_id, q, kind, skip)
 

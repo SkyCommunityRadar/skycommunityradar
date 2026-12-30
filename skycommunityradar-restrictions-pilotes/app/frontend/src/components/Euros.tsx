@@ -93,8 +93,8 @@ export function Checkout({ product: p, onClose, children }: { product: EuroProdu
   );
 }
 
-/** Credits for euros, for the member or for the company. */
-export function Packs({ euro, kind, title, text }: { euro: Euros; kind: "credits" | "company"; title: string; text: string }) {
+/** Credits for euros, for the member or for the company. `locked`: the collections that ask for a level the member does not have, told before paying. */
+export function Packs({ euro, kind, title, text, locked = [] }: { locked?: string[]; euro: Euros; kind: "credits" | "company"; title: string; text: string }) {
   const [chosen, setChosen] = useState<EuroProduct | null>(null);
   const rows = euro.products.filter((p) => p.kind === kind);
   if (!rows.length) return null;
@@ -117,7 +117,14 @@ export function Packs({ euro, kind, title, text }: { euro: Euros; kind: "credits
           );
         })}
       </ul>
-      <Checkout product={chosen} onClose={() => setChosen(null)} />
+      <Checkout product={chosen} onClose={() => setChosen(null)}>
+        {locked.length > 0 && (
+          <p className="flex items-start gap-2 rounded-lg border border-amber-400/40 bg-amber-400/10 p-3 text-[13px] leading-snug" data-testid="euro-locked">
+            <Lock className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+            <span>{tr("Un pack ne débloque pas les niveaux. Avec le vôtre, vous ne pouvez pas encore acheter : {0}.", [locked.map((n) => trServer(n)).join(", ")])}</span>
+          </p>
+        )}
+      </Checkout>
     </section>
   );
 }

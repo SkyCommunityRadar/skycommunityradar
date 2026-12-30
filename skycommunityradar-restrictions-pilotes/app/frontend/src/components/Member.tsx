@@ -66,16 +66,17 @@ export function PageHead({ icon: Icon, title, text, children }: { icon: LucideIc
 }
 
 /** Rectangular choice between a few views. */
-export function Segmented<T extends string>({ value, onChange, options, testId }: { value: T; onChange: (v: T) => void; options: { id: T; label: string; count?: number | string; icon?: LucideIcon }[]; testId: string }) {
+/** `stack`: on a phone, two per line instead of one long bar that leaves the screen. */
+export function Segmented<T extends string>({ value, onChange, options, testId, stack = false }: { stack?: boolean; value: T; onChange: (v: T) => void; options: { id: T; label: string; count?: number | string; icon?: LucideIcon }[]; testId: string }) {
   return (
-    <div className="inline-flex max-w-full gap-1 rounded-lg border border-border bg-card p-1" role="group">
+    <div className={cn("max-w-full gap-1 rounded-lg border border-border bg-card p-1", stack ? cn("grid grid-cols-2 sm:inline-flex", options.length % 2 && "max-sm:[&>:first-child]:col-span-2") : "inline-flex")} role="group">
       {options.map(({ id, label, count, icon: Icon }) => (
         <button
           key={id}
           type="button"
           aria-pressed={value === id}
           onClick={() => onChange(id)}
-          className={cn("flex h-9 items-center gap-2 whitespace-nowrap rounded-md px-3 text-sm font-semibold transition-colors duration-150 sm:px-4", value === id ? "bg-[color:var(--sc-primary)] text-white" : "text-muted-foreground hover:bg-secondary hover:text-foreground")}
+          className={cn("flex h-9 items-center gap-2 whitespace-nowrap rounded-md px-3 text-sm font-semibold transition-colors duration-150 sm:px-4", stack && "min-w-0 max-sm:justify-center max-sm:px-1.5", value === id ? "bg-[color:var(--sc-primary)] text-white" : "text-muted-foreground hover:bg-secondary hover:text-foreground")}
           data-testid={`${testId}-${id}`}
         >
           {Icon && <Icon className="h-4 w-4" />}

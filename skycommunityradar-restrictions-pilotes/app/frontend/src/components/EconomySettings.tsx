@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 
 const SIZES = [["leger", "Léger", "C172, TBM"], ["regional", "Régional", "ATR, E190"], ["moyen", "Moyen-courrier", "A320, B737"], ["long", "Long-courrier", "A330, B777"], ["geant", "Géant", "A380, B747"]] as const;
 const GRADES = [["eleve", "Élève"], ["copilote", "Copilote"], ["commandant", "Commandant"]] as const;
-const RANKS = [["first", "1re place"], ["second", "2e place"], ["third", "3e place"], ["others", "De la 4e à la 10e place"]] as const;
+const RANKS = [["first", "1re place"], ["second", "2e place"], ["third", "3e place"]] as const;
 const ATC_LEVELS = [["debutant", "Débutant"], ["confirme", "Confirmé"], ["expert", "Expert"]] as const;
 const KINDS = ["crest", "name", "frame", "banner"] as const;
 const GROUPS = [["fixe", "Les collections"], ["saison", "Saisons"], ["limite", "Éditions limitées"]] as const;

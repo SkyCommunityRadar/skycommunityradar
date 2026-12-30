@@ -27,7 +27,12 @@ interface Sales extends Values {
 const STATUS: Record<EuroOrder["status"], string> = { pending: "En attente", paid: "Payé", refunding: "Remboursement en cours", refunded: "Remboursé", disputed: "Contesté à la banque" };
 const GROUPS = [["set", "Collections Prestige"], ["credits", "Packs pour les membres"], ["company", "Packs pour les compagnies"]] as const;
 const BLOCK = "space-y-3 rounded-lg border border-border bg-card p-4";
-const HINT: Record<string, string> = { name: "SkyCommunity", status: "Micro-entreprise", siren: "123 456 789", address: "1 rue de la Piste, 75000 Paris", email: "contact@exemple.fr", phone: "06 00 00 00 00" };
+const HINT: Record<string, string> = { name: "SkyCommunity", siren: "123 456 789", address: "1 rue de la Piste, 75000 Paris", email: "contact@exemple.fr", phone: "06 00 00 00 00", host: "M-Heberge, adresse, téléphone", mediator: "Nom du médiateur, www.exemple.fr" };
+// Who sells: no company is needed, an association of volunteers may do it. Labels and examples follow the choice.
+const KINDS = [
+  { status: "Association loi 1901", text: "Pour des bénévoles : personne n'est payé, l'argent sert au site.", labels: { name: "Nom de l'association", siren: "Numéro RNA, reçu à la création", address: "Adresse du siège de l'association" }, hints: { siren: "W123456789" } },
+  { status: "Micro-entreprise", text: "Pour une personne seule, qui déclare ses ventes.", labels: { name: "Nom et prénom, suivis de EI", siren: "SIREN ou SIRET", address: "Adresse de la micro-entreprise" }, hints: { name: "Camille Martin EI" } },
+] as { status: string; text: string; labels: Record<string, string>; hints: Record<string, string> }[];
 
 /** Créateur only: sales in euros (server: lib/premium). The keys of Stripe are never shown nor typed here. */
 export default function EuroSales() {
@@ -45,6 +50,7 @@ function Form({ d, onClose }: { d: Sales; onClose: () => void }) {
   const [packs, setPacks] = useState(Object.fromEntries(Object.entries(d.credits).map(([k, n]) => [k, String(n)])));
   const [cap, setCap] = useState(String(d.cap / 100));
   const [seller, setSeller] = useState(d.seller);
+  const who = KINDS.find((k) => k.status === seller.status);
   const cents = (s: string) => Math.round(Number(s.replace(",", ".")) * 100);
   const values = (open: boolean): Values => ({ open, cap: Number(cap) * 100, seller, prices: Object.fromEntries(Object.entries(prices).map(([k, s]) => [k, cents(s)])), credits: Object.fromEntries(Object.entries(packs).map(([k, s]) => [k, Number(s)])) });
   const save = useMutation<Sales, unknown, Values>({
@@ -98,8 +104,12 @@ function Form({ d, onClose }: { d: Sales; onClose: () => void }) {
       <div className={BLOCK}>
         <h3 className="font-semibold">{tr("Le vendeur")}</h3>
         <p className="text-xs text-muted-foreground">{tr("La loi demande de les afficher : elles apparaissent sur la page publique des conditions de vente dès que tout est prêt pour ouvrir la vente.")}{" "}<Link to="/conditions-de-vente" target="_blank" className="underline hover:text-foreground">{tr("Voir la page")}</Link></p>
+        <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label={tr("Statut")}>
+          {KINDS.map((k) => <button key={k.status} type="button" role="radio" aria-checked={k === who} onClick={() => setSeller({ ...seller, status: k.status })} className={cn("rounded-lg border p-3 text-left", k === who ? "border-[color:var(--sc-accent)] bg-[color:var(--sc-accent)]/10" : "border-border hover:border-[color:var(--sc-accent)]")} data-testid={`euro-kind-${k.status.slice(0, 5).toLowerCase()}`}><span className="block text-sm font-semibold">{tr(k.status)}</span><span className="text-xs text-muted-foreground">{tr(k.text)}</span></button>)}
+        </div>
+        <p className="text-xs text-muted-foreground">{tr("Pas besoin de société ni de locaux : une adresse où recevoir du courrier et un numéro réservé au site suffisent.")}</p>
         <div className="grid gap-3 sm:grid-cols-2">
-          {d.fields.map((f) => <div key={f.key} className="space-y-1.5"><Label htmlFor={`seller-${f.key}`}>{tr(f.label)}</Label><Input id={`seller-${f.key}`} maxLength={300} value={seller[f.key] ?? ""} placeholder={HINT[f.key]} onChange={(e) => setSeller({ ...seller, [f.key]: e.target.value })} data-testid={`euro-seller-${f.key}`} /></div>)}
+          {d.fields.filter((f) => f.key !== "status" || (seller.status && !who)).map((f) => <div key={f.key} className="space-y-1.5"><Label htmlFor={`seller-${f.key}`}>{tr(who?.labels[f.key] ?? f.label)}</Label><Input id={`seller-${f.key}`} maxLength={300} value={seller[f.key] ?? ""} placeholder={who?.hints[f.key] ?? HINT[f.key]} onChange={(e) => setSeller({ ...seller, [f.key]: e.target.value })} data-testid={`euro-seller-${f.key}`} /></div>)}
         </div>
       </div>
 

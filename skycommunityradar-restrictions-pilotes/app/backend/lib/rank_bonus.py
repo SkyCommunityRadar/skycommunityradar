@@ -17,14 +17,13 @@ from lib.engine import aware, utcnow
 from lib.hours import MIN_CONTROL_S, PROJECTION, earns
 from lib.words import count
 
-PLACES = 10
+PLACES = 3  # the podium: below, no credits
 ACTIVE_DAYS = 7
 SIDES = {"pilots": "Pilotes", "atc": "ATC"}
 
 
 def amount(rank: int, cfg: dict) -> int:
-    v = cfg["rank"]
-    return v["first"] if rank == 1 else v["second"] if rank == 2 else v["third"] if rank == 3 else v["others"] if rank <= PLACES else 0
+    return cfg["rank"][("first", "second", "third")[rank - 1]] if 1 <= rank <= PLACES else 0
 
 
 async def active(uid: str, side: str, now: datetime) -> bool:

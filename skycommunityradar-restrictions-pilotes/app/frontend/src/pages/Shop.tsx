@@ -8,7 +8,8 @@ import { PayRules, useAtcPay } from "@/components/AtcPay";
 import Crest from "@/components/Crest";
 import CreditHistory from "@/components/CreditHistory";
 import { Checkout, EuroNote, Packs, Purchases, euros, useEuroReturn, worth } from "@/components/Euros";
-import { MemberName, Money, bannerImage, bannerStyle, credits, moves, nameStyle, type Look } from "@/components/Style";
+import Banner from "@/components/Banner";
+import { MemberName, Money, credits, moves, nameStyle, type Look } from "@/components/Style";
 import { Button } from "@/components/ui/button";
 import { apiGet, apiPost } from "@/lib/api";
 import { errMsg } from "@/lib/hooks";
@@ -18,7 +19,7 @@ import type { ShopCollection, ShopItem, ShopLevel, ShopPage, User } from "@/lib/
 import { cn } from "@/lib/utils";
 
 const PANEL = "rounded-xl border border-border bg-card";
-const KINDS = [["crest", "Écussons"], ["name", "Couleurs du nom"], ["frame", "Cadres"], ["banner", "Bannières"]] as const;
+const KINDS = [["crest", "Écussons"], ["name", "Noms"], ["frame", "Cadres"], ["banner", "Bannières"]] as const;
 const ONE = { crest: "Écusson", name: "Nom", frame: "Cadre", banner: "Bannière" } as const;
 type View = "sets" | ShopItem["kind"];
 
@@ -35,11 +36,11 @@ export const levelName = (n: ShopLevel) => tr("{0} ou ATC {1}", [trServer(n.pilo
 
 /** The piece itself, on the member who looks at it. */
 export function Piece({ item, user }: { item: Pick<ShopItem, "key" | "kind">; user: Pick<User, "avatar_url" | "display_name"> }) {
-  if (item.kind === "banner") return <img src={bannerImage(item.key, true)} alt="" className="block h-20 w-full rounded-md object-cover" />;
+  if (item.kind === "banner") return <Banner banner={item.key} small className="h-20 rounded-md" />;
   return (
     <span className="flex h-20 items-center justify-center px-2">
       {item.kind === "frame" ? <Avatar url={user.avatar_url} name={user.display_name} className="h-12 w-12 text-lg" look={{ frame: item.key }} moving />
-        : item.kind === "crest" ? <Crest crest={item.key} className="h-11" />
+        : item.kind === "crest" ? <Crest crest={item.key} className="h-11 max-w-full shrink" />
           : <span className="max-w-full truncate text-sm font-bold sm:text-base" style={nameStyle({ name: item.key })}>{user.display_name}</span>}
     </span>
   );
@@ -82,22 +83,23 @@ function View({ user }: { user: User }) {
 
   const tile = (i: ShopItem, title: boolean, className?: string): ReactNode => {
     const on = isWorn(i), tried = trying?.key === i.key || (!!set && set.key === i.collection), gone = !i.owned && i.left === 0, group = groupOf(i), rich = group?.group === "prestige", lock = !i.owned && group?.locked ? group.needs : null;
+    const told = !!title || i.kind === "banner"; // room for the level in words; elsewhere the padlock stays in the corner
     return (
       <button key={i.key} type="button" disabled={busy || gone} aria-pressed={on || tried} data-testid={`shop-item-${i.key}`}
         onClick={() => (i.owned ? wear.mutate({ kind: i.kind, item: on ? null : i.key }) : setPicked(rich ? (set?.key === i.collection ? null : { set: i.collection }) : trying?.key === i.key ? null : { item: i.key }))}
         className={cn("group relative flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-background/40 p-2 text-left transition-colors duration-150 hover:border-[color:var(--sc-accent)]/60 disabled:hover:border-border", (on || tried) && "border-[color:var(--sc-accent)]", gone && "opacity-55", className)}>
         <span className="relative block">
-          <span className={cn("block transition-opacity duration-150", lock && "opacity-30 group-hover:opacity-60")}><Piece item={i} user={user} /></span>
+          <span className={cn("block transition-opacity duration-150", lock && (told ? "opacity-55 group-hover:opacity-80" : "opacity-70 group-hover:opacity-100"))}><Piece item={i} user={user} /></span>
           {lock && (
-            <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 px-1 text-center" data-testid={`shop-lock-${i.key}`}>
-              <Lock className="h-5 w-5 text-amber-300" />
-              {(title || i.kind === "banner") && <span className="text-[11px] font-semibold leading-tight [text-shadow:0_1px_4px_#000]"><span className="block font-normal text-muted-foreground">{tr("Niveau requis")}</span>{levelName(lock)}</span>}
+            <span className={cn("absolute flex flex-col items-center justify-center gap-1 px-1 text-center", told ? "inset-0" : "right-0 top-0")} data-testid={`shop-lock-${i.key}`}>
+              <Lock className={cn("text-amber-300 [filter:drop-shadow(0_1px_3px_#000)]", told ? "h-5 w-5" : "h-4 w-4")} />
+              {told && <span className="text-[11px] font-semibold leading-tight text-white [text-shadow:0_0_3px_#000,0_1px_5px_#000,0_0_10px_#000]"><span className="block font-normal">{tr("Niveau requis")}</span>{levelName(lock)}</span>}
             </span>
           )}
         </span>
         <span className="min-w-0 px-0.5">
-          <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">{title ? trServer(group?.name ?? "") : tr(ONE[i.kind])}{moves(i.key) && <span className="inline-flex items-center gap-0.5 text-[color:var(--sc-accent)]"><Sparkles className="h-3 w-3" />{tr("Animé")}</span>}</span>
-          <span className="line-clamp-2 text-[13px] font-semibold leading-snug">{trServer(i.name)}</span>
+          <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">{title ? trServer(group?.name ?? "") : tr(ONE[i.kind])}{moves(i.key) && <span className="inline-flex items-center gap-0.5 text-[color:var(--sc-accent)]"><Sparkles className="h-3 w-3" /><span className="max-sm:sr-only">{tr("Animé")}</span></span>}</span>
+          <span className="line-clamp-2 hyphens-auto break-words text-xs font-semibold leading-snug sm:text-[13px]">{trServer(i.name)}</span>
         </span>
         <span className="mt-auto px-0.5 text-xs text-muted-foreground">
           {on ? <span className="inline-flex items-center gap-1 font-semibold text-emerald-300"><Check className="h-3.5 w-3.5" />{tr("Porté")}</span>
@@ -155,7 +157,7 @@ function View({ user }: { user: User }) {
         <>
           <div className="space-y-6">{/* the preview follows the articles, not the history below */}
             <section className={cn(PANEL, "sticky top-2 z-10 overflow-hidden shadow-xl")} data-testid="shop-preview">
-              <div className="h-20 sm:h-32" style={bannerStyle(look)} />
+              <Banner banner={look.banner} className="h-20 sm:h-32" />
               <div className="flex flex-wrap items-end gap-x-4 gap-y-3 px-4 pb-3 sm:pb-4">
                 <Avatar url={user.avatar_url} name={user.display_name} className="relative -mt-8 h-16 w-16 text-2xl ring-4 ring-[color:var(--card)]" look={look} moving />
                 <div className="min-w-32 flex-1 pt-2 text-xl font-bold"><MemberName name={user.display_name} look={look} crestClass="h-6" /></div>
@@ -170,16 +172,17 @@ function View({ user }: { user: User }) {
               </div>
             </section>
             <Checkout product={paying ? product ?? null : null} onClose={() => setPaying(false)}>
-              <div className="overflow-hidden rounded-lg border border-border"><div className="h-20" style={bannerStyle(look)} /><div className="flex items-end gap-3 px-3 pb-3"><Avatar url={user.avatar_url} name={user.display_name} className="-mt-6 h-12 w-12 text-lg" look={look} moving /><MemberName name={user.display_name} look={look} className="font-bold" /></div></div>
+              <div className="overflow-hidden rounded-lg border border-border"><Banner banner={look.banner} className="h-20" /><div className="flex items-end gap-3 px-3 pb-3"><Avatar url={user.avatar_url} name={user.display_name} className="-mt-6 h-12 w-12 text-lg" look={look} moving /><MemberName name={user.display_name} look={look} className="font-bold" /></div></div>
             </Checkout>
             {view === "sets" && section("special", tr("En ce moment"), tr("Ces collections ne restent pas. Ce que vous achetez est à vous pour toujours."), special)}
             {view === "sets" && section("prestige", tr("Prestige"), d.euro.open ? tr("Nos trois plus belles collections, animées. Vendues en euros, par ensemble, sans niveau à atteindre.") : null, d.collections.filter((c) => c.group === "prestige"))}
-            <div className="no-scrollbar -mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-              <Segmented<View> value={view} onChange={setView} testId="shop-view" options={[{ id: "sets", label: tr("Collections") }, ...KINDS.map(([id, label]) => ({ id, label: tr(label), count: `${d.items.filter((i) => i.kind === id && i.owned).length}/${d.items.filter((i) => i.kind === id).length}` }))]} />
+            <div>
+              <Segmented<View> stack value={view} onChange={setView} testId="shop-view" options={[{ id: "sets", label: tr("Collections") }, ...KINDS.map(([id, label]) => ({ id, label: tr(label), count: `${d.items.filter((i) => i.kind === id && i.owned).length}/${d.items.filter((i) => i.kind === id).length}` }))]} />
             </div>
             {view === "sets" ? (
               <>
-                {section("fixed", tr("Les collections"), tr("De la plus simple à la plus prestigieuse. Les plus belles se débloquent avec votre niveau, pilote ou ATC."), d.collections.filter((c) => c.group === "fixe"))}
+                {section("aviation", tr("Aviation"), tr("De la plus simple à la plus prestigieuse. Les plus belles se débloquent avec votre niveau, pilote ou ATC."), d.collections.filter((c) => c.shelf === "aviation"))}
+                {section("paysages", tr("Ciels et paysages"), null, d.collections.filter((c) => c.shelf === "paysages"))}
                 {section("kept", tr("Vos collections passées"), null, kept)}
               </>
             ) : (
@@ -190,7 +193,7 @@ function View({ user }: { user: User }) {
           </div>
           {d.euro.open && (
             <div className="space-y-2">
-              <Packs euro={d.euro} kind="credits" title={tr("Packs de crédits")} text={tr("Pour aller plus vite. Tout ce qui se paie en crédits se gagne aussi en volant et en contrôlant.")} />
+              <Packs euro={d.euro} kind="credits" locked={d.collections.filter((c) => c.locked).map((c) => c.name)} title={tr("Packs de crédits")} text={tr("Pour aller plus vite. Tout ce qui se paie en crédits se gagne aussi en volant et en contrôlant.")} />
               {d.euro.company && <p className="text-xs text-muted-foreground">{tr("Pour la caisse de {0}, les packs sont dans Compagnies, onglet Argent.", [d.euro.company])}</p>}
               <EuroNote euro={d.euro} />
             </div>

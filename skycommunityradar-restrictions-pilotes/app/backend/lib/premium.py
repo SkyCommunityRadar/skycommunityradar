@@ -38,18 +38,22 @@ CREDITS = (100, 10_000_000)
 
 # key, kind, name, cents to begin with, credits to begin with
 _P = [
-    *((c["key"], "set", c["name"], cents, 0) for c, cents in zip(shop.PRESTIGE, (399, 499, 799))),
-    ("pack_1", "credits", "Décollage", 199, 6_000),
-    ("pack_2", "credits", "Montée", 499, 17_000),
-    ("pack_3", "credits", "Croisière", 999, 38_000),
-    ("pack_4", "credits", "Stratosphère", 1_999, 85_000),
+    *((c["key"], "set", c["name"], cents, 0) for c, cents in zip(shop.PRESTIGE, (299, 399, 599))),
+    ("pack_1", "credits", "Décollage", 199, 9_500),
+    ("pack_2", "credits", "Montée", 499, 25_000),
+    ("pack_3", "credits", "Croisière", 999, 70_000),
+    ("pack_4", "credits", "Stratosphère", 1_499, 110_000),
     ("flotte_1", "company", "Trésorerie", 499, 60_000),
     ("flotte_2", "company", "Expansion", 999, 140_000),
-    ("flotte_3", "company", "Grande flotte", 1_999, 320_000),
+    ("flotte_3", "company", "Grande flotte", 1_499, 320_000),
 ]
 PRODUCTS = {k: {"key": k, "kind": kind, "name": n, "cents": c, "credits": cr} for k, kind, n, c, cr in _P}
 DEFAULTS = {"prices": {k: p["cents"] for k, p in PRODUCTS.items()}, "credits": {k: p["credits"] for k, p in PRODUCTS.items() if p["credits"]},
             "cap": 5_000}  # cap: spent at most by a member in 30 days, in cents
+# The first figures. Settings saved at that time (without `changes_only`) hold every price, even those nobody had touched:
+# these follow the new ones.
+_FIRST = {"prices": {"obsidienne": 399, "supersonique": 499, "diamant": 799, "pack_4": 1_999, "flotte_3": 1_999},
+          "credits": {"pack_1": 6_000, "pack_2": 17_000, "pack_3": 38_000, "pack_4": 85_000}}
 # What the law asks to show about who sells (pages/Terms.tsx): key, label, needed
 SELLER = [("name", "Nom et prénom, ou nom de l'association", True), ("status", "Statut", True), ("siren", "SIREN, SIRET ou numéro RNA", True),
           ("address", "Adresse", True), ("email", "E-mail de contact", True), ("phone", "Téléphone", True), ("vat", "TVA", True),
@@ -81,8 +85,14 @@ def testing() -> bool:
 
 async def settings() -> dict:
     d = await real_db.settings.find_one({"_id": "euros"}) or {}
-    out = {k: {**DEFAULTS[k], **{x: v for x, v in (d.get(k) or {}).items() if x in DEFAULTS[k]}} for k in ("prices", "credits")}
+    first = {} if d.get("changes_only") else _FIRST
+    out = {k: {**DEFAULTS[k], **{x: v for x, v in (d.get(k) or {}).items() if x in DEFAULTS[k] and v != first.get(k, {}).get(x)}} for k in ("prices", "credits")}
     return {**out, "cap": d.get("cap", DEFAULTS["cap"]), "open": bool(d.get("open")), "seller": {"vat": VAT, **(d.get("seller") or {})}}
+
+
+def changes(v: dict) -> dict:
+    """What is written down: only the prices that differ from the starting ones."""
+    return {**v, "changes_only": True, **{k: {x: n for x, n in v[k].items() if n != DEFAULTS[k][x]} for k in ("prices", "credits")}}
 
 
 def problem(v: dict) -> str | None:

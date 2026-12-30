@@ -747,7 +747,8 @@ export interface CompanyAircraft {
 }
 export interface Company extends CompanyCard {
   created_at: string;
-  can_manage: boolean; // CEO or administrator: pilots, aircraft, money
+  can_manage: boolean; // CEO or administrator: pilots
+  can_spend: boolean; // CEO or Créateur: aircraft, salaries, bonuses (the other administrators only look)
   can_admin: boolean; // administrator: identity, logo, CEO, aircraft allowed
   models: string[]; // what the company may buy
   ceo_id: string | null;
@@ -806,6 +807,7 @@ export interface ShopLevel {
 export interface ShopCollection {
   key: string;
   group: "fixe" | "saison" | "limite" | "prestige"; // prestige: in euros only
+  shelf: "aviation" | "paysages" | null; // of the permanent ones
   name: string;
   text: string;
   open: boolean; // false: has left the shop, shown because the member has a piece of it
@@ -892,7 +894,7 @@ export interface CreditPage {
 }
 /** Bonus of the ranking (server: lib/rank_bonus). */
 export interface RankBonus {
-  values: Record<"first" | "second" | "third" | "others", number>; // per day at that place
+  values: Record<"first" | "second" | "third", number>; // per day at that place
   places: number;
   week: Record<"pilots" | "atc", { days: number; amount: number }>;
   active: Record<"pilots" | "atc", boolean>;

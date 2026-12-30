@@ -146,15 +146,15 @@ function Bonus({ kind, rank }: { kind: Kind; rank?: number | null }) {
   const q = useQuery<RankBonus>({ queryKey: ["rank-bonus"], queryFn: () => apiGet<RankBonus>("/leaderboard/bonus"), refetchInterval: 300_000, retry: false });
   const b = q.data;
   if (!b || !Object.values(b.values).some(Boolean)) return null;
-  const mine = b.week[kind], at = rank == null || rank > b.places ? -1 : Math.min(rank, 4) - 1;
-  const rows: [string, number][] = [[tr("1re place"), b.values.first], [tr("2e place"), b.values.second], [tr("3e place"), b.values.third], [tr("4e à 10e"), b.values.others]];
+  const mine = b.week[kind], at = rank == null || rank > b.places ? -1 : rank - 1;
+  const rows: [string, number][] = [[tr("1re place"), b.values.first], [tr("2e place"), b.values.second], [tr("3e place"), b.values.third]];
   return (
     <section className="rounded-xl border border-border bg-card p-4" data-testid="rank-bonus">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 className="font-semibold">{tr("Prime de classement")}</h2>
         {mine.days > 0 && <p className="flex items-center gap-2 text-sm text-muted-foreground" data-testid="rank-bonus-mine">{tr("Votre semaine :")} {tr(mine.days > 1 ? "{0} jours" : "{0} jour", [mine.days])} <Money n={mine.amount} className="text-foreground" /></p>}
       </div>
-      <dl className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border sm:grid-cols-4">
+      <dl className="mt-3 grid grid-cols-3 gap-px overflow-hidden rounded-lg border border-border bg-border">
         {rows.map(([name, n], i) => (
           <div key={name} className={cn("bg-card px-3 py-2.5", i === at && "bg-[color:color-mix(in_srgb,var(--sc-primary)_22%,var(--card))]")} data-mine={i === at}>
             <dt className="text-xs text-muted-foreground">{name}</dt>

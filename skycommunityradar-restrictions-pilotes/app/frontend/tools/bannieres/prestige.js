@@ -26,7 +26,7 @@ void main(){build();vec2 u0=(gl_FragCoord.xy-.5*R)/R.y;vec3 c=vec3(0);
  // light thrown by the stone, split in colours
  vec2 q=u0-A;float ln=length(q);for(int sd=0;sd<2;sd++){float si=sd==0?-1.:1.;float an=atan(q.y,si*q.x);for(int i=0;i<9;i++){float f=float(i)+float(sd)*20.;float a0=(h1(vec2(f,3.))-.5)*1.25,w=mix(.006,.03,h1(vec2(f,8.)));float x=(an-a0)/w;float fall=exp(-ln*mix(.75,1.7,h1(vec2(f,5.))))*smoothstep(.25,.62,ln)*step(0.,si*q.x);
   bg+=vec3(exp(-pow(x+.95,2.)),exp(-x*x)*.9,exp(-pow(x-.95,2.))*1.15)*fall*mix(.03,.17,pow(h1(vec2(f,2.)),2.));}}
- for(int s=0;s<9;s++){vec2 u=u0+(vec2(s%3,s/3)-1.)/3./R.y;vec3 k=bg;float h;vec3 g=one(u,A,.395,vec3(1.02,.16,-.12),h);k=mix(k,g*1.1,h);c+=min(k,vec3(2.6));}
+ for(int s=0;s<9;s++){vec2 u=u0+(vec2(s%3,s/3)-1.)/3./R.y;vec3 k=bg;float h;vec3 g=one(u,A,.395,vec3(1.02+T*.012,.16+T*.045,-.12),h);k=mix(k,g*1.1,h);c+=min(k,vec3(2.6));}
  fin(c/9.,u0);}`,
 fond_obsidienne:`float fw(vec2 p){vec2 q=vec2(fbm(p+vec2(1.7,9.2)),fbm(p+vec2(8.3,2.8)));vec2 r=vec2(fbm(p+3.2*q+vec2(1.7,9.2)),fbm(p+3.2*q+vec2(8.3,2.8)));return fbm(p+2.6*r);}
 // cracks: edges of broken pieces, each one with its own width, some of them closed
@@ -38,7 +38,7 @@ void main(){vec2 u=(gl_FragCoord.xy-.5*R)/R.y;float f=fw(u*.8+2.);
  vec3 c=mix(vec3(.0016,.0016,.0022),vec3(.012,.012,.0165),smoothstep(.36,.74,f));c+=vec3(.019,.0195,.025)*pow(smoothstep(.5,.86,fbm(u*vec2(1.1,2.2)+f*3.)),2.);
  vec2 p=jag(u*vec2(1.3,2.2)+9.);float sm=crack(p*1.6,77.,.4);c+=vec3(.05,.051,.06)*sm*.35;
  float e=1.3/R.y;float h=height(u);vec2 g=vec2(height(u+vec2(e,0))-h,height(u+vec2(0,e))-h);vec3 N=normalize(vec3(-g*1.9,1.));
- float sw=.5+.5*sin(u.x*1.35-u.y*1.4+fbm(u*1.2)*3.);vec3 L=normalize(vec3(-.45,.7,.6));float df=max(0.,dot(N,L)),sp=pow(max(0.,dot(reflect(-L,N),vec3(0,0,1))),14.);
+ float sw=.5+.5*sin(u.x*1.35-u.y*1.4+fbm(u*1.2)*3.-T*2.0944);vec3 L=normalize(vec3(-.45,.7,.6));float df=max(0.,dot(N,L)),sp=pow(max(0.,dot(reflect(-L,N),vec3(0,0,1))),14.);
  vec3 au=mix(vec3(.12,.036,.022),vec3(.86,.37,.225),df*(.22+.95*sw));au+=vec3(1.5,1.02,.8)*sp*(.25+1.1*sw);au*=.86+.28*n(u*170.);
  float k=smoothstep(.2,.55,h);c=mix(c,au,k);c+=vec3(.5,.19,.1)*smoothstep(.0,.3,h)*(1.-k)*.10;
  float gl=exp(-pow((u.x*.8+u.y*1.5-.75)*1.3,2.))*.016;c+=vec3(.92,.95,1.)*gl;
@@ -53,21 +53,25 @@ fond_supersonique:`void main(){vec2 u=(gl_FragCoord.xy-.5*R)/R.y;vec2 C=vec2(.55
 });
 Object.assign(OVER,{
  fond_diamant(c){const st=(x,y,s,a)=>{lighter(c,()=>{glow(c,X(x),Y(y),s*.32,'225,236,255',a);for(const[dx,dy]of[[1,0],[0,1]]){const g=c.createLinearGradient(X(x)-dx*s,Y(y)-dy*s,X(x)+dx*s,Y(y)+dy*s);g.addColorStop(0,'rgba(200,220,255,0)');g.addColorStop(.5,`rgba(255,255,255,${a})`);g.addColorStop(1,'rgba(200,220,255,0)');c.fillStyle=g;c.beginPath();c.ellipse(X(x),Y(y),dx?s:1.5,dy?s:1.5,0,0,7);c.fill()}})};
-  st(.5,.135,92,.9);st(.985,.09,50,.75);st(.7,-.2,34,.6)},
+  st(.5,.135,54,.85);st(.985,.09,30,.7)},
  fond_obsidienne(c){},
- fond_supersonique(c){const x=.02,y=.13,rot=.1,L=330;c.save();c.translate(X(x),Y(y));c.rotate(-rot);const k=L/100;c.scale(k,k);
+ fond_supersonique(c){}, // the aircraft is a layer: animees.js
+});
+// its burners alone, drawn behind it
+const BURNERS=c=>{const x=.02,y=.13,rot=.1,L=236;c.save();c.translate(X(x),Y(y));c.rotate(-rot);const k=L/100;c.scale(k,k);
   // the burners
   lighter(c,()=>{for(const oy of[1.6,3.3]){const g=c.createLinearGradient(-44,0,-150,0);g.addColorStop(0,'rgba(255,214,160,.95)');g.addColorStop(.1,'rgba(255,140,70,.55)');g.addColorStop(.35,'rgba(150,130,255,.22)');g.addColorStop(1,'rgba(120,150,255,0)');c.fillStyle=g;c.beginPath();c.moveTo(-43,oy-.8);c.quadraticCurveTo(-80,oy-1.9,-150,oy-.3);c.lineTo(-150,oy+.3);c.quadraticCurveTo(-80,oy+1.9,-43,oy+.8);c.fill();
     for(let i=0;i<7;i++){const g2=c.createRadialGradient(0,0,0,0,0,1);g2.addColorStop(0,`rgba(255,250,235,${.95-i*.12})`);g2.addColorStop(.4,`rgba(255,180,110,${.6-i*.075})`);g2.addColorStop(1,'rgba(160,120,255,0)');c.save();c.translate(-47-i*5.4,oy);c.scale(3-i*.18,1.25-i*.08);c.fillStyle=g2;c.beginPath();c.arc(0,0,1,0,7);c.fill();c.restore()}}});
+  c.restore()};
+const CONCORDE=c=>{const x=.02,y=.13,rot=.1,L=236;c.save();c.translate(X(x),Y(y));c.rotate(-rot);const k=L/100;c.scale(k,k);
   // delta wing seen from the side, a little from above
   const body=new Path2D('M50 1.6C44 .2 36 -1.6 28 -2.5C22 -3.2 10 -3.4 -8 -3.2C-24 -3 -38 -1.8 -52 .5C-46 1.6 -36 2.5 -20 2.9C0 3.4 22 3.4 32 2.8C39 2.4 45 2.2 50 1.6Z');
   const fin=new Path2D('M-22 -3C-28 -6 -33 -10.6 -37.5 -15.6L-43.5 -15.6C-42.6 -10 -42.6 -5 -43 -1.2Z');
   const wing=new Path2D('M20 1.6C8 2.4 -4 5 -16 9.6C-24 12.6 -30 14.6 -36 16.2L-41 16C-40 11 -41 5.4 -43 1.6Z');const far=new Path2D('M10 -1.6C0 -3 -12 -4.6 -26 -7.6L-32 -7.5C-32 -5 -33 -3 -34 -1.6Z');
   const met=(p,a,b,t0,t1)=>{const g=c.createLinearGradient(0,t0,0,t1);g.addColorStop(0,a);g.addColorStop(1,b);c.fillStyle=g;c.fill(p)};
-  met(far,'#3A4666','#161D33',-7.6,-1.6);met(fin,'#C9D3EA','#4C5877',-15.6,-1);met(body,'#F6F8FF','#3B4564',-3.4,3.4);
-  {const g=c.createLinearGradient(20,0,-42,14);g.addColorStop(0,'#E9EEFB');g.addColorStop(.45,'#8E9BBB');g.addColorStop(1,'#39435F');c.fillStyle=g;c.fill(wing)}
-  c.strokeStyle='rgba(255,196,140,.95)';c.lineWidth=.42;c.stroke(new Path2D('M20 1.6C8 2.4 -4 5 -16 9.6C-24 12.6 -30 14.6 -36 16.2'));c.strokeStyle='rgba(255,255,255,.8)';c.lineWidth=.3;c.stroke(new Path2D('M46 .7C38 -1.2 30 -2.6 22 -3C10 -3.4 -4 -3.3 -20 -3'));
-  c.fillStyle='#1B2540';for(let i=0;i<23;i++){c.beginPath();c.ellipse(24-i*2.1,-1.1,.34,.42,0,0,7);c.fill()}c.fill(new Path2D('M35.6 -1.1L32 -1.9L31 -1L34.6 -.4Z'));
+  met(far,'#1D2742','#0B1020',-7.6,-1.6);met(fin,'#5E6C94','#1C2440',-15.6,-1);met(body,'#93A3CC','#151C32',-3.4,3.0);
+  {const g=c.createLinearGradient(20,0,-42,14);g.addColorStop(0,'#D9A67E');g.addColorStop(.30,'#5A6282');g.addColorStop(1,'#1A2138');c.fillStyle=g;c.fill(wing)}
+  c.strokeStyle='rgba(255,196,140,.95)';c.lineWidth=.42;c.stroke(new Path2D('M20 1.6C8 2.4 -4 5 -16 9.6C-24 12.6 -30 14.6 -36 16.2'));c.strokeStyle='rgba(196,214,255,.75)';c.lineWidth=.26;c.stroke(new Path2D('M46 .7C38 -1.2 30 -2.6 22 -3C10 -3.4 -4 -3.3 -20 -3'));
+  c.fillStyle='#FFE2A8';for(let i=0;i<23;i++){c.beginPath();c.ellipse(24-i*2.1,-1.1,.34,.42,0,0,7);c.fill()}c.fill(new Path2D('M35.6 -1.1L32 -1.9L31 -1L34.6 -.4Z'));
   c.fillStyle='#222B45';for(const oy of[1.2,3])c.fill(new Path2D(`M-24 ${oy-.6}H-43.4V${oy+1.1}H-24Z`));c.strokeStyle='rgba(22,30,54,.55)';c.lineWidth=.25;c.stroke(new Path2D('M-22 11.6L-41 7.4M-10 7.4L-42 4.4'));
-  c.restore();},
-});
+  c.restore()};

@@ -1,0 +1,53 @@
+// Christmas and Halloween as landscapes at night, in the manner of the northern lights: one source of light, mist, a lake that
+// gives everything back. Nothing is laid over the picture: what belongs to the day is part of the place and lit by it.
+/** the lake: what stands above `wl`, upside down, drawn out by the ripples */
+const LAKE=`uniform sampler2D S;uniform float L;uniform vec3 Q;vec3 up(vec2 p){vec2 t=vec2(p.x*R.y/R.x+.5,clamp(p.y+.5,0.,.998));return pow(texture(S,t).rgb,vec3(2.2));}
+void main(){vec2 u=(gl_FragCoord.xy-.5*R)/R.y;float dy=L-u.y;if(dy<0.){o=vec4(0);return;}vec3 c=vec3(0);float W=0.;for(int i=0;i<72;i++){float k=(float(i)+h1(gl_FragCoord.xy+float(i)))/72.-.5;vec2 p=vec2(u.x,L+dy*1.45);float a=h1(gl_FragCoord.xy*.7+float(i)*3.7)+h1(gl_FragCoord.yx*.9+float(i)*5.1)-1.;p.x+=(n(vec2(u.x*6.,dy*150./(1.+dy*7.)))-.5)*(.010+dy*.030)+a*(.0012+dy*.030);p.y+=(n(vec2(u.x*4.,dy*120./(1.+dy*4.)))-.5)*(.012+dy*.34)+k*(.010+dy*.85);float w=exp(-k*k*9.);c+=up(p)*w;W+=w;}
+ c/=W;c*=.74*exp(-dy*1.5);c*=.72+.56*fbm(vec2(u.x*5.,dy*190./(1.+dy*8.)));c+=Q*(.5+dy*1.2);c=pow(c,vec3(1./2.2))+(h1(gl_FragCoord.xy)-.5)/110.;float a=smoothstep(0.,.004,dy);o=vec4(c*a,a);}`;
+function lake(c,wl,q){const cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('webgl2',{preserveDrawingBuffer:true});const s=(t,x)=>{const h=g.createShader(t);g.shaderSource(h,x);g.compileShader(h);if(!g.getShaderParameter(h,g.COMPILE_STATUS))throw g.getShaderInfoLog(h);return h};
+ const p=g.createProgram();g.attachShader(p,s(g.VERTEX_SHADER,'#version 300 es\nvoid main(){vec2 v=vec2(gl_VertexID%2*4-1,gl_VertexID/2*4-1);gl_Position=vec4(v,0,1);}'));g.attachShader(p,s(g.FRAGMENT_SHADER,LIB+LAKE));g.linkProgram(p);g.useProgram(p);const t=g.createTexture();g.bindTexture(g.TEXTURE_2D,t);g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL,true);g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,c.canvas);for(const[a,b]of[[g.TEXTURE_MIN_FILTER,g.LINEAR],[g.TEXTURE_MAG_FILTER,g.LINEAR],[g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE],[g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE]])g.texParameteri(g.TEXTURE_2D,a,b);
+ const l=x=>g.getUniformLocation(p,x);g.uniform2f(l('R'),W,H);g.uniform1f(l('L'),wl);g.uniform3f(l('Q'),...q);g.viewport(0,0,W,H);g.drawArrays(g.TRIANGLES,0,3);c.drawImage(cv,0,0)}
+const spark=(c,x,y,r,col,k=1)=>{glow(c,x,y,r*7,col,.16*k);glow(c,x,y,r*2.4,col,.85*k);glow(c,x,y,r,'255,244,224',k)};
+const mist=(c,x,y,rx,ry,col,a)=>lighter(c,()=>shade(c,X(x),Y(y),rx,ry,col,a));
+
+// ---------- Christmas: a fir lit up on the shore ----------
+Object.assign(SH,{fond_noel:FOREST+`void main(){vec2 u=(gl_FragCoord.xy-.5*R)/R.y;vec2 A=vec2(.42,.02);float d=length((u-A)*vec2(.8,1.));vec3 c=mix(vec3(.013,.030,.066),vec3(.0014,.0035,.014),smoothstep(-.15,.45,u.y));
+ float w=u.y-.20-.10*u.x*.4+.07*(fbm(vec2(u.x*1.6,3.))-.5);float band=exp(-w*w*22.);float cl=fbm(u*vec2(2.8,5.)+fbm(u*4.)*1.1);c+=vec3(.040,.050,.095)*band*pow(cl,2.4)*1.1;c+=pow(stars(u,11.,.0011),vec3(1.7))*6.;c+=pow(stars(u+5.,46.,.012),vec3(1.5))*.75*(.35+band);c+=pow(stars(u+11.,120.,.05),vec3(1.4))*.35*(.1+band);
+ for(int k=0;k<3;k++){float t=float(k)/2.;float x=u.x+float(k)*4.7+7.3;float y=mix(.055,-.085,t),a=mix(.30,.13,t),f=mix(.75,1.2,t);float m=mtn(x,y,a,f,float(k)*5.+23.),e=.012;float sl=(mtn(x+e,y,a,f,float(k)*5.+23.)-mtn(x-e,y,a,f,float(k)*5.+23.))/(2.*e);float dep=m-u.y;
+  vec3 mc=mix(vec3(.013,.026,.054),vec3(.0022,.0050,.012),pow(t,.7));mc+=vec3(.018,.034,.064)*(1.-t*.6)*smoothstep(0.,.17,dep);c=mix(c,mc,smoothstep(-.0015,.0015,dep));}
+ for(int k=0;k<4;k++){float t=float(k)/3.;float clr=exp(-pow((u.x-A.x)*2.9,2.));float h=mix(.065,.30,pow(t,1.3))*(1.-.80*clr*smoothstep(.2,1.,t));vec3 f=forest(u,mix(-.120,-.165,t),.012,.8,float(k)*8.7+3.,mix(.020,.070,t),h);
+  vec3 a=mix(vec3(.010,.020,.040),vec3(.0010,.0022,.0052),pow(t,.55));float gr=fbm(vec2(u.x*95.,u.y*170.)+f.z*37.);a+=vec3(.016,.026,.048)*smoothstep(.50,.72,gr)*step(.001,f.y)*(.2+.8*f.y)*(1.-.4*t);a+=vec3(.42,.17,.045)*exp(-d*7.5)*(.25+.9*gr)*.35;
+  vec3 fog=vec3(.017,.032,.062)+vec3(.30,.13,.045)*exp(-d*5.)*.5;c=mix(c,mix(a,fog,clamp(smoothstep(-.02,-.17,u.y)*(.80-.55*t)*(.5+.8*fbm(vec2(u.x*2.+float(k)*3.,u.y*8.))),0.,1.)),f.x);}
+ c+=vec3(.55,.24,.075)*exp(-d*5.2)*.10+vec3(.5,.25,.10)*exp(-d*14.)*.10;fin(c*1.35,u);}`});
+const NF=(c,x,y0,h)=>{const w=t=>h*.375*Math.pow(t,.92)+h*.010,T0=24,save=[DARK.slice(),LIGHT.slice()];DARK.splice(0,3,'#010304','#020706','#040B0A');LIGHT.splice(0,4,'#06100D','#0A1A14','#10261C','#173124');
+ for(let i=T0;i>=0;i--){const t=(i+.4)/T0,y=y0-h*(1-t*.93);for(const j of[0,8,1,7,2,6,3,5,4]){const q=j/4-1+R_(-.06,.06),l=w(t)*Math.max(.42,Math.abs(q)**.6)*R_(.86,1.14);bough(c,x+q*w(t)*.10,y-l*.16*(1-Math.abs(q)),Math.PI/2-q*1.36+R_(-.06,.06),l*(1-.45*(1-Math.abs(q))),h*.021,{droop:.003,dens:.7})}}
+ DARK.splice(0,3,...save[0]);LIGHT.splice(0,4,...save[1]);
+ const B=(k,a,b,r)=>{c.save();c.filter='brightness(.75)';put3(c,BALL,k,a,b,r);c.restore()};for(let k=0;k<70;k++){const t=.10+.88*Math.sqrt((k+.5)/70),a=k*2.399+R_(-.3,.3),q=Math.sin(a);if(Math.cos(a)<-.3)continue;B([0,1,0,0,1,3][k%6],x+q*w(t)*.86,y0-h*(1-t*.93)+R_(-2,5),h*R_(.0105,.015))}
+ lighter(c,()=>{for(let k=0;k<420;k++){const s=(k+rnd())/420,t=.03+.95*Math.pow(s,.60),a=s*Math.PI*2*7+Math.sin(s*31)*.5+R_(-.35,.35),f=Math.cos(a);if(f<-.3)continue;const px=x+Math.sin(a)*w(t)*R_(.80,1.0),py=y0-h*(1-t*.93)+f*w(t)*.20+R_(-5,5);const col=rnd()<.10?'255,86,60':rnd()<.05?'140,200,255':'255,184,100';spark(c,px,py,h*R_(.0035,.0085),col,(.25+.75*rnd())*(.45+.55*Math.max(0,f)))}
+  spark(c,x,y0-h*1.0,h*.030,'255,214,150',1);glow(c,x,y0-h,h*.42,'255,190,110',.18);shade(c,x,y0-h*.38,h*.62,h*.66,'255,150,64',.17)})};
+const VILLAGE=c=>lighter(c,()=>{seed=31;for(const[a,b,n]of[[-1.5,-.5,10],[1.4,2.1,7],[-2.4,-2.0,5]])for(let i=0;i<n;i++){const x=R_(a,b),y=-.147+Math.pow(rnd(),2)*.030;spark(c,X(x),Y(y),R_(1.3,2.7),pick(['255,176,92','255,196,124','255,160,76']),R_(.45,1))}
+ for(const[x0,y0,x1,y1,s,n]of[[-1.10,-.085,-.66,-.10,.022,17],[-.66,-.10,-.22,-.092,.020,17],[.98,-.10,1.36,-.088,.020,15]])for(let i=0;i<=n;i++){const t=i/n;spark(c,X(x0+(x1-x0)*t),Y(y0+(y1-y0)*t-s*4*t*(1-t)),1.7,i%4===2?'255,96,70':'255,190,110',.8)}});
+const chalet=(c,x,y,s,ch)=>{c.save();c.filter='brightness(.42) saturate(1.1)';house(c,X(x),Y(y),s,ch);c.restore();lighter(c,()=>{for(const[a,b]of ch?[[-12,-12],[12,-11],[-28,-34]]:[[-12,-12],[-2,-12],[12,-11]])spark(c,X(x)+a*s,Y(y)+b*s,2.4*s+.5,'255,178,96',.8);shade(c,X(x),Y(y)-8*s,60*s,34*s,'255,150,70',.16)})};
+OVER.fond_noel=c=>{for(const[x,y,q,ch]of[[-1.34,-.150,.62],[-1.18,-.146,.50],[-.98,-.150,.66,1],[-.80,-.147,.54],[-.64,-.151,.60],[1.52,-.149,.58],[1.70,-.146,.48],[1.88,-.151,.62]])chalet(c,x,y,q,ch);VILLAGE(c);seed=12;NF(c,X(.42),Y(-.154),252);seed=8;for(const[x,y,rx,ry,a]of[[.42,-.15,520,34,.20],[-1.0,-.145,420,22,.10],[1.7,-.15,380,20,.07]])mist(c,x,y,rx,ry,'255,176,112',a);mist(c,0,-.150,1500,16,'120,150,205',.13);lake(c,-.166,[.0016,.0040,.0100]);
+ mist(c,.42,-.168,420,9,'255,190,130',.26);mist(c,-.4,-.167,1500,7,'120,150,200',.20)};
+
+// ---------- Halloween: lanterns on the shore, under the manor ----------
+const CARVED=[[-1.62,16],[-1.45,25],[-1.29,14],[-.80,19],[-.62,31],[-.44,17],[-.33,11],[.66,17],[.84,34],[1.05,23],[1.19,14],[1.90,19],[2.08,28],[-2.30,21]];
+Object.assign(SH,{fond_halloween:`float gnd(float x,float y0,float a,float f,float s){return y0+a*(fbm(vec2(x*f,s))-.5)*2.;}
+void main(){vec2 u=(gl_FragCoord.xy-.5*R)/R.y;vec2 M=vec2(.13,.150);float d=length(u-M);vec3 c=mix(vec3(.018,.033,.050),vec3(.0014,.0036,.0115),smoothstep(-.15,.45,u.y));c+=pow(stars(u,11.,.0011),vec3(1.7))*4.5*smoothstep(.25,.9,d)+pow(stars(u+5.,46.,.012),vec3(1.5))*.8*smoothstep(.3,1.,d);
+ float r0=.225;vec2 q=(u-M)/r0;float z=sqrt(max(0.,1.-dot(q,q)));float mar=smoothstep(.40,.66,fbm(q*1.15+vec2(4.3,1.2))),cr=fbm(q*8.+3.);vec3 mo=mix(vec3(1.35,.86,.44),vec3(.60,.33,.15),mar*.85)*(.62+.62*cr)*(.42+.58*z);c=mix(c,mo*.95,smoothstep(r0+.0016,r0-.0016,d));c+=vec3(.62,.32,.13)*(exp(-max(d-r0,0.)*7.)*.19+exp(-max(d-r0,0.)*26.)*.16);
+ vec2 cp=vec2(u.x*.9+u.y*1.1,u.y*6.5);float ci=fbm(cp+fbm(cp*1.7+3.)*.9+7.);float cm=smoothstep(.50,.80,ci);vec3 cc=vec3(.0065,.0100,.0165)+vec3(.62,.31,.12)*exp(-d*3.4)*.62*(1.30-cm)+vec3(.30,.15,.07)*exp(-d*1.5)*.14;c=mix(c,cc,cm*.93*smoothstep(-.12,.02,u.y));
+ for(int k=0;k<3;k++){float t=float(k)*.5;float m=k==2?gnd(u.x,-.135,.012,1.3,31.)+.105*exp(-pow((u.x-.18)*1.55,2.))*(1.+.10*fbm(vec2(u.x*14.,4.))):mtn(u.x+float(k)*5.1+3.,mix(-.035,-.09,t*2.),mix(.13,.09,t),mix(.9,1.3,t),float(k)*6.+14.);float dep=m-u.y;vec3 mc=mix(vec3(.012,.020,.029),vec3(.0012,.0019,.0032),t)+mix(vec3(.028,.031,.036),vec3(.009,.010,.012),t)*smoothstep(0.,.13,dep)*(.4+.9*fbm(vec2(u.x*2.2+t*7.,u.y*9.)))*(1.+1.2*exp(-abs(u.x-M.x)*1.3));c=mix(c,mc,smoothstep(-.0015,.0015,dep));}
+ fin(c*1.35,u);}`});
+const oldManor=(c,x,y,s)=>{manor(c,x,y,s)};
+const jack=(c,x,y,r,k,a)=>{c.save();c.filter='brightness(.62) contrast(1.12) saturate(.92)';put3(c,PUMPKIN,k,x,y,r,a);c.restore();lighter(c,()=>{glow(c,x,y+r*.05,r*3.6,'255,132,40',.24);glow(c,x,y+r*.1,r*1.05,'255,190,96',.34)})};
+const LANTERNS=(c,a)=>lighter(c,()=>{for(const[x,r]of CARVED)glow(c,X(x),Y(-.150)-r*.6,r*4.2,'255,132,40',a)});
+OVER.fond_halloween=c=>{seed=19;const f=X(.20),b=Y(-.028);oldManor(c,f,b,.80);for(const[x,y,a,l,w]of[[.0,-.045,-1.72,66,4.2],[.405,-.055,-1.40,74,4.6],[-.16,-.075,-1.5,48,3]])crooked(c,X(x),Y(y)+3,a,l,w);
+ for(const[x,a,l,w]of[[-1.95,-1.36,235,13],[-1.05,-1.72,92,5.5],[1.45,-1.72,215,12],[2.32,-1.62,180,10],[-2.46,-1.5,150,8]]){const px=X(x),py=Y(-.152);c.fillStyle='#050306';c.beginPath();c.moveTo(px-w*1.5,py+3);c.quadraticCurveTo(px-w*.4,py-w*.6,px-w*.45,py-w*2);c.lineTo(px+w*.45,py-w*2);c.quadraticCurveTo(px+w*.4,py-w*.6,px+w*1.6,py+3);c.fill();crooked(c,px,py-w,a,l,w)}
+ c.save();c.filter='blur(.5px)';BATS(c,[[.02,.245,.42,.2,1],[.075,.205,.30,-.2,.9],[.30,.265,.36,-.15,1],[.355,.215,.26,.2,1],[-.10,.285,.30,.1,.9],[.46,.315,.40,-.1,1]]);c.restore();
+ mist(c,.2,-.085,430,26,'214,170,130',.16);mist(c,0,-.140,1500,22,'150,150,170',.13);
+ c.fillStyle='#020203';for(let i=0;i<900;i++){const x=R_(-10,W+10),l=R_(4,15);c.strokeStyle='#020203';c.lineWidth=1.3;c.beginPath();c.moveTo(x,Y(-.163));c.quadraticCurveTo(x+R_(-2,2),Y(-.163)-l*.6,x+R_(-6,6),Y(-.163)-l);c.stroke()}
+ CARVED.forEach(([x,r],i)=>jack(c,X(x),Y(-.158)-r*.72,r,i%3===1?1:0,R_(-.08,.08)));lake(c,-.166,[.0022,.0026,.0040]);mist(c,0,-.167,1500,8,'170,160,170',.17)};
+const flakes=s=>c=>{seed=s;lighter(c,()=>{for(let i=0;i<240;i++){const d=Math.pow(rnd(),3.2);glow(c,X(R_(-2.5,2.5)),Y(R_(-.5,.5)),1.8+d*9,'220,232,255',.16+.36*rnd()*(1-d*.6))}})};
+LAYERS.fond_noel=[flakes(61),flakes(62)];
+LAYERS.fond_halloween=[c=>LANTERNS(c,.20)];
