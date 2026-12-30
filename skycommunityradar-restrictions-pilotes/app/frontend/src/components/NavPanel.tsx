@@ -143,7 +143,7 @@ function VectorPanel({ flight: f, ed }: { flight: FlightDetail; ed?: FlightEditi
   );
 }
 
-/** Direct to a fix of the route and holding patterns — the controller in charge, or the pilot when uncontrolled. */
+/** Direct to a fix of the route and holding patterns - the controller in charge, or the pilot when uncontrolled. */
 export default function NavPanel({ flight: f, ed }: { flight: FlightDetail; ed?: FlightEditing }) {
   const m = useFlightMutation(f.id);
   const [wp, setWp] = useState("");
@@ -173,7 +173,7 @@ export default function NavPanel({ flight: f, ed }: { flight: FlightDetail; ed?:
               ? tr("En route vers le point du hold.")
               : h.exit
                 ? tr("Sortie demandée : l'avion finit son tour et reprend la route en passant sur le point.")
-                : tr(h.turn === "left" ? "Tour {0}{1} — hippodrome à gauche, axe {2}°, branches de {3} min." : "Tour {0}{1} — hippodrome à droite, axe {2}°, branches de {3} min.", [Math.min(h.laps_done + 1, h.turns ?? h.laps_done + 1), h.turns ? ` / ${h.turns}` : "", Math.round(h.inbound), h.leg_s / 60]) +
+                : tr(h.turn === "left" ? "Tour {0}{1} - hippodrome à gauche, axe {2}°, branches de {3} min." : "Tour {0}{1} - hippodrome à droite, axe {2}°, branches de {3} min.", [Math.min(h.laps_done + 1, h.turns ?? h.laps_done + 1), h.turns ? ` / ${h.turns}` : "", Math.round(h.inbound), h.leg_s / 60]) +
                   (h.turns ? " " + tr("Sortie automatique à la fin du tour {0}.", [h.turns]) : "")}
           </p>
           <div className="flex flex-wrap gap-1.5">
@@ -204,7 +204,7 @@ export default function NavPanel({ flight: f, ed }: { flight: FlightDetail; ed?:
           <option value="">{tr("Choisir un point de la route…")}</option>
           {ahead.map(({ w, i }) => (
             <option key={i} value={i}>
-              {tr("{0} — dans {1} NM", [w.ident, (w.cum_nm - here).toFixed(0)])}</option>
+              {tr("{0} - dans {1} NM", [w.ident, (w.cum_nm - here).toFixed(0)])}</option>
           ))}
         </select>
         <div className="flex flex-wrap items-center gap-1.5">

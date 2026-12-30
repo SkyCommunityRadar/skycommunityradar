@@ -7,7 +7,7 @@ import { apiDelete } from "@/lib/api";
 import { errMsg } from "@/lib/hooks";
 
 import { tr } from "@/lib/i18n";
-/** Permanent deletion (administrators and the creator only — the server checks it again).
+/** Permanent deletion (administrators and the creator only - the server checks it again).
  * Two steps: the first click only asks for confirmation. */
 export default function DeleteButton({
   path, what, warning, onDone, testId,

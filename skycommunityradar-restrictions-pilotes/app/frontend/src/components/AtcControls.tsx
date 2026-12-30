@@ -64,7 +64,7 @@ function Proposed({ flight: f, move }: { flight: FlightDetail; move: AtcMove & {
   );
 }
 
-/** Controller tools (ATC/Admin only — enforced server-side too). */
+/** Controller tools (ATC/Admin only - enforced server-side too). */
 export default function AtcControls({ flight: f, ed }: { flight: FlightDetail; ed: FlightEditing }) {
   const m = useFlightMutation(f.id);
   const { mode, setMode, resumeTo } = ed;

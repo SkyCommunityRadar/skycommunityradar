@@ -50,7 +50,7 @@ export default function EventTimeline({ flightId, canNote }: { flightId: string;
               <span className="font-mono text-[10px] text-muted-foreground shrink-0">{fmtDateTime(e.at)}</span>
             </div>
             <div className="text-[11px] text-muted-foreground">
-              {e.actor_name} ({ROLE_LABELS[e.actor_role] ?? e.actor_role}){e.details ? ` — ${trServer(e.details)}` : ""}
+              {e.actor_name} ({ROLE_LABELS[e.actor_role] ?? e.actor_role}){e.details ? ` - ${trServer(e.details)}` : ""}
             </div>
           </li>
         ))}

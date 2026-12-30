@@ -65,7 +65,7 @@ async def _bell(u: dict) -> list[dict]:
 
     async def reviews() -> None:
         for i in await _interactions(u):
-            items.append({"id": f"review-{i.flight_id}-{i.target_id}", "title": f"Avis à laisser — {i.callsign}",
+            items.append({"id": f"review-{i.flight_id}-{i.target_id}", "title": f"Avis à laisser - {i.callsign}",
                           "body": f"{i.target_name} · avant le {i.deadline.strftime('%d/%m à %H:%M')} UTC",
                           "at": i.at, "href": "/profile"})
         async for r in db.reviews.find({"target_id": u["id"], "status": "accepted",

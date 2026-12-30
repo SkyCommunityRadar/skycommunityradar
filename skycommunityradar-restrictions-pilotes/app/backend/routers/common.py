@@ -179,7 +179,7 @@ def apply_runway_change(f: dict, dep_rwy: str | None, arr_rwy: str | None, now: 
         f["progress"]["anchor_dist"] = snap_distance(f, pos["lat"], pos["lon"])
     notes, strip = [], f.get("strip") or {}
     if dep_rwy:
-        notes.append(f"piste de départ {cur['dep_rwy'] or '—'} → {dep_rwy}")
+        notes.append(f"piste de départ {cur['dep_rwy'] or '-'} → {dep_rwy}")
         meta["dep_rwy"] = dep_rwy
         meta["atc_changed"] = ",".join(sorted(set(filter(None, str(meta.get("atc_changed") or "").split(","))) | {"dep_rwy"}))
         strip.pop("dep_rwy", None)
@@ -190,7 +190,7 @@ def apply_runway_change(f: dict, dep_rwy: str | None, arr_rwy: str | None, now: 
         elif f.get("taxi_out"):
             notes.append("pensez à modifier le roulage en cours vers la nouvelle piste")
     if arr_rwy:
-        notes.append(f"piste d'arrivée {cur['arr_rwy'] or '—'} → {arr_rwy}")
+        notes.append(f"piste d'arrivée {cur['arr_rwy'] or '-'} → {arr_rwy}")
         meta["arr_rwy"] = arr_rwy
         meta["atc_changed"] = ",".join(sorted(set(filter(None, str(meta.get("atc_changed") or "").split(","))) | {"arr_rwy"}))
         strip.pop("arr_rwy", None)

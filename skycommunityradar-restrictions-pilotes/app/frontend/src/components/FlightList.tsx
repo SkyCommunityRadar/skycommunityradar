@@ -86,7 +86,7 @@ export default function FlightList({
       <div className="flex-1 space-y-2 overflow-y-auto p-2" data-testid="flight-list">
         {loading && <p className="p-2 text-xs text-muted-foreground">{tr("Chargement…")}</p>}
         {error && !loading && (
-          <p className="p-2 text-xs text-red-400" data-testid="flight-list-error">{tr("Données non synchronisées — reconnexion en cours. Dernier état affiché.")}</p>
+          <p className="p-2 text-xs text-red-400" data-testid="flight-list-error">{tr("Données non synchronisées - reconnexion en cours. Dernier état affiché.")}</p>
         )}
         {!loading && shown.length === 0 && (
           <p className="p-2 text-xs text-muted-foreground" data-testid="flight-list-empty">{tr("Aucun vol ne correspond.")}</p>

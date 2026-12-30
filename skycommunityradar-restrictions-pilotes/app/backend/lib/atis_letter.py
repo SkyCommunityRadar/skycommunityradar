@@ -212,12 +212,12 @@ async def build_atis(icao: str) -> dict | None:
 
     name = terrain.get("name") or code
     elev = terrain.get("elevation_ft")
-    dep = ", ".join(runways.get("departures") or []) or "—"
-    arr = ", ".join(runways.get("arrivals") or []) or "—"
+    dep = ", ".join(runways.get("departures") or []) or "-"
+    arr = ", ".join(runways.get("arrivals") or []) or "-"
     atis_freq = freqs.get("ATIS") or freqs.get("INFO")
 
     lines = [
-        f"{code} Information {letter or '—'}",
+        f"{code} Information {letter or '-'}",
         name + (f" · élév. {elev} ft" if elev is not None else ""),
     ]
     if atis_freq:
@@ -228,11 +228,11 @@ async def build_atis(icao: str) -> dict | None:
     lines.append(f"Piste arrivée: {arr}")
     if summary.get("temp_c") is not None:
         lines.append(f"Température {summary['temp_c']}°C")
-    lines.append(f"QNH {summary.get('qnh') or '—'} hPa")
+    lines.append(f"QNH {summary.get('qnh') or '-'} hPa")
     for typ in ("GND", "TWR", "APP"):
         if freqs.get(typ):
             lines.append(f"{typ} {freqs[typ]} MHz")
-    lines.append(f"Confirmez information {letter or '—'} au premier contact")
+    lines.append(f"Confirmez information {letter or '-'} au premier contact")
     text = chr(10).join(lines)
 
     # Nom phonétique (Alpha…Zulu) — identique à la liste du bot Discord

@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from pydantic import BaseModel, Field
 
-from lib import airspace, atc_levels, ceilings, early_close
+from lib import airspace, atc_levels, atc_pay, ceilings, early_close
 from lib.auth import is_atc_lead, is_creator, require, require_any
 from lib.discord_roles import access_of
 from lib.bot import handled, notify
@@ -162,7 +162,7 @@ async def save_frequency(icao: str, position: Literal["APP", "TWR", "GND", "CTR"
         if after and before:
             await db.preopenings.update_many({"callsign": key, "status": "prevue", "frequency": before}, {"$set": {"frequency": after}})
             await db.planning.update_many({"callsign": key, "date": {"$gte": utcnow().strftime("%Y-%m-%d")}, "frequency": before}, {"$set": {"frequency": after}})
-        await log_event("atc", "Fréquence modifiée", user, None, f"{key} : {before or '—'} → {after or '—'}")
+        await log_event("atc", "Fréquence modifiée", user, None, f"{key} : {before or '-'} → {after or '-'}")
     return {"frequency": after, "original": origin}
 
 
@@ -275,6 +275,14 @@ async def _levels_page() -> dict:
 async def my_level(user: dict = Depends(require("flight:read"))):
     cfg = await atc_levels.settings()
     return {**await atc_levels.level_of(user, cfg), **{k: cfg[k] for k in ("confirme", "expert")}, "min_rating": cfg["rating"]}
+
+
+@router.get("/atc/pay")
+async def my_pay(user: dict = Depends(require("flight:read"))):
+    """What controlling brings to this member (lib/atc_pay), and their session going on."""
+    if world():
+        raise HTTPException(404, "Pas de crédits en formation.")
+    return await atc_pay.mine(user)
 
 
 @router.get("/atc/levels")
@@ -612,12 +620,12 @@ async def create_preopening(body: PreopeningIn, user: dict = Depends(require("at
            "start_at": start, "created_at": now, "status": "prevue"}
     await db.preopenings.insert_one(dict(doc))
     when = start.strftime("%d/%m à %H:%M")
-    await log_event("atc", "Pré-ouverture de position ATC", user, None, f"{cs} {freq} — {when} UTC", scope="atc")
+    await log_event("atc", "Pré-ouverture de position ATC", user, None, f"{cs} {freq} - {when} UTC", scope="atc")
     # Payload structuré : le bot construit le même embed que Discord (_embed_preopen)
     await notify(
         "preouverture",
         "annonces",
-        f"📡 Pré-ouverture ATC : {cs} ({POS_FR[kind]} — {name}) sur {freq}, le {when} UTC, par {user['display_name']}.",
+        f"📡 Pré-ouverture ATC : {cs} ({POS_FR[kind]} - {name}) sur {freq}, le {when} UTC, par {user['display_name']}.",
         {
             "id": doc["id"],
             "callsign": cs,
@@ -664,7 +672,7 @@ async def _cancel(d: dict, actor: dict, reason: str, label: str) -> None:
     if not res.modified_count:
         raise HTTPException(409, "Cette pré-ouverture vient d'être modifiée : rechargez la page.")
     when = aware(d["start_at"]).strftime("%d/%m à %H:%M")
-    await log_event("atc", label, actor, None, f"{d['callsign']} du {when} UTC (annoncée par {d['controller']}) — motif : {reason}",
+    await log_event("atc", label, actor, None, f"{d['callsign']} du {when} UTC (annoncée par {d['controller']}) - motif : {reason}",
                     scope="atc")
     await notify(
         "preouverture_annulee",
@@ -678,7 +686,7 @@ async def _cancel(d: dict, actor: dict, reason: str, label: str) -> None:
             "frequency": d.get("frequency"),
             "languages": d.get("languages"),
             "hour": when,
-            "controller": d.get("controller") or "—",
+            "controller": d.get("controller") or "-",
             "discord_id": d.get("discord_id"),
             "cancelled_by": actor.get("display_name"),
             "cancel_reason": reason,
@@ -733,7 +741,7 @@ async def request_cancel(pre_id: str, body: CancelReasonIn, user: dict = Depends
     )
     req = {"at": utcnow(), "reason": reason, "alert_id": mid}
     await db.preopenings.update_one({"id": pre_id}, {"$set": {"cancel_request": req}})
-    await log_event("atc", "Demande d'annulation de pré-ouverture", user, None, f"{d['callsign']} du {when} UTC — motif : {reason}",
+    await log_event("atc", "Demande d'annulation de pré-ouverture", user, None, f"{d['callsign']} du {when} UTC - motif : {reason}",
                     scope="atc")
     return _pre_out({**d, "cancel_request": req}, user)
 
@@ -756,8 +764,8 @@ async def decide_cancel(pre_id: str, body: CancelDecisionIn, user: dict = Depend
     else:
         await db.preopenings.update_one({"id": pre_id}, {"$unset": {"cancel_request": ""}})
         await log_event("atc", "Annulation de pré-ouverture refusée", _lead_actor(user), None,
-                        f"{d['callsign']} du {when} UTC (annoncée par {d['controller']}) — motif demandé : {req['reason']}"
-                        + (f" — réponse : {comment}" if comment else ""), scope="atc")
+                        f"{d['callsign']} du {when} UTC (annoncée par {d['controller']}) - motif demandé : {req['reason']}"
+                        + (f" - réponse : {comment}" if comment else ""), scope="atc")
         dm = (f"⛔ Ta demande d'annulation de la pré-ouverture {d['callsign']} du {when} UTC a été refusée par "
               f"{user['display_name']}" + (f" : {comment}" if comment else ".") + " La position reste prévue.")
         d = {k: v for k, v in d.items() if k != "cancel_request"}
@@ -826,7 +834,7 @@ async def open_preopened() -> None:
         except HTTPException as e:
             if e.detail != p.get("auto_error"):
                 await db.preopenings.update_one({"id": p["id"], "status": "prevue"}, {"$set": {"auto_error": e.detail}})
-                await log_event("atc", "Pré-ouverture : ouverture automatique impossible pour l'instant", user, None, f"{cs} — {e.detail}", scope="atc")
+                await log_event("atc", "Pré-ouverture : ouverture automatique impossible pour l'instant", user, None, f"{cs} - {e.detail}", scope="atc")
         except Exception:  # the next ones still open
             log.exception("pre-opening %s", cs)
 
@@ -848,21 +856,21 @@ async def closing(user: dict = Depends(require("flight:read"))) -> list[dict]:
     return [e for d in docs if (e := await early_close.early(d, user))]
 
 
-async def _close_mine(docs: list[dict], user: dict, warned: bool) -> None:
+async def _close_mine(docs: list[dict], user: dict, warned: bool) -> list[dict]:
     """Nobody is reported without having seen the warning: too early and not warned, the frequency stays open."""
     short = [(d, e) for d in docs if (e := await early_close.early(d, user))]
     if short and not warned:
         raise HTTPException(409, "Cette fréquence n'a pas atteint son temps minimum d'ouverture.")
-    await close_positions(docs, "fermeture", user)
+    paid = await close_positions(docs, "fermeture", user)
     for d, e in short:
         await early_close.report(d["id"], e, user)
+    return paid
 
 
 @router.delete("/atc/positions/me")
 async def close_all_positions(warned: bool = False, user: dict = Depends(require("atc:position"))):
     docs = await db.atc_positions.find({"user_id": user["id"]}, {"_id": 0}).to_list(10)
-    await _close_mine(docs, user, warned)
-    return {"ok": True}
+    return {"ok": True, "paid": await _close_mine(docs, user, warned)}
 
 
 @router.delete("/atc/positions/{callsign}")
@@ -870,8 +878,7 @@ async def close_one_position(callsign: str, warned: bool = False, user: dict = D
     d = await db.atc_positions.find_one({"user_id": user["id"], "callsign": callsign.upper()}, {"_id": 0})
     if not d:
         raise HTTPException(404, "Vous n'avez pas ouvert cette position.")
-    await _close_mine([d], user, warned)
-    return {"ok": True}
+    return {"ok": True, "paid": await _close_mine([d], user, warned)}
 
 
 # ---------- formation (lib/training) : positions FICTIVES des formateurs ----------

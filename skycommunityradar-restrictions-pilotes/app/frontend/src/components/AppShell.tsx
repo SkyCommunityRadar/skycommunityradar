@@ -14,7 +14,7 @@ import PilotAlert from "@/components/PilotAlert";
 import AtcCallAlert from "@/components/AtcCallAlert";
 import ReportOffer from "@/components/ReportOffer";
 import { TransferAlert, TransferNews } from "@/components/Transfer";
-import { CircleX, Award, Bell, Building2, Megaphone, LogOut, Radar, RadioTower, Star, X, PlusCircle, History, UserRound, ShieldCheck, Trophy, PanelLeftClose, PanelLeftOpen, Lock, CalendarDays, Activity, AlertTriangle, Heart, Menu, PartyPopper, ShoppingBag } from "lucide-react";
+import { CircleX, Award, Bell, Building2, Megaphone, LogOut, Radar, RadioTower, Star, X, PlusCircle, History, UserRound, ShieldCheck, Trophy, PanelLeftClose, PanelLeftOpen, Lock, CalendarDays, Activity, AlertTriangle, Heart, Menu, PartyPopper, ShoppingBag, Wallet } from "lucide-react";
 import { ApiError, apiGet, apiPost, getModeLock } from "@/lib/api";
 import { canTrain, errMsg, useMe } from "@/lib/hooks";
 import { endSession } from "@/lib/session";
@@ -58,7 +58,7 @@ function UtcClock() {
   const online = q.isSuccess;
   return (
     <div className="sc-chip ml-auto flex shrink-0 items-center gap-1.5 px-2 font-mono text-xs min-[430px]:gap-2 min-[430px]:px-3 sm:px-3.5 sm:text-sm" data-testid="utc-clock" title="UTC">
-      <span className={cn("h-2 w-2 rounded-full sync-dot", online ? "bg-emerald-400" : "bg-red-400")} data-testid="sync-status" data-online={online} title={online ? tr("Synchronisé") : tr("Hors ligne — reconnexion…")} />
+      <span className={cn("h-2 w-2 rounded-full sync-dot", online ? "bg-emerald-400" : "bg-red-400")} data-testid="sync-status" data-online={online} title={online ? tr("Synchronisé") : tr("Hors ligne - reconnexion…")} />
       <span className="tabular-nums tracking-wider" data-testid="server-time">
         {new Date(now + offset).toISOString().slice(11, 16)}
         <span className="hidden min-[430px]:inline">{new Date(now + offset).toISOString().slice(16, 19)}</span>
@@ -254,13 +254,13 @@ function LogoutButton() {
 
 
 /** Notifications that open a page, and what the link says. */
-const NOTIF_LINK: Record<string, string> = { review_received: "Voir mes avis", badge: "Voir mes badges", company: "Voir la compagnie", cancelled: "Voir le vol", planning: "Voir le planning" };
+const NOTIF_LINK: Record<string, string> = { review_received: "Voir mes avis", badge: "Voir mes badges", company: "Voir la compagnie", cancelled: "Voir le vol", planning: "Voir le planning", pay: "Voir mes crédits", shop: "Voir la boutique" };
 const notifBody = (it: Notif) => {
   const b = it.badges ?? [];
-  return b.length > 1 ? b.map((x) => trServer(x.name)).join(" · ") : b.length ? `${trServer(b[0].name)} — ${trServer(b[0].what)}` : trServer(it.body);
+  return b.length > 1 ? b.map((x) => trServer(x.name)).join(" · ") : b.length ? `${trServer(b[0].name)} - ${trServer(b[0].what)}` : trServer(it.body);
 };
 
-const NOTIF_ICON: Record<string, typeof Bell> = { review: Star, review_received: Star, badge: Award, company: Building2, event: PartyPopper, level: RadioTower, frequency: RadioTower, announcement: Megaphone, cancelled: CircleX, planning: CalendarDays };
+const NOTIF_ICON: Record<string, typeof Bell> = { review: Star, review_received: Star, badge: Award, company: Building2, event: PartyPopper, level: RadioTower, frequency: RadioTower, announcement: Megaphone, cancelled: CircleX, planning: CalendarDays, pay: Wallet, shop: ShoppingBag };
 
 /** On arrival on the site, the new notifications (the ones behind the red badge) are shown in large for one minute,
  * then the panel goes away by itself (the timer pauses while the mouse is over it). Once per browser tab. */
@@ -308,17 +308,17 @@ function NotifSplash({ user, onOpen }: { user: User; onOpen: (open: boolean) => 
           {items.map((it) => {
             const Icon = NOTIF_ICON[it.kind] ?? AlertTriangle;
             const review = it.kind === "review" && it.flight_id && it.target_id;
-            const received = (it.kind === "review_received" || it.kind === "event") && it.href;
+            const received = ["review_received", "event", "pay", "shop"].includes(it.kind) && it.href;
             const body = (
               <>
-                <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", it.kind === "announcement" ? "bg-amber-500/20 text-amber-300" : it.kind === "review" || it.kind === "review_received" ? "bg-amber-400/15 text-amber-300" : it.kind === "frequency" ? "bg-emerald-500/15 text-emerald-300" : ["event", "badge", "company", "level"].includes(it.kind) ? "bg-[color:var(--sc-primary)]/25 text-[color:var(--sc-accent)]" : "bg-red-500/15 text-red-300")}>
+                <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", it.kind === "announcement" ? "bg-amber-500/20 text-amber-300" : it.kind === "review" || it.kind === "review_received" ? "bg-amber-400/15 text-amber-300" : it.kind === "frequency" || it.kind === "pay" ? "bg-emerald-500/15 text-emerald-300" : ["event", "badge", "company", "level", "shop"].includes(it.kind) ? "bg-[color:var(--sc-primary)]/25 text-[color:var(--sc-accent)]" : "bg-red-500/15 text-red-300")}>
                   <Icon className="h-5 w-5" />
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-[15px] font-semibold leading-snug">{trServer(it.title)}</span>
                   <span className="mt-0.5 block whitespace-pre-line text-sm text-muted-foreground">{trServer(it.body)}</span>
                   {review && <span className="mt-1 block text-xs font-semibold text-[color:var(--sc-accent)]">{tr("Cliquer pour donner l'avis")}</span>}
-                  {received && <span className="mt-1 block text-xs font-semibold text-[color:var(--sc-accent)]">{it.kind === "event" ? tr("Voir l'événement") : tr("Voir mes avis")}</span>}
+                  {received && <span className="mt-1 block text-xs font-semibold text-[color:var(--sc-accent)]">{it.kind === "event" ? tr("Voir l'événement") : tr(NOTIF_LINK[it.kind])}</span>}
                 </span>
               </>
             );
@@ -439,7 +439,7 @@ function NotifBell({ user }: { user: User }) {
                 ) : NOTIF_LINK[it.kind] && it.href ? (
                   <Link key={it.id} to={it.href} onClick={() => setOpen(false)} className="block border-b border-border/50 px-2 py-1.5 text-xs last:border-0 hover:bg-secondary/60" data-testid={it.kind === "badge" ? "notif-badge" : "notif-review-received"}>
                     <p className="flex items-center gap-1.5 font-semibold text-[color:var(--sc-accent-softer)]">
-                      {it.kind === "badge" ? <Award className="h-3.5 w-3.5 shrink-0" /> : it.kind === "company" ? <Building2 className="h-3.5 w-3.5 shrink-0" /> : it.kind === "event" ? <PartyPopper className="h-3.5 w-3.5 shrink-0" /> : <Star className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-400" />} {trServer(it.title)}
+                      {it.kind === "badge" ? <Award className="h-3.5 w-3.5 shrink-0" /> : it.kind === "company" ? <Building2 className="h-3.5 w-3.5 shrink-0" /> : it.kind === "event" ? <PartyPopper className="h-3.5 w-3.5 shrink-0" /> : it.kind === "pay" ? <Wallet className="h-3.5 w-3.5 shrink-0" /> : it.kind === "shop" ? <ShoppingBag className="h-3.5 w-3.5 shrink-0" /> : <Star className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-400" />} {trServer(it.title)}
                       {it.unread && <span className="ml-auto h-2 w-2 shrink-0 rounded-full bg-red-500" />}
                     </p>
                     <p className="text-muted-foreground">{notifBody(it)}</p>
@@ -758,7 +758,7 @@ export default function AppShell({ children }: { children: (user: User, mode: Ui
             children(me.data, mode)
           ) : (
             <div className="p-8 font-mono text-sm text-muted-foreground" data-testid="shell-loading">
-              {me.isError ? tr("Serveur injoignable — nouvelle tentative automatique…") : tr("Chargement de la session…")}
+              {me.isError ? tr("Serveur injoignable - nouvelle tentative automatique…") : tr("Chargement de la session…")}
             </div>
           )}
         </motion.main>

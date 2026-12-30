@@ -138,7 +138,7 @@ function ReportCard({ r, me }: { r: Report; me: User }) {
         ) : <p className={cn("whitespace-pre-line rounded-lg bg-background/60 px-3 py-2.5", !r.comment && "italic text-muted-foreground")}>{r.comment || tr("Sans commentaire")}</p>}
         {!open && (
           <div className={cn("text-xs", refused ? "text-red-200" : "text-emerald-200")}>
-            <p>{r.direct ? tr("Validé directement par le Créateur") : tr(refused ? "Refusé par {0} le {1}" : r.decision === "accept" ? "Accepté par {0} le {1}" : "Traité par {0} le {1}", [r.closed_by ?? "—", r.closed_at ? fmtDateTime(r.closed_at) : "—"])}</p>
+            <p>{r.direct ? tr("Validé directement par le Créateur") : tr(refused ? "Refusé par {0} le {1}" : r.decision === "accept" ? "Accepté par {0} le {1}" : "Traité par {0} le {1}", [r.closed_by ?? "-", r.closed_at ? fmtDateTime(r.closed_at) : "-"])}</p>
             {r.close_comment && (
               <div className={cn("mt-2 rounded-lg border px-3 py-2.5", refused ? "border-red-400/40 bg-red-500/5" : "border-emerald-500/40 bg-emerald-500/5")} data-testid="report-reason">
                 <p className="text-[11px] font-semibold">{refused ? tr("Motif du refus") : tr("Motif")}</p>

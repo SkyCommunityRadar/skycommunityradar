@@ -8,7 +8,7 @@ import { CompanyLogo } from "@/components/CompanyMark";
 import { LevelMark } from "@/components/AtcLevel";
 import { BadgeWall } from "@/components/Achievements";
 import { Avatar, RoleBadges } from "@/components/Member";
-import { bannerStyle, nameStyle } from "@/components/Style";
+import { MemberName, bannerStyle } from "@/components/Style";
 import { apiGet } from "@/lib/api";
 import { errMsg } from "@/lib/hooks";
 import { fmtDateTime } from "@/lib/phases";
@@ -59,9 +59,9 @@ export function ProfileCard({ p }: { p: PublicProfile }) {
       <div className="overflow-hidden rounded-xl border border-border bg-card">
         <div className={p.style?.banner ? "h-28 sm:h-40" : "h-16 opacity-80"} style={bannerStyle(p.style)} data-testid="profile-banner" data-banner={p.style?.banner} />
         <div className="flex flex-col gap-x-5 gap-y-3 px-5 pb-5 sm:flex-row">
-          <Avatar url={p.avatar_url} name={p.display_name} className="relative -mt-10 h-24 w-24 text-3xl ring-4 ring-[color:var(--card)]" look={p.style} thick={4} testId="profile-avatar" />
+          <Avatar url={p.avatar_url} name={p.display_name} className="relative -mt-10 h-24 w-24 text-3xl ring-4 ring-[color:var(--card)]" look={p.style} moving testId="profile-avatar" />
           <div className="min-w-0 flex-1 sm:pt-3">
-            <h1 className="truncate text-2xl font-bold tracking-tight" style={nameStyle(p.style)} data-testid="profile-name">{p.display_name}</h1>
+            <h1 className="text-2xl font-bold tracking-tight" data-testid="profile-name"><MemberName name={p.display_name} look={p.style} crestClass="h-7" /></h1>
             <p className="text-sm text-muted-foreground" data-testid="profile-discord">
               {p.discord_username && `@${p.discord_username} · `}{tr("Membre depuis le {0}", [new Date(p.member_since).toLocaleDateString(locale(), { day: "numeric", month: "long", year: "numeric" })])}
             </p>

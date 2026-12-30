@@ -37,7 +37,7 @@ export default function GatePicker({
       </datalist>
       <p className="text-[10px] text-muted-foreground" data-testid={`${testId}-status`}>
         {g.isLoading && tr("Chargement du plan au sol de {0} (OpenStreetMap, jusqu'à 1 min la première fois)…", [icao])}
-        {g.isError && <span className="text-red-400">{tr("Plan au sol de {0} indisponible pour le moment — réessayez plus tard.", [icao])}</span>}
+        {g.isError && <span className="text-red-400">{tr("Plan au sol de {0} indisponible pour le moment - réessayez plus tard.", [icao])}</span>}
         {g.data && !invalid && tr("{0} postes disponibles à {1}", [g.data.gates.length, icao])}
         {g.data && !invalid && g.data.gates.some((x) => x.auto) && ` · ${tr("places créées par SkyRadar sur les vrais parkings (numéros non officiels)")}`}
         {invalid && <span className="text-red-400">{tr("Poste inconnu à {0}.", [icao])}</span>}

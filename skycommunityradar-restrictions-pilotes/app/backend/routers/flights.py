@@ -447,7 +447,7 @@ async def do_action(flight_id: str, body: ActionIn, user: dict = Depends(require
         target = f"point d'attente {body.holding_ref}" if body.action == "interrompre_decollage" else f"poste {body.gate_ref}"
         await log_event("phase", a["label"], user, f,
                         f"Décollage interrompu : piste dégagée par {f['_exit_name']}, roulage vers {target}"
-                        f" — {' → '.join((f.get('taxi_back') or f.get('taxi_out') or {}).get('names') or [])}")
+                        f" - {' → '.join((f.get('taxi_back') or f.get('taxi_out') or {}).get('names') or [])}")
         f.pop("_exit_name", None)
         await save(f, f["version"])
         return detail(f, user, now, ctx)
@@ -489,12 +489,12 @@ async def do_action(flight_id: str, body: ActionIn, user: dict = Depends(require
         await log_event("phase", "Autorisé au décollage", user, f,
                         f"{PHASES[before]} → alignement sur la piste, puis décollage automatique")
         return detail(f, user, now, ctx)
-    extra = (f" — repoussage de {push_distance_m(f, f['pushback_to']['lat'], f['pushback_to']['lon']):.0f} m, "
+    extra = (f" - repoussage de {push_distance_m(f, f['pushback_to']['lat'], f['pushback_to']['lon']):.0f} m, "
              f"nez vers {DIR_FR[body.pushback_dir]}") if body.action == "repoussage" else ""
     if to == "approche" and f.get("approach_note"):
-        extra = f" — {f['approach_note']}"
+        extra = f" - {f['approach_note']}"
     if for_pilot:
-        extra += " — confirmé par le contrôleur à la place du pilote"
+        extra += " - confirmé par le contrôleur à la place du pilote"
     await log_event("phase", a["label"], user, f, f"{PHASES[before]} → {PHASES[to]}{extra}")
     if to == "termine":
         if f.get("company_id"):
@@ -912,7 +912,7 @@ async def set_gates(flight_id: str, body: GatesIn, user: dict = Depends(require(
             raise HTTPException(403, f"{f['departure']} ne relève d'aucune de vos positions : poste en lecture seule.")
         f["dep_gate"] = gate_ref(await get_graph(f["departure"]), body.dep_gate)
         f["taxi_out"], f["holding_point"], f["push_plan"] = None, None, None  # belonged to the old stand: to be chosen again
-        changes.append(f"départ {body.dep_gate or '—'}")
+        changes.append(f"départ {body.dep_gate or '-'}")
     if body.arr_gate != (f.get("arr_gate") or {}).get("ref"):
         if user["role"] in ("pilote", "formation_pilote") and f.get("arr_gate_by") == "atc":
             raise HTTPException(409, "La porte d'arrivée a été assignée par le contrôle.")
@@ -938,7 +938,7 @@ async def set_gates(flight_id: str, body: GatesIn, user: dict = Depends(require(
                     f["progress"].update(track="air", anchor_dist=track_length(f, "air"), anchor_at=now)
                     if f["phase"] == "roulage_arrivee":
                         f["progress"]["hold"] = True
-        changes.append(f"arrivée {'assignée' if f['arr_gate_by'] == 'atc' else 'souhaitée'} {body.arr_gate or '—'}")
+        changes.append(f"arrivée {'assignée' if f['arr_gate_by'] == 'atc' else 'souhaitée'} {body.arr_gate or '-'}")
     if not changes:
         return detail(f, user, utcnow(), ctx)
     if refs := {k: g for k, g in (("dep", body.dep_gate), ("arr", body.arr_gate)) if g and any(c.startswith({"dep": "départ", "arr": "arrivée"}[k]) for c in changes)}:
@@ -1079,7 +1079,7 @@ async def navigation(flight_id: str, body: NavIn, user: dict = Depends(require("
             raise HTTPException(422, str(e))
         label = f"Hold demandé sur {hp['ident']}"
         details = (count(body.turns, "tour") if body.turns else "jusqu'à nouvel ordre") + \
-            f" — hippodrome, virages à {'gauche' if hp['turn'] == 'left' else 'droite'}, axe {hp['inbound']:.0f}°, branches de {fr(hp['leg_s'] / 60)} min"
+            f" - hippodrome, virages à {'gauche' if hp['turn'] == 'left' else 'droite'}, axe {hp['inbound']:.0f}°, branches de {fr(hp['leg_s'] / 60)} min"
     else:
         if not h:
             raise HTTPException(409, "Aucun hold en cours.")
@@ -1161,7 +1161,7 @@ async def taxi_stop(flight_id: str, body: TaxiStopIn, user: dict = Depends(requi
     pilot_notice.tell(f, user, ctx.responsible(f), "taxi", "stop" if body.stop else "resume", now)
     await save(f, body.version)
     await log_event("roulage", "Roulage arrêté" if body.stop else "Roulage repris", user, f,
-                    f"{PHASES[f['phase']]} — {'arrêt sur place' if body.stop else 'reprise du trajet'}")
+                    f"{PHASES[f['phase']]} - {'arrêt sur place' if body.stop else 'reprise du trajet'}")
     return detail(f, user, now, ctx)
 
 
@@ -1261,7 +1261,7 @@ async def force_phase(flight_id: str, body: ForcePhaseIn, user: dict = Depends(r
     enter_phase(f, body.phase, now)
     await save(f, body.version)
     await log_event("admin", "Correction administrative de l'état", user, f,
-                    f"{PHASES[before]} → {PHASES[body.phase]} — {body.reason}")
+                    f"{PHASES[before]} → {PHASES[body.phase]} - {body.reason}")
     return await detail_for(f, user, now)
 
 

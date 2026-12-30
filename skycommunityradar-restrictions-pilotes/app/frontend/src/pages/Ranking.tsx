@@ -6,10 +6,10 @@ import { Link } from "react-router-dom";
 import AppShell from "@/components/AppShell";
 import { Avatar, PageHead, RoleBadges, Segmented } from "@/components/Member";
 import { Rating } from "@/components/Rating";
-import { nameStyle } from "@/components/Style";
+import { MemberName, Money } from "@/components/Style";
 import { apiGet } from "@/lib/api";
 import { errMsg } from "@/lib/hooks";
-import type { LeaderEntry, User } from "@/lib/types";
+import type { LeaderEntry, RankBonus, User } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { tr } from "@/lib/i18n";
 
@@ -38,7 +38,7 @@ function Podium({ rows, kind, me }: { rows: LeaderEntry[]; kind: Kind; me: strin
             <span className="font-mono text-2xl font-bold" style={{ color: MEDAL[i] }}>{r.rank}</span>
             <Avatar url={r.avatar_url} name={r.name} look={r.style} className="h-12 w-12 sm:h-16 sm:w-16" />
             <span className="min-w-0 flex-1 sm:w-full">
-              <span className="block truncate font-semibold group-hover:text-[color:var(--sc-accent)]" style={nameStyle(r.style)}>{r.name}</span>
+              <MemberName name={r.name} look={r.style} className="font-semibold group-hover:text-[color:var(--sc-accent)]" />
               <span className="block text-xs text-muted-foreground">{r.level && tr(r.level)}</span>
               <Rating value={r.rating} count={r.reviews} className="mt-1 text-xs sm:justify-center" starClass="h-3.5 w-3.5" testId={`leader-rating-${r.rank}`} />
             </span>
@@ -53,7 +53,7 @@ function Podium({ rows, kind, me }: { rows: LeaderEntry[]; kind: Kind; me: strin
   );
 }
 
-function Board({ rows, kind, me }: { rows: LeaderEntry[]; kind: Kind; me: string }) {
+function Board({ rows, kind, me, children }: { rows: LeaderEntry[]; kind: Kind; me: string; children?: React.ReactNode }) {
   const ranked = rows.filter((r) => r.rank != null);
   const others = rows.filter((r) => r.rank == null);
   const tail = ranked.slice(3);
@@ -64,6 +64,7 @@ function Board({ rows, kind, me }: { rows: LeaderEntry[]; kind: Kind; me: string
       ) : (
         <Podium rows={ranked.slice(0, 3)} kind={kind} me={me} />
       )}
+      {children}
       {tail.length > 0 && (
         <ol className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
           {tail.map((r) => (
@@ -72,7 +73,7 @@ function Board({ rows, kind, me }: { rows: LeaderEntry[]; kind: Kind; me: string
                 <span className="w-8 shrink-0 font-mono text-base font-bold text-muted-foreground">{r.rank}</span>
                 <Avatar url={r.avatar_url} name={r.name} look={r.style} />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold group-hover:text-[color:var(--sc-accent)]" style={nameStyle(r.style)}>{r.name}</span>
+                  <MemberName name={r.name} look={r.style} className="font-semibold group-hover:text-[color:var(--sc-accent)]" />
                   <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">{r.level && <span>{tr(r.level)}</span>}<Rating value={r.rating} count={r.reviews} starClass="h-3 w-3" testId={`leader-rating-${r.rank}`} /></span>
                 </span>
                 <span className="shrink-0 text-right font-mono text-xs text-muted-foreground">
@@ -96,7 +97,7 @@ function Board({ rows, kind, me }: { rows: LeaderEntry[]; kind: Kind; me: string
                 <Link to={`/pilotes/${r.user_id}`} className="group flex h-full items-center gap-3 rounded-lg border border-border bg-card/60 px-3 py-2.5 transition-colors duration-150 hover:border-[color:var(--sc-accent)]/50 hover:bg-card" data-testid={`leader-${kind}-unranked-${r.name}`}>
                   <Avatar url={r.avatar_url} name={r.name} look={r.style} />
                   <span className="min-w-0 flex-1 space-y-1">
-                    <span className="block truncate text-sm font-semibold group-hover:text-[color:var(--sc-accent)]" style={nameStyle(r.style)}>{r.name}</span>
+                    <MemberName name={r.name} look={r.style} className="text-sm font-semibold group-hover:text-[color:var(--sc-accent)]" />
                     <RoleBadges roles={r.roles} small />
                   </span>
                   <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -140,6 +141,37 @@ function PointsHelp({ kind }: { kind: Kind }) {
   );
 }
 
+/** What each place brings per day, and what the member has gathered since Monday (server: lib/rank_bonus). */
+function Bonus({ kind, rank }: { kind: Kind; rank?: number | null }) {
+  const q = useQuery<RankBonus>({ queryKey: ["rank-bonus"], queryFn: () => apiGet<RankBonus>("/leaderboard/bonus"), refetchInterval: 300_000, retry: false });
+  const b = q.data;
+  if (!b || !Object.values(b.values).some(Boolean)) return null;
+  const mine = b.week[kind], at = rank == null || rank > b.places ? -1 : Math.min(rank, 4) - 1;
+  const rows: [string, number][] = [[tr("1re place"), b.values.first], [tr("2e place"), b.values.second], [tr("3e place"), b.values.third], [tr("4e à 10e"), b.values.others]];
+  return (
+    <section className="rounded-xl border border-border bg-card p-4" data-testid="rank-bonus">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 className="font-semibold">{tr("Prime de classement")}</h2>
+        {mine.days > 0 && <p className="flex items-center gap-2 text-sm text-muted-foreground" data-testid="rank-bonus-mine">{tr("Votre semaine :")} {tr(mine.days > 1 ? "{0} jours" : "{0} jour", [mine.days])} <Money n={mine.amount} className="text-foreground" /></p>}
+      </div>
+      <dl className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border sm:grid-cols-4">
+        {rows.map(([name, n], i) => (
+          <div key={name} className={cn("bg-card px-3 py-2.5", i === at && "bg-[color:color-mix(in_srgb,var(--sc-primary)_22%,var(--card))]")} data-mine={i === at}>
+            <dt className="text-xs text-muted-foreground">{name}</dt>
+            <dd className="mt-0.5 text-sm"><Money n={n} /><span className="block text-xs text-muted-foreground">{tr("par jour")}</span></dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+        {tr("Chaque jour passé à une place compte. Le total de la semaine est payé le lundi.")}{" "}
+        {at >= 0 && !b.active[kind]
+          ? <b className="font-semibold text-amber-200">{kind === "atc" ? tr("Contrôlez un vol pour que vos jours comptent.") : tr("Faites un vol contrôlé pour que vos jours comptent.")}</b>
+          : kind === "atc" ? tr("Il faut avoir contrôlé un vol dans les 7 derniers jours.") : tr("Il faut avoir fait un vol contrôlé dans les 7 derniers jours.")}
+      </p>
+    </section>
+  );
+}
+
 function View({ user }: { user: User }) {
   const [kind, setKind] = useState<Kind>(user.role === "atc" ? "atc" : "pilots");
   const q = useQuery<Leaderboard>({ queryKey: ["leaderboard"], queryFn: () => apiGet<Leaderboard>("/leaderboard"), refetchInterval: 60000 });
@@ -157,7 +189,7 @@ function View({ user }: { user: User }) {
         ]} />
       </PageHead>
       {q.isError && <p className="text-sm text-red-300">{errMsg(q.error)}</p>}
-      {q.data ? <Board key={kind} rows={q.data[kind]} kind={kind} me={user.id} /> : q.isLoading && <p className="text-sm text-muted-foreground">{tr("Chargement…")}</p>}
+      {q.data ? <Board key={kind} rows={q.data[kind]} kind={kind} me={user.id}><Bonus kind={kind} rank={mine?.rank} /></Board> : q.isLoading && <p className="text-sm text-muted-foreground">{tr("Chargement…")}</p>}
       <PointsHelp kind={kind} />
     </div>
   );

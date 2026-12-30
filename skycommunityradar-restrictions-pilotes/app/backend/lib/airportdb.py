@@ -34,7 +34,7 @@ async def fetch_airport(icao: str) -> dict[str, Any] | None:
     if hit and now - hit[0] < _TTL:
         return hit[1]
     if not AIRPORT_DB_TOKEN:
-        log.debug("AIRPORT_DB_TOKEN absent — AirportDB ignoré pour %s", code)
+        log.debug("AIRPORT_DB_TOKEN absent - AirportDB ignoré pour %s", code)
         return None
     url = f"{_BASE}/{code}"
     try:

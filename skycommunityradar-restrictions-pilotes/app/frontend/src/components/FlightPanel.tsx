@@ -85,7 +85,7 @@ export default function FlightPanel({
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-2 text-sm" data-testid="flight-pay">
             <span className="font-semibold">{tr("Salaire de ce vol")}</span><span className="text-xs text-muted-foreground">{trServer(f.company.pay.grade)}</span>
             <Money n={f.company.pay.salary} className="ml-auto text-emerald-300" />
-            <span className="w-full text-xs text-muted-foreground">{f.company.pay.income ? tr("{0} min avec un contrôleur", [f.company.pay.minutes ?? 0]) : f.company.pay.short ? tr("Vol trop court par rapport au plan : pas de crédits.") : tr("Vol sans contrôleur : les heures comptent, mais pas de crédits.")}</span>
+            <span className="w-full text-xs text-muted-foreground">{f.company.pay.income ? [tr("{0} min avec un contrôleur", [f.company.pay.minutes ?? 0]), f.company.pay.extra && tr("Beaucoup d'heures cette semaine : une partie est payée moins.")].filter(Boolean).join(" · ") : f.company.pay.short ? tr("Vol trop court par rapport au plan : pas de crédits.") : tr("Vol sans contrôleur : les heures comptent, mais pas de crédits.")}</span>
           </div>
         )}
         {f.company && !f.company.pay && f.company.controlled_min != null && f.phase !== "termine" && (

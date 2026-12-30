@@ -19,7 +19,7 @@ from lib.db import db
 from lib.engine import aware, utcnow
 from lib.events import log_event
 from lib.hours import add_atc_time
-from lib import atc_levels, atc_week, discord_bot_client, early_close
+from lib import atc_levels, atc_pay, atc_week, discord_bot_client, early_close
 
 HANDOVER_S = 120
 # after a restart of the site nobody has been able to give a sign of life: the open pages get this time to come back
@@ -65,16 +65,18 @@ def _below(kind: str) -> tuple[str, ...]:
     return AIRPORT_ORDER[AIRPORT_ORDER.index(kind) + 1:] if kind in AIRPORT_ORDER else ()
 
 
-async def close_positions(docs: list[dict], reason: str, actor: dict | None) -> None:
-    """Frees the given positions immediately and opens the handovers they require."""
+async def close_positions(docs: list[dict], reason: str, actor: dict | None) -> list[dict]:
+    """Frees the given positions immediately and opens the handovers they require. Returns the sessions paid (lib/atc_pay)."""
+    paid = []
     now = utcnow()
     closing = {d["id"] for d in docs}
     # highest first (APP, TWR, GND, then CTR) so the positions below are still there to receive the handover
     docs = sorted(docs, key=lambda d: AIRPORT_ORDER.index(d["type"]) if d["type"] in AIRPORT_ORDER else 9)
     for d in docs:
-        res = await db.atc_positions.delete_one({"id": d["id"]})
-        if not res.deleted_count:
+        last = await db.atc_positions.find_one_and_delete({"id": d["id"]}, {"_id": 0})
+        if not last:
             continue  # already closed by a concurrent request
+        d = {**d, **{k: last[k] for k in ("traffic", *atc_pay.KEPT) if last.get(k)}}  # up to this second
         # opened by itself at the time of a pre-opening, and its controller never came: no activity, no session, no report
         absent = reason == "connexion" and bool(d.get("auto")) and aware(d["last_seen"]) <= aware(d["opened_at"])
         # activity on the network (lib/activity): the controller was on position until now
@@ -84,13 +86,16 @@ async def close_positions(docs: list[dict], reason: str, actor: dict | None) -> 
         end = min(now, aware(d["last_seen"]) or now) if reason == "connexion" else now
         if not absent:
             await add_atc_time(d["user_id"], d["opened_at"], end)
+            excused = bool(RESTART_S) and end < _started_at  # the site itself was down
+            if p := await atc_pay.settle({**d, "excused": excused}, reason, actor, now, end):
+                paid.append(p)
             await atc_levels.add_session(d, end)
             await atc_week.opened(d, end)
         else:
             await db.preopenings.update_one({"user_id": d["user_id"], "callsign": d["callsign"], "status": "ouverte", "opened_at": d["opened_at"]},
                                             {"$set": {"status": "expiree"}})
         if reason == "connexion" and not absent:
-            await db.users.update_one({"id": d["user_id"]}, {"$set": {"atc_lost": await early_close.lost(d, now, end, bool(RESTART_S) and end < _started_at)}})
+            await db.users.update_one({"id": d["user_id"]}, {"$set": {"atc_lost": await early_close.lost(d, now, end, excused)}})
         who = actor or {"id": d["user_id"], "display_name": d["controller"], "role": "atc"}
         label = ("Fermeture de position ATC" if reason == "fermeture"
                  else "Position ATC fermée (relève : le contrôleur passe sur la position reprise)" if reason == "releve"
@@ -132,6 +137,7 @@ async def close_positions(docs: list[dict], reason: str, actor: dict | None) -> 
                               "created_at": now, "deadline": now + timedelta(seconds=HANDOVER_S)}},
                     upsert=True)
             break
+    return paid
 
 
 def handover_rank(h: dict) -> int:
@@ -189,7 +195,7 @@ async def accept_handover(h: dict, automatic: bool) -> dict | None:
            "radius_nm": {"APP": 30.0, "TWR": 8.0, "GND": 3.0}.get(h["position"], 0.0), "fir_id": None,
            "tracon_id": tracon_id_for(h["airport"]) if h["position"] == "APP" else None,
            "languages": holder.get("languages"), "opened_at": now, "last_seen": now,
-           "since": holder.get("since") or holder["opened_at"], "traffic": holder.get("traffic") or [], "mine": now}
+           "since": holder.get("since") or holder["opened_at"], "traffic": holder.get("traffic") or [], "mine": now, **atc_pay.carried(holder)}
     u = await db.users.find_one({"id": holder["user_id"]}, {"_id": 0, "id": 1, "display_name": 1, "discord_id": 1})
     actor = {"id": holder["user_id"], "display_name": holder["controller"], "role": "atc",
              "discord_id": (u or {}).get("discord_id")}

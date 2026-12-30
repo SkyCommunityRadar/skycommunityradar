@@ -35,7 +35,7 @@ const PROC: { k: ProcField; label: string; ph: string; max: number }[] = [
 ];
 const num = (v: string) => (v.trim() === "" ? null : Number(v));
 /** FT values are shown "5000 FT", FL values "FL060": the unit is never implicit. */
-export const fmtAltUnit = (v: number | null, u: AltUnit) => (v == null ? "—" : u === "FL" ? `FL${String(v).padStart(3, "0")}` : `${v} FT`);
+export const fmtAltUnit = (v: number | null, u: AltUnit) => (v == null ? "-" : u === "FL" ? `FL${String(v).padStart(3, "0")}` : `${v} FT`);
 
 type NumField = "squawk" | "initial_alt" | "cruise_fl" | "approach_alt";
 const FIELDS: { k: NumField; label: string; ph: string; max: number; unit?: "initial_alt_unit" | "approach_alt_unit" }[] = [
@@ -118,8 +118,8 @@ function StripCard({ s, selected, onSelect }: { s: Strip; selected: boolean; onS
           </div>
           <div className="flex min-w-0 flex-col border-l border-border">
             <div className="flex-1 px-1.5 py-1.5">
-              {line("SID", s.sid ?? "—", `strip-sid-${id}`)}
-              {line("STAR", s.star ?? "—", `strip-star-${id}`)}
+              {line("SID", s.sid ?? "-", `strip-sid-${id}`)}
+              {line("STAR", s.star ?? "-", `strip-star-${id}`)}
             </div>
             <div className="border-t border-border px-1.5 py-1">
               <div className="text-[9px] font-semibold text-muted-foreground">{tr("CONTRÔLE")}</div>
@@ -127,7 +127,7 @@ function StripCard({ s, selected, onSelect }: { s: Strip; selected: boolean; onS
             </div>
           </div>
           <div className={cell}>
-            {line("XPDR", s.squawk ?? "—", `strip-squawk-${id}`, true)}
+            {line("XPDR", s.squawk ?? "-", `strip-squawk-${id}`, true)}
             {line("CRZ", fmtAltUnit(s.cruise_fl, "FL"), `strip-cruise-${id}`)}
             {line("MONT.", fmtAltUnit(s.initial_alt, s.initial_alt_unit), `strip-initial-${id}`)}
             {line("APP", fmtAltUnit(s.approach_alt, s.approach_alt_unit), `strip-approach-${id}`)}
@@ -135,11 +135,11 @@ function StripCard({ s, selected, onSelect }: { s: Strip; selected: boolean; onS
           <div className="flex min-w-0 flex-col border-l border-border text-center">
             <div className="flex-1 px-0.5 py-1.5">
               <div className="whitespace-nowrap text-[9px] tracking-tighter font-semibold text-muted-foreground">{tr("PISTE DEP")}</div>
-              <div className="text-[13px] font-bold leading-tight" data-testid={`strip-dep-rwy-${id}`}>{s.dep_rwy ?? "—"}</div>
+              <div className="text-[13px] font-bold leading-tight" data-testid={`strip-dep-rwy-${id}`}>{s.dep_rwy ?? "-"}</div>
             </div>
             <div className="flex-1 border-t border-border px-0.5 py-1.5">
               <div className="whitespace-nowrap text-[9px] tracking-tighter font-semibold text-muted-foreground">{tr("PISTE ARR")}</div>
-              <div className="text-[13px] font-bold leading-tight" data-testid={`strip-arr-rwy-${id}`}>{s.arr_rwy ?? "—"}</div>
+              <div className="text-[13px] font-bold leading-tight" data-testid={`strip-arr-rwy-${id}`}>{s.arr_rwy ?? "-"}</div>
             </div>
           </div>
         </button>

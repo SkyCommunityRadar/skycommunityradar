@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 import os
 
-from lib import planning_order
+from lib import ledger, planning_order
 from lib.auth import is_creator, require
 from lib.discord_roles import access_of, roles_with_bot, store_roles
 from lib.db import db
@@ -92,7 +92,7 @@ async def patch_user(user_id: str, body: AdminUserPatch, user: dict = Depends(re
     if revoke:
         await _release(target, user, None if {**target, **upd}.get("disabled") else upd["banned_until"])
     await log_event("admin", "Modification d'un utilisateur", user, None,
-                    f"{target['display_name']} : " + ", ".join(labels) + (f" — {upd['ban_reason']}" if upd.get("ban_reason") else ""))
+                    f"{target['display_name']} : " + ", ".join(labels) + (f" - {upd['ban_reason']}" if upd.get("ban_reason") else ""))
     return _out({**target, **upd})
 
 
@@ -175,7 +175,7 @@ async def delete_user(user_id: str, user: dict = Depends(require("admin:users"))
     if (why := _why_not_deletable(u, user)):
         raise HTTPException(400 if u["id"] == user["id"] else 403, why)
     n = await _delete_user(u, user)
-    await log_event("admin", "Profil supprimé", user, None, f"{u['display_name']} — {count(n, 'vol supprimé', 'vols supprimés')}")
+    await log_event("admin", "Profil supprimé", user, None, f"{u['display_name']} - {count(n, 'vol supprimé', 'vols supprimés')}")
     return {"ok": True}
 
 
@@ -225,7 +225,7 @@ async def suspend_users(body: SuspendIn, user: dict = Depends(require("admin:use
     if done:
         one, many = ("membre suspendu", "membres suspendus") if until else ("membre", "membres")
         what = f" {body.hours} h" if until else " : suspension levée"
-        await log_event("admin", count(len(done), one, many) + what, user, None, ", ".join(done) + (f" — {reason}" if until and reason else ""))
+        await log_event("admin", count(len(done), one, many) + what, user, None, ", ".join(done) + (f" - {reason}" if until and reason else ""))
     return {"done": len(done), "skipped": skipped}
 
 
@@ -239,6 +239,15 @@ async def delete_flights(body: IdsIn, user: dict = Depends(require("admin:flight
     return {"deleted": len(docs), "skipped": []}
 
 
+# ---------- credits of the members ----------
+
+@router.get("/credits")
+async def credits_history(user_id: str | None = Query(None, max_length=60), q: str = Query("", max_length=60), kind: str | None = Query(None, max_length=20),
+                          skip: int = Query(0, ge=0, le=100_000), user: dict = Depends(require("admin:users"))):
+    """Movements of everybody's credits, or of one member (lib/ledger)."""
+    return await ledger.page(user_id, q, kind, skip)
+
+
 # ---------- remise à zéro (créateur seulement) ----------
 
 RESET_PHRASE = "REMISE A ZERO"
@@ -247,7 +256,7 @@ RESET_PHRASE = "REMISE A ZERO"
 RESET_COLLECTIONS = ("flights", "reviews", "review_snoozes", "review_dismissals", "atc_handovers", "reports",
                      "planning", "planning_requests", "absences", "preopenings", "announcements", "simbrief_drafts",
                      "events", "flight_tracks", "companies", "company_members", "company_aircraft",
-                     "company_money", "community_events", "event_signups", "atc_sessions")
+                     "company_money", "community_events", "event_signups", "atc_sessions", "rank_days", "shop_releases")
 
 
 class ResetIn(BaseModel):
@@ -271,7 +280,7 @@ async def reset_site(body: ResetIn, user: dict = Depends(require("admin:users"))
     await db.atc_positions.delete_many({})
     await db.notepad_pages.delete_many({"user_id": {"$ne": user["id"]}})  # personal notes of the deleted accounts
     await db.users.update_one({"id": user["id"]}, {"$set": {"atc_seconds": 0}, "$unset": {"inactivity": "", "badges": "", "badges_seen_at": "", "atc_seconds_before": "", "atc_counted_until": "",
-                                                                                        "wallet": "", "bonus": "", "badges_paid": "", "badges_gain": "", "items": "", "style": "", "atc_level": "", "atc_practice": ""}})
+                                                                                        "wallet": "", "bonus": "", "badges_paid": "", "badges_gain": "", "items": "", "style": "", "paid_orders": "", "atc_level": "", "atc_practice": "", "atc_last_pay": "", "atc_lost": ""}})
     await log_event("admin", "Remise à zéro du site", user, None,
                     f"Comptes supprimés : {counts['comptes']}, vols supprimés : {counts['flights']}")
     return counts

@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from pymongo.errors import DuplicateKeyError
 
-from lib import atc_levels, atc_week, badges, companies, meetings, planning_order, review_watch, shop
+from lib import atc_levels, atc_pay, atc_week, badges, companies, meetings, planning_order, rank_bonus, review_watch, shop
 from lib.auth import is_creator, require
 from lib.db import db, set_world, world
 from lib.discord_roles import access_of, held_roles
@@ -283,7 +283,7 @@ async def my_notifications(user: dict = Depends(require("flight:read"))):
             items.append({
                 "id": f"review-{i.flight_id}-{i.target_id}",
                 "kind": "review",
-                "title": f"Avis à laisser — {i.callsign}",
+                "title": f"Avis à laisser - {i.callsign}",
                 "body": f"{i.target_name} ({'contrôleur' if i.target_role == 'atc' else 'pilote'}) · avant le "
                         f"{i.deadline.strftime('%d/%m à %H:%M')} UTC",
                 "at": i.at,
@@ -298,7 +298,7 @@ async def my_notifications(user: dict = Depends(require("flight:read"))):
                                     "decided_at": {"$gte": utcnow() - timedelta(days=30)}}, {"_id": 0}).sort("decided_at", -1).limit(10):
         comment = " ".join((r.get("comment") or "").split())
         items.append({"id": f"review-received-{r['id']}", "kind": "review_received", "title": "Nouvel avis reçu",
-                      "body": f"{r['author_name']} · vol {r['callsign']} · {r['rating']}/5" + (f" — « {comment} »" if comment else ""),
+                      "body": f"{r['author_name']} · vol {r['callsign']} · {r['rating']}/5" + (f" - « {comment} »" if comment else ""),
                       "at": r["decided_at"], "href": f"/pilotes/{user['id']}"})
     if world() is None:  # rien de réel dans l'espace de formation
         items += badges.notifications(user)
@@ -311,6 +311,9 @@ async def my_notifications(user: dict = Depends(require("flight:read"))):
         items += await companies.notifications(user)
         items += await meetings.notifications(user)
         items += await atc_levels.notifications(user)
+        items += await atc_pay.notifications(user)
+        items += await rank_bonus.notifications(user)
+        items += await shop.notifications()
         items += await atc_week.notifications(user)
         items += await planning_order.notifications(user)
     # signalements : reçus, clôturés (avec le mot de clôture), à traiter pour les responsables
@@ -322,7 +325,7 @@ async def my_notifications(user: dict = Depends(require("flight:read"))):
             items.append({
                 "id": f"freq-{pos.get('id') or pos.get('callsign')}",
                 "kind": "frequency",
-                "title": f"Fréquence ouverte — {pos.get('callsign') or pos.get('airport')}",
+                "title": f"Fréquence ouverte - {pos.get('callsign') or pos.get('airport')}",
                 "body": " · ".join(str(v) for v in (pos.get("airport"), pos.get("frequency"), pos.get("type")) if v),
                 "at": pos.get("opened_at") or pos.get("updated_at"),
                 "href": "/",

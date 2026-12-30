@@ -78,7 +78,7 @@ export const pointName = (ident: string) => (/^RW\d\d/.test(ident) ? tr("piste {
 
 /** To the nearest 100 ft like on a radar, in flight level above 5 000 ft: the same everywhere on the site. */
 export function fmtAlt(ft: number | null): string {
-  if (ft == null) return "—";
+  if (ft == null) return "-";
   const r = Math.max(1, Math.round(ft / 100)) * 100;
   return r > 5000 ? `FL${String(r / 100).padStart(3, "0")}` : `${r.toLocaleString(locale())} ft`;
 }

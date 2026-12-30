@@ -35,7 +35,7 @@ export default function GatesEditor({ flight: f }: { flight: FlightDetail }) {
         <div className="space-y-1">
           <div className="text-muted-foreground">{tr("Poste départ ({0})", [f.departure])}</div>
           {depLocked ? (
-            <div className="font-mono text-sm" data-testid="gate-dep-locked">{f.dep_gate?.ref ?? "—"}</div>
+            <div className="font-mono text-sm" data-testid="gate-dep-locked">{f.dep_gate?.ref ?? "-"}</div>
           ) : (
             <GatePicker icao={f.departure} value={dep} onChange={setDep} testId="gate-dep-input" />
           )}
@@ -44,7 +44,7 @@ export default function GatesEditor({ flight: f }: { flight: FlightDetail }) {
         <div className="space-y-1">
           <div className="text-muted-foreground">{tr("Poste arrivée ({0})", [f.arrival])}</div>
           {arrLocked ? (
-            <div className="font-mono text-sm" data-testid="gate-arr-locked">{f.arr_gate?.ref ?? "—"}</div>
+            <div className="font-mono text-sm" data-testid="gate-arr-locked">{f.arr_gate?.ref ?? "-"}</div>
           ) : (
             <GatePicker icao={f.arrival} value={arr} onChange={setArr} testId="gate-arr-input" />
           )}

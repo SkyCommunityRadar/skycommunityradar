@@ -65,7 +65,9 @@ async def lost(doc: dict, at: datetime, end: datetime, excused: bool) -> dict:
     e = await early(doc, user, end) if user else None
     return {"early": {"id": doc["id"], "end": end, **e} if e else None,
             "callsign": doc["callsign"], "since": doc.get("since") or doc["opened_at"], "traffic": doc.get("traffic") or [],
-            "mine": doc.get("mine") or doc["opened_at"], "at": at}
+            "mine": doc.get("mine") or doc["opened_at"], "at": at,
+            # too early to be paid: what was earned waits for the frequency to come back (lib/atc_pay)
+            "pay": {k: doc[k] for k in ("pay_s", "pay_flights") if doc.get(k)} if e else {}}
 
 
 async def resume(user_id: str, callsign: str, now: datetime) -> dict:
@@ -74,7 +76,7 @@ async def resume(user_id: str, callsign: str, now: datetime) -> dict:
     u = await db.users.find_one_and_update({"id": user_id}, {"$unset": {"atc_lost": ""}}, {"_id": 0, "atc_lost": 1})
     old = (u or {}).get("atc_lost")
     if old and old["callsign"] == callsign and now - aware(old["at"]) <= BACK_WITHIN:
-        return {"since": old["since"], "traffic": old["traffic"], "mine": old.get("mine") or old["since"]}
+        return {"since": old["since"], "traffic": old["traffic"], "mine": old.get("mine") or old["since"], **(old.get("pay") or {})}
     if old:
         await _not_back(user_id, old)  # another frequency, or too late
     return {"since": now, "traffic": [], "mine": now}

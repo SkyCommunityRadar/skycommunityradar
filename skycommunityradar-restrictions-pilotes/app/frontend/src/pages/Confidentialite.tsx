@@ -34,6 +34,7 @@ export default function Confidentialite() {
             <li><b>{tr("Votre activité sur le radar")}</b>{" "}{tr(": vols créés et leur historique, temps passé en position ATC, vols contrôlés, avis donnés et reçus, disponibilités au planning. Ces informations alimentent le radar, l'historique et le classement.")}</li>
             <li><b>{tr("Votre suivi d'activité")}</b>{" "}{tr(": date de votre dernier vol et de votre dernière position ATC, et les absences que vous déclarez (dates et motif). Elle sert à la règle d'inactivité de la communauté (accès suspendu après une longue absence, puis réactivé à la demande) et n'est visible que par vous, le Responsable Pilotes, le Responsable ATC et les administrateurs.")}</li>
             <li><b>{tr("Votre vie dans la communauté")}</b>{" "}{tr(": compagnie virtuelle, salaires et primes en crédits fictifs, badges, articles de la boutique, inscriptions aux événements.")}</li>
+            <li><b>{tr("Vos achats en euros")}</b>{" "}{tr(": article, prix, date et numéro de commande. Votre carte bancaire n'arrive jamais chez nous.")}</li>
             <li><b>{tr("Votre bloc-notes")}</b>{" "}{tr(": les pages que vous écrivez sont enregistrées sur votre compte. Aucun membre ne peut les lire depuis le site, administrateurs compris.")}</li>
             <li><b>{tr("Un journal technique")}</b>{" "}{tr("des actions (qui a fait quoi et quand), pour la modération et la sécurité.")}</li>
           </ul>
@@ -41,7 +42,7 @@ export default function Confidentialite() {
         </S>
 
         <S title={tr("Ce qui est visible par les autres membres")}>
-          <p>{tr("Votre nom affiché, votre avatar, votre niveau, vos statistiques (heures, vols), les avis validés, vos badges, votre compagnie, vos inscriptions aux événements et vos vols sur le radar. Vos crédits ne sont visibles que par vous ; votre CEO et les administrateurs voient ce que la compagnie vous a versé. Rien n'est visible sans être connecté avec un compte du serveur Discord SkyCommunity.")}</p>
+          <p>{tr("Votre nom affiché, votre avatar, votre niveau, vos statistiques (heures, vols), les avis validés, vos badges, votre compagnie, vos inscriptions aux événements et vos vols sur le radar. Vos crédits et leur historique ne sont visibles que par vous et par les administrateurs ; votre CEO voit ce que la compagnie vous a versé. Rien n'est visible sans être connecté avec un compte du serveur Discord SkyCommunity.")}</p>
         </S>
 
         <S title={tr("Cookies")}>
@@ -53,13 +54,14 @@ export default function Confidentialite() {
           <ul className="list-disc space-y-1 pl-5">
             <li><b>{tr("Discord")}</b>{" "}{tr(": connexion et lecture de vos rôles sur le serveur.")}</li>
             <li><b>{tr("SimBrief (Navigraph)")}</b>{" "}{tr(": récupération de votre dernier plan de vol, uniquement quand vous l'importez.")}</li>
+            <li><b>{tr("Stripe")}</b>{" "}{tr(": paiement des achats en euros, uniquement si vous achetez. Stripe reçoit les informations que vous tapez sur sa page de paiement.")}</li>
             <li><b>{tr("OpenFreeMap / OpenStreetMap (ou Esri en secours)")}</b>{" "}{tr(": fonds de carte et plans des aéroports. Votre navigateur télécharge les images de carte directement chez eux (comme sur n'importe quel site avec une carte).")}</li>
           </ul>
           <p>{tr("Vos données ne sont")}{" "}<b>{tr("jamais vendues")}</b>{" "}{tr("ni utilisées pour de la publicité.")}</p>
         </S>
 
         <S title={tr("Combien de temps ?")}>
-          <p>{tr("Tant que votre compte existe. Les adresses IP servent seulement à bloquer les abus (trop de requêtes) et ne sont gardées que quelques minutes en mémoire, jamais enregistrées. Les sauvegardes quotidiennes de la base sont conservées deux semaines puis remplacées.")}</p>
+          <p>{tr("Tant que votre compte existe. Les adresses IP servent seulement à bloquer les abus (trop de requêtes) et ne sont gardées que quelques minutes en mémoire, jamais enregistrées. Les sauvegardes quotidiennes de la base sont conservées deux semaines puis remplacées.")}{" "}{tr("Les commandes payées en euros sont gardées 10 ans, comme la loi le demande pour la comptabilité, même après la suppression du compte.")}</p>
         </S>
 
         <S title={tr("Vos droits")}>

@@ -433,6 +433,21 @@ html[data-theme="paques"] [data-testid="sidebar"] a[aria-current="page"]::before
   .sc-pop, .sc-ring { animation: none; }
 }
 }
+/* what is bought in the shop: colours of a name that flow, frames that live (components/Frames) */
+@keyframes sc-sheen { 0%, 25% { background-position: 170% 0, center; } 75%, 100% { background-position: -70% 0, center; } }
+@keyframes sc-name { to { background-position: -300% 0; } }
+.sf-spin { animation: sf-spin 26s linear infinite; } .sf-quick { animation-duration: 7s; }
+.sf-twinkle { animation: theme-twinkle 2.6s ease-in-out infinite; } .sf-d1 { animation-delay: -0.9s; } .sf-d2 { animation-delay: -1.7s; }
+.sf-glow { animation: sf-glow 3.4s ease-in-out infinite; }
+.sf-flash { animation: sf-flash 4.2s linear infinite; }
+.sf-orbit { transform: translate(43.8px, 11.3px); animation: sf-orbit 9s ease-in-out infinite alternate; }
+@keyframes sf-spin { to { transform: rotate(360deg); } }
+@keyframes sf-glow { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+@keyframes sf-flash { 0%, 58%, 66%, 100% { opacity: 0; } 60% { opacity: 1; } 62% { opacity: 0.2; } 64% { opacity: 0.9; } }
+@keyframes sf-orbit { 0% { transform: translate(-53.7px, 8px); } 25% { transform: translate(-31px, 13.9px); } 50% { transform: translate(0, 16px); } 75% { transform: translate(31px, 13.9px); } 100% { transform: translate(53.7px, 8px); } }
+.sf-still .sf-flash { opacity: 0; }
+.sf-still * { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .sf-spin, .sf-twinkle, .sf-glow, .sf-flash, .sf-orbit, [style*="sc-name"], [style*="sc-sheen"] { animation: none !important; } .sf-flash { opacity: 0; } }
 .place-ghost { pointer-events: none; }
 /* place proposed by the controller, waiting for the pilot */
 .move-ghost { pointer-events: none; }

@@ -110,6 +110,8 @@ class Holding(BaseModel):
     ref: str
     lat: float
     lon: float
+    rwy: list[str] = []  # runways it leads to, as written on the map (« 13L/31R »)
+    auto: bool = False  # name of its taxiway: none on the map
 
 
 class GroundLine(BaseModel):

@@ -44,7 +44,7 @@ function useDebounced<T>(v: T, ms = 350) {
   return x;
 }
 
-/** Availability form — used to publish a new one, or to request a change of a published one. */
+/** Availability form - used to publish a new one, or to request a change of a published one. */
 function SlotForm({ slotId, initial, submitLabel, busy, onSubmit, onCancel, withReason, lateWeeks }: {
   slotId?: string; // the availability being changed
   initial?: Partial<PlanningIn>;
@@ -273,7 +273,7 @@ function RequestsPanel({ lead }: { lead: boolean }) {
           <ul className="mt-2 space-y-1.5">
             {decided.data!.slice(0, 20).map((r) => (
               <li key={r.id} className="rounded-md bg-background/50 px-2 py-1.5" data-testid={`planning-decided-${r.id}`}>
-                <b className="font-mono">{r.callsign}</b> · {r.requested_by} —{" "}
+                <b className="font-mono">{r.callsign}</b> · {r.requested_by} -{" "}
                 <span className={r.status === "accepted" ? "text-emerald-300" : "text-red-300"}>{r.status === "accepted" ? tr("acceptée") : tr("refusée")}</span>{" "}{tr("par")}{" "}
                 <b>{r.decided_by}</b>
                 {r.decided_at && <>{" "}{tr("le {0}", [fmtDateTime(r.decided_at)])}</>}
@@ -300,7 +300,7 @@ function atHome(s: PlanningSlot): string | null {
   if (a.getTimezoneOffset() === 0 && b.getTimezoneOffset() === 0) return null;
   const hm = (d: Date) => d.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
   const other = a.getDate() !== Number(s.date.slice(8));
-  return tr("{0} chez vous", [`${other ? `${a.toLocaleDateString(locale(), { weekday: "short", day: "numeric" })} · ` : ""}${hm(a)} – ${hm(b)}`]);
+  return tr("{0} chez vous", [`${other ? `${a.toLocaleDateString(locale(), { weekday: "short", day: "numeric" })} · ` : ""}${hm(a)} - ${hm(b)}`]);
 }
 
 /** One announced opening: when first, then who and where. A click shows the details and the actions. */
@@ -333,7 +333,7 @@ function SlotRow({ s, me, now, onChanged }: { s: PlanningSlot; me: User; now: nu
     <motion.div layout="position" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className={cn("rounded-lg border transition-colors duration-150", open ? "border-border bg-background/60" : "border-transparent hover:bg-background/50")} data-testid={`planning-slot-${s.callsign}`}>
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className={cn("flex w-full flex-wrap items-center gap-x-5 gap-y-2 px-2 py-2 text-left", over && "opacity-55")}>
         <span className="w-full leading-tight sm:w-48 sm:shrink-0" data-testid={`planning-hours-${s.callsign}`}>
-          <span className="block whitespace-nowrap font-mono text-base font-bold">{s.start} – {s.end}{" "}<span className="text-xs font-semibold text-muted-foreground">UTC</span></span>
+          <span className="block whitespace-nowrap font-mono text-base font-bold">{s.start} - {s.end}{" "}<span className="text-xs font-semibold text-muted-foreground">UTC</span></span>
           {home && <span className="mt-0.5 block text-xs text-muted-foreground">{home}</span>}
         </span>
         <span className="flex min-w-0 flex-1 items-center gap-2.5">
@@ -351,7 +351,7 @@ function SlotRow({ s, me, now, onChanged }: { s: PlanningSlot; me: User; now: nu
       {open && (
         <div className="space-y-3 border-t border-border px-3 py-3 text-sm">
           <dl className="flex flex-wrap gap-x-8 gap-y-2">
-            {[[tr("Lieu"), s.name ?? s.icao], [tr("Fréquence"), s.frequency], [tr("Horaire"), `${s.start} – ${s.end} UTC${home ? ` (${home})` : ""}`], [tr("Contrôleur"), s.controller]].map(([k, v]) => (
+            {[[tr("Lieu"), s.name ?? s.icao], [tr("Fréquence"), s.frequency], [tr("Horaire"), `${s.start} - ${s.end} UTC${home ? ` (${home})` : ""}`], [tr("Contrôleur"), s.controller]].map(([k, v]) => (
               <div key={k}><dt className="text-xs text-muted-foreground">{k}</dt><dd className="font-semibold">{v}</dd></div>
             ))}
           </dl>
@@ -464,7 +464,7 @@ function Outlook({ slots }: { slots: PlanningSlot[] }) {
   const hours = slots.reduce((n, s) => n + toH(s.end) - toH(s.start), 0);
   const tiles: [typeof Clock, string, string, string][] = [
     [Radio, tr("Prévu en ce moment"), now.length ? now.map((s) => s.callsign).join(" · ") : tr("Personne"), now.length ? tr("jusqu'à {0} UTC", [now.map((s) => s.end).sort().at(-1)]) : tr("Aucune ouverture annoncée à cette heure")],
-    [Clock, tr("Prochaine ouverture"), next ? next.callsign : "—", next ? `${next.date === today ? tr("Aujourd'hui") : label(next.date)} · ${next.start} – ${next.end} UTC · ${next.controller}` : tr("Rien d'annoncé")],
+    [Clock, tr("Prochaine ouverture"), next ? next.callsign : "-", next ? `${next.date === today ? tr("Aujourd'hui") : label(next.date)} · ${next.start} - ${next.end} UTC · ${next.controller}` : tr("Rien d'annoncé")],
     [CalendarDays, tr("Cette semaine"), tr(slots.length > 1 ? "{0} ouvertures" : "{0} ouverture", [slots.length]), tr("{0} de contrôle annoncées", [inWords(hours)])],
   ];
   return (

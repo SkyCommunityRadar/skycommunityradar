@@ -269,6 +269,7 @@ function RadarView({ user, mode }: { user: User; mode: UiMode }) {
           draftPoints={ed.draftPoints}
           onMapClick={ed.onMapClick}
           onHoldingClick={ed.onHoldingClick}
+          holdingFor={selected ? { icao: selected.departure, rwy: selected.dep_rwy ?? null } : null}
           onTaxiwayClick={ed.onTaxiwayClick}
           onGateClick={ed.onGateClick}
           selectedHolding={ed.editingKind === "taxi_out" || ed.mode === "reject_hold" ? ed.destination : selected?.holding_point}

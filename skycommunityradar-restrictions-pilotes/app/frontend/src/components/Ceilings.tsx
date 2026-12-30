@@ -29,7 +29,7 @@ function Row({ c, page }: { c: Ceiling; page: CeilingPage }) {
         <p className="flex items-center gap-2 font-mono text-sm font-semibold">{c.icao}{c.open && <span className="rounded border border-emerald-400/40 px-1.5 font-sans text-[11px] text-emerald-300">{tr("Ouverte")}</span>}</p>
         <p className="truncate text-xs text-muted-foreground" title={c.name}>{c.name}</p>
         <p className={cn("text-xs", c.source === "admin" ? "text-amber-200" : "text-muted-foreground")}>
-          {c.source === "admin" ? tr("Modifié par {0} · au départ FL {1}", [c.by ?? "—", origin]) : c.source === "publie" ? tr("Plafond connu") : tr("Plafond inconnu : FL {0} par défaut", [page.default])}
+          {c.source === "admin" ? tr("Modifié par {0} · au départ FL {1}", [c.by ?? "-", origin]) : c.source === "publie" ? tr("Plafond connu") : tr("Plafond inconnu : FL {0} par défaut", [page.default])}
         </p>
       </div>
       <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (valid && n !== c.fl) save.mutate(n); }}>

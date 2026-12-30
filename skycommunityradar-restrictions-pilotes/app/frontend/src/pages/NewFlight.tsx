@@ -58,7 +58,7 @@ function Plan({ p }: { p: SimbriefPreview }) {
   const end = (icao: string, rwy: string | null, right?: boolean) => (
     <div className={cn("shrink-0 font-mono leading-tight", right && "text-right")}>
       <p className="text-2xl font-bold">{icao}</p>
-      <p className="mt-1 text-xs text-muted-foreground">{rwy ? tr("Piste {0}", [rwy]) : "—"}</p>
+      <p className="mt-1 text-xs text-muted-foreground">{rwy ? tr("Piste {0}", [rwy]) : "-"}</p>
     </div>
   );
   const facts: [string, string][] = [

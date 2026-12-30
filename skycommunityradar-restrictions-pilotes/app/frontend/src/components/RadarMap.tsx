@@ -42,6 +42,8 @@ if (glProto && !glProto.__guarded) {
   };
 }
 import { PHASE_COLORS, PHASE_LABELS } from "@/lib/phases";
+import { holdsOf, inLine, joinPieces, sortUnnamedRunways } from "@/lib/runwayPieces";
+import { taxiLabels } from "@/lib/taxiLabels";
 import { mapStyle, MAP_THEMES, applyMapTheme } from "@/lib/mapStyle";
 import { smoothZoom } from "@/lib/smoothZoom";
 import { MapCanvas } from "@/lib/mapCanvas";
@@ -86,6 +88,8 @@ interface Props {
   onHoldingClick?: (icao: string, h: Holding) => void;
   /** Holding point recorded in the flight (drawn highlighted). */
   selectedHolding?: { ref: string | null; lat: number; lon: number } | null;
+  /** Departure of the flight whose holding point is chosen: only the points of this runway are proposed. */
+  holdingFor?: { icao: string; rwy: string | null } | null;
   onMapClick?: (lat: number, lon: number) => void;
   center?: [number, number];
   zoom?: number;
@@ -427,15 +431,11 @@ function runwayPieces(lines: GroundLine[]): GroundLine[] {
   const rwys = lines.filter((l) => l.kind === "runway");
   const named = rwys.filter((l) => l.name && l.path.length > 1);
   if (!named.length) return rwys;
-  return rwys.filter((l) => l.name || named.some((r) => {
-    const a = r.path[0], b = r.path[r.path.length - 1], k = Math.cos(rad(a[0]));
-    const x = (b[1] - a[1]) * k, y = b[0] - a[0], len = Math.hypot(x, y) || 1;
-    return l.path.every((q) => Math.abs((q[1] - a[1]) * k * y - (q[0] - a[0]) * x) / len < 0.0004);
-  }));
+  return rwys.filter((l) => l.name || named.some((r) => inLine(l.path, r.path, 45)));
 }
 
 /** Content signature of a prop: effects below redraw only when the DATA changes, not when the parent re-renders
- * (the radar polls every 2 s and every pan re-renders the page — redrawing the airports each time froze the map). */
+ * (the radar polls every 2 s and every pan re-renders the page - redrawing the airports each time froze the map). */
 const sig = (v: unknown) => JSON.stringify(v ?? null);
 const groundSig = (gs?: Ground[]) => (gs ?? []).map((g) => `${g.icao}:${g.fetched_at ?? ""}:${g.lines.length}:${g.gates.length}`).join("|");
 
@@ -465,6 +465,7 @@ export default function RadarMap(p: Props) {
     const z = m.getZoom();
     const on = cb.current.showGround !== false;
     const size = m.getSize();
+    const near = (250 * 2 ** z) / (156543.03 * Math.cos(rad(m.getCenter().lat))); // 250 m, in px
     const M = 120; // px around the screen, so that a small pan does not reveal unnamed stands
     const wanted: { l: GroundLabel; x: number; y: number; w: number }[] = [];
     if (on) {
@@ -480,6 +481,8 @@ export default function RadarMap(p: Props) {
     const keep = new Set<GroundLabel>();
     for (const b of wanted) {
       if (shown.some((o) => Math.abs(o.x - b.x) < (o.w + b.w) / 2 + 2 && Math.abs(o.y - b.y) < (o.l.dot && b.l.dot ? 18 : 15))) continue;
+      // a holding point already gives the name of this short taxiway
+      if (b.l.prio === 2 && shown.some((o) => o.l.prio < 2 && o.l.text === b.l.text && Math.hypot(o.x - b.x, o.y - b.y) < near)) continue;
       // nothing written under the aircraft parked at the stand of the flight (its own name is above it)
       if (shown.some((o) => o.l.dy && Math.abs(o.x - b.x) < 18 + b.w / 2 && Math.abs(o.y - o.l.dy - b.y) < 26)) continue;
       shown.push(b);
@@ -807,7 +810,7 @@ export default function RadarMap(p: Props) {
   useEffect(() => {
     if (!el.current || map.current) return;
     // Canvas renderer: hundreds of taxiways / stands / sectors are drawn on one canvas instead of one SVG
-    // element each — the main cause of slow panning and zooming.
+    // element each - the main cause of slow panning and zooming.
     const canvas = new MapCanvas({ padding: 0.5, tolerance: 4 });
     const m = L.map(el.current, {
       minZoom: 3, maxZoom: 19, maxBounds: [[-85, -400], [85, 400]], zoomControl: true, attributionControl: true, worldCopyJump: true,
@@ -847,6 +850,7 @@ export default function RadarMap(p: Props) {
         setBaseError(null);
         applyMapTheme(glMap, themeRef.current);
       });
+      sortUnnamedRunways(glMap);
       glRef.current = glMap;
     } catch {
       showFallback(tr("Votre navigateur ne peut pas afficher le fond vectoriel (WebGL désactivé). Fond de secours affiché."));
@@ -867,7 +871,7 @@ export default function RadarMap(p: Props) {
       if (m.hasLayer(layers.current.airports)) {
         for (const r of runways.current) {
           const mpp = (156543.03 * Math.cos((r.lat * Math.PI) / 180)) / 2 ** z;
-          r.line.setStyle({ weight: Math.max(3, Math.min(80, 45 / mpp)) });
+          r.line.setStyle({ weight: Math.max(3, 45 / mpp) });
         }
       }
       raiseOverlays();
@@ -1055,7 +1059,7 @@ export default function RadarMap(p: Props) {
     const a = layers.current.airports;
     const g = layers.current.graph;
     if (!a || !g) return;
-    // Ne pas effacer si la liste grounds est momentanément vide (re-fetch) — évite disparitions intermittentes
+    // Ne pas effacer si la liste grounds est momentanément vide (re-fetch) - évite disparitions intermittentes
     if (!(p.grounds?.length)) {
       return;
     }
@@ -1072,7 +1076,7 @@ export default function RadarMap(p: Props) {
       for (const ar of ap.areas ?? []) {
         L.polygon(ar.path as [number, number][], { stroke: false, fillColor: ar.kind === "terminal" ? ground.terminal : ground.apron, fillOpacity: 1, interactive: false }).addTo(a);
       }
-      const rwys = runwayPieces(ap.lines);
+      const rwys = joinPieces(runwayPieces(ap.lines));
       const taxis = ap.lines.filter((l) => l.kind !== "runway");
       for (const ln of taxis) {
         const lane = ln.kind === "taxilane";
@@ -1099,10 +1103,10 @@ export default function RadarMap(p: Props) {
           if (ln.name) pl.bindTooltip(esc(cleanTwyName(ln.name)), { sticky: true, direction: "top" });
         }
       }
-      for (const ln of rwys) {
-        const line = L.polyline(ln.path as [number, number][], { color: "#D3D9E2", weight: 12, opacity: 1, lineCap: "butt", interactive: false }).addTo(a);
+      for (const path of rwys) {
+        const line = L.polyline(path as [number, number][], { color: "#D3D9E2", weight: 12, opacity: 1, lineCap: "butt", lineJoin: "miter", interactive: false }).addTo(a);
         runways.current.push({ line, lat: ap.lat });
-        L.polyline(ln.path as [number, number][], { color: "#1B2130", weight: 1.5, dashArray: "14 12", opacity: 0.9, interactive: false }).addTo(a);
+        L.polyline(path as [number, number][], { color: "#1B2130", weight: 1.5, dashArray: "14 12", opacity: 0.9, interactive: false }).addTo(a);
       }
       // runway designators at both thresholds, oriented along the runway
       for (const r of runwayEnds(ap.lines)) {
@@ -1115,23 +1119,8 @@ export default function RadarMap(p: Props) {
           }),
         }).addTo(a);
       }
-      // Taxiway names: OSM cuts one taxiway into many small pieces, so naively labelling each piece stacks the same
-      // name dozens of times. Keep one label per stretch of taxiway (same name at least ~350 m apart), skip tiny
-      // pieces, and never put two labels on top of each other.
-      const mPerLat = 111_320, mPerLon = 111_320 * Math.cos((ap.lat * Math.PI) / 180);
-      const dist = (a: number[], b: number[]) => Math.hypot((a[0] - b[0]) * mPerLat, (a[1] - b[1]) * mPerLon);
-      const pathLen = (pts: number[][]) => pts.slice(1).reduce((s, q, i) => s + dist(pts[i], q), 0);
-      const placed: { name: string; at: number[] }[] = [];
-      const named = taxis
-        .filter((ln) => ln.name && ln.kind !== "taxilane" && ln.path.length >= 2)
-        .map((ln) => ({ ln, len: pathLen(ln.path) }))
-        .filter((x) => x.len >= 60)
-        .sort((a, b) => b.len - a.len); // longest pieces first: their labels are the most useful
-      for (const { ln } of named) {
-        const mid = ln.path[Math.floor(ln.path.length / 2)];
-        if (placed.some((p) => (p.name === ln.name && dist(p.at, mid) < 350) || dist(p.at, mid) < 70)) continue;
-        placed.push({ name: ln.name!, at: mid });
-        addLabel({ text: cleanTwyName(ln.name!), cls: "twy-label", ll: L.latLng(mid[0], mid[1]), prio: 2, minZoom: TWY_LABEL_ZOOM });
+      for (const t of taxiLabels(ap.lines, ap.lat, cleanTwyName)) {
+        addLabel({ text: t.text, cls: "twy-label", ll: L.latLng(t.lat, t.lon), prio: 2, minZoom: TWY_LABEL_ZOOM });
       }
       for (const gt of ap.gates) {
         const on = hl.includes(gt.ref) || hl.includes(`${ap.icao}/${gt.ref}`);
@@ -1149,7 +1138,12 @@ export default function RadarMap(p: Props) {
         mk.on("click", (e: L.LeafletMouseEvent) => pickGate(e.originalEvent));
         addLabel({ text: gt.ref, cls: on ? "stand-label stand-on" : "stand-label", ll: L.latLng(gt.lat, gt.lon), prio: on ? 0 : 3, minZoom: GROUND_DETAIL_ZOOM, dot: on ? undefined : mk, dotOn: false, dy: on ? -27 : 0 });
       }
-      for (const h of ap.holdings) {
+      // the holding points of the runway in use only (all of them when the runway is not known)
+      const holds = p.onHoldingClick && p.holdingFor?.icao === ap.icao ? holdsOf(ap.holdings, p.holdingFor.rwy) : ap.holdings;
+      const at = p.selectedHolding;
+      // chosen before the plan of the airport changed: still shown
+      const kept = at?.ref && p.holdingFor?.icao === ap.icao && !holds.some((h) => Math.abs(at.lat - h.lat) < 1e-5 && Math.abs(at.lon - h.lon) < 1e-5);
+      for (const h of kept ? [...holds, { ref: at.ref!, lat: at.lat, lon: at.lon }] : holds) {
         const sel = !!h.ref && !!p.selectedHolding && Math.abs(p.selectedHolding.lat - h.lat) < 1e-5 && Math.abs(p.selectedHolding.lon - h.lon) < 1e-5;
         // runway-named holding points ("24L/06R") stay small dots, except while the pilot is picking one
         const rwyNamed = !!h.ref && RWY_DESIG.test(h.ref.replace(/\s/g, ""));
@@ -1164,7 +1158,7 @@ export default function RadarMap(p: Props) {
             fillOpacity: sel ? 0.55 : 0.25, bubblingMouseEvents: false, interactive: !!p.onHoldingClick,
           }).addTo(g);
           if (p.onHoldingClick) {
-            hm.bindTooltip(`Point d'attente ${esc(h.ref)} — cliquer pour le choisir`, { direction: "top" });
+            hm.bindTooltip(`Point d'attente ${esc(h.ref)} - cliquer pour le choisir`, { direction: "top" });
             hm.on("click", () => cb.current.onHoldingClick?.(ap.icao, h));
           }
         }
@@ -1179,7 +1173,7 @@ export default function RadarMap(p: Props) {
     syncRef.current();
     // eslint-disable-next-line react-hooks/exhaustive-deps
     declutterRef.current();
-  }, [theme, groundSig(p.grounds), sig(p.highlightGates), sig(p.draftPoints), !!p.onHoldingClick, !!p.onTaxiwayClick, !!p.onGateClick, p.selectedHolding?.lat, p.selectedHolding?.lon]);
+  }, [theme, groundSig(p.grounds), sig(p.highlightGates), sig(p.draftPoints), !!p.onHoldingClick, !!p.onTaxiwayClick, !!p.onGateClick, p.selectedHolding?.lat, p.selectedHolding?.lon, p.holdingFor?.icao, p.holdingFor?.rwy]);
 
   // airspaces (VATSIM community data) + open SkyCommunity ATC positions
   useEffect(() => {

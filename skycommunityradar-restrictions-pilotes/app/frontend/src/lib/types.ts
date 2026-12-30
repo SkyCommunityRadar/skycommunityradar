@@ -1,5 +1,5 @@
 import type { Look } from "@/components/Style";
-// Hand-written mirrors of backend/models/schemas.py — keep in sync.
+// Hand-written mirrors of backend/models/schemas.py - keep in sync.
 export type Role = "pilote" | "atc" | "instructeur" | "formation_pilote" | "admin" | "aucun"; // "aucun" = mode not chosen yet
 
 export interface User {
@@ -108,7 +108,7 @@ export interface Preopening {
   staff?: { position: "APP" | "TWR" | "GND"; state: "self" | "open" | "announced" | "planned" | "none"; controller: string | null; at: string | null }[];
 }
 
-/** Rights computed server-side from the Discord roles — mirrors backend models/schemas.py Access. */
+/** Rights computed server-side from the Discord roles - mirrors backend models/schemas.py Access. */
 export interface Access {
   pilote: boolean;
   atc: boolean;
@@ -136,7 +136,8 @@ export interface Holding {
   ref: string;
   lat: number;
   lon: number;
-  auto?: boolean; // name built by the site (taxiway - runway): none in OpenStreetMap
+  auto?: boolean; // name given by the site (its taxiway): none in OpenStreetMap
+  rwy?: string[]; // runways it leads to, as written on the map: « 13L/31R »
 }
 
 export interface GroundLine {
@@ -334,7 +335,7 @@ export interface VectorInfo {
 }
 
 export interface FlightDetail extends FlightSummary {
-  company?: { id: string; name: string; code: string; color: string; aircraft_id: string; reg: string; model: string; controlled_min?: number; pay?: { income: number; salary: number; grade: string; hours: number; minutes?: number; short?: boolean; promoted: string | null } } | null;
+  company?: { id: string; name: string; code: string; color: string; aircraft_id: string; reg: string; model: string; controlled_min?: number; pay?: { income: number; salary: number; grade: string; hours: number; minutes?: number; short?: boolean; extra?: boolean; promoted: string | null } } | null;
   route: Waypoint[];
   route_string: string | null;
   full_route?: string | null; // « LSGG/04 SIRO1N … TINI9W LFPG/27R »
@@ -484,7 +485,7 @@ export interface StripIn {
 }
 
 export interface Strip extends StripIn {
-  /** Lettre ATIS (A–Z) calculée comme le bot Discord pour l'aéroport de départ */
+  /** Lettre ATIS (A-Z) calculée comme le bot Discord pour l'aéroport de départ */
   atis_letter?: string | null;
   prefilled: string[];
   flight_id: string;
@@ -678,7 +679,7 @@ export interface Notif {
   fresh?: boolean; // badge not shown yet on any device
 }
 
-/** Virtual companies — mirrors backend routers/companies.py. */
+/** Virtual companies - mirrors backend routers/companies.py. */
 export interface CompanyCard {
   id: string;
   name: string;
@@ -764,15 +765,15 @@ export interface Company extends CompanyCard {
 type Grade = "eleve" | "copilote" | "commandant";
 export interface CompanyFinances {
   cash: number;
-  month: { income: number; salaries: number; bonuses: number; aircraft: number; badges: number };
+  month: { income: number; salaries: number; bonuses: number; aircraft: number; badges: number; packs: number };
   rates: Record<"leger" | "regional" | "moyen" | "long" | "geant", number>; // credits per hour under control
   salaries: Record<Grade, number>;
   limits: { min: number; max: number; share: number }; // share: % of what the flight brings, at most
   grades: { copilote: number; commandant: number }; // hours in the company
-  rows: { id: string; kind: "vol" | "prime" | "achat" | "vente" | "badge"; at: string; cash: number; pay: number | null; income: number | null; minutes: number | null; short: boolean; user_name: string | null; detail: string | null; flight_id: string | null }[];
+  rows: { id: string; kind: "vol" | "prime" | "achat" | "vente" | "badge" | "pack"; at: string; cash: number; pay: number | null; income: number | null; minutes: number | null; short: boolean; user_name: string | null; detail: string | null; flight_id: string | null }[];
 }
 /** Every figure of the credits, for the Créateur (server: lib/economy). */
-export type EconomyPart = "income" | "price" | "grades" | "pay" | "rules" | "badges" | "company_badges" | "shop";
+export type EconomyPart = "income" | "price" | "grades" | "pay" | "atc" | "rank" | "rules" | "badges" | "company_badges" | "shop" | "shop_level";
 type EconomyValues = Record<EconomyPart, Record<string, number>>;
 export interface Economy {
   values: EconomyValues;
@@ -781,20 +782,130 @@ export interface Economy {
   at: string | null;
   badges: Pick<Badge, "key" | "side" | "name" | "what">[];
   company_badges: Pick<Badge, "key" | "side" | "name" | "what">[];
-  shop: Pick<ShopItem, "key" | "kind" | "name">[];
+  shop: Pick<ShopItem, "key" | "kind" | "name" | "collection">[];
+  collections: Pick<ShopCollection, "key" | "group" | "name">[];
+  levels: (ShopLevel | null)[]; // what each level of the shop asks, in order; null: everyone
 }
 export interface ShopItem {
   key: string;
-  kind: "banner" | "frame" | "name";
+  kind: "crest" | "name" | "frame" | "banner";
   name: string;
   price: number;
   owned: boolean;
+  collection: string;
+  left: number | null; // copies left; null: as many as wanted
+}
+/** Level asked to buy: one side is enough, the pilot or the controller. */
+export interface ShopLevel {
+  step: number;
+  pilot: string; // title of the pilot
+  hours: number; // flown, for that title
+  atc: string; // level of the controller
+}
+/** Four pieces that match (server: lib/shop). */
+export interface ShopCollection {
+  key: string;
+  group: "fixe" | "saison" | "limite" | "prestige"; // prestige: in euros only
+  name: string;
+  text: string;
+  open: boolean; // false: has left the shop, shown because the member has a piece of it
+  until: string | null; // last day
+  stock: number | null;
+  needs: ShopLevel | null;
+  locked?: boolean; // the member does not have that level yet
+}
+/** A seasonal or limited collection, for the Créateur. */
+export interface ShopRelease extends ShopCollection {
+  period: [string, string] | null; // usual first and last day, « 12-01 »
+  sold: number; // since it was last put in the shop
+  opened_at: string | null;
+  price: number; // the four pieces
+  owners: number;
+  items: Pick<ShopItem, "key" | "kind" | "name">[];
 }
 export interface ShopPage {
   wallet: number;
   style: Look;
   items: ShopItem[];
-  earned: { id: string; kind: "vol" | "prime" | "badge"; amount: number; detail: string | null; at: string }[];
+  collections: ShopCollection[];
+  level: { step: number; hours: number; atc: string | null }; // of the member
+  euro: Euros;
+}
+/** Purchases in euros (server: lib/premium). */
+export interface EuroProduct {
+  key: string;
+  kind: "set" | "credits" | "company";
+  name: string;
+  cents: number;
+  credits: number;
+}
+export interface EuroOrder {
+  id: string;
+  number: string;
+  product: string;
+  kind: EuroProduct["kind"];
+  name: string;
+  credits: number;
+  cents: number;
+  status: "pending" | "paid" | "refunding" | "refunded" | "disputed";
+  at: string;
+  refunded_at: string | null;
+  test: boolean;
+  until: string | null; // last moment to change one's mind
+  can_withdraw: boolean;
+}
+export interface Euros {
+  open: boolean;
+  test: boolean; // test key: the Créateur only, no real money
+  products: EuroProduct[];
+  orders: EuroOrder[];
+  company: string | null; // the one the member runs
+  cap: number; // cents, over 30 days
+  left: number;
+  rate: number; // cents for one credit, at the dearest pack
+}
+/** A session of control that has just been paid (server: lib/atc_pay). */
+export interface AtcPaid {
+  callsign: string;
+  minutes: number;
+  flights: number;
+  amount: number;
+}
+/** One movement of the credits of a member (server: lib/ledger). */
+export interface CreditMove {
+  id: string;
+  kind: "vol" | "controle" | "classement" | "badge" | "prime" | "achat" | "pack";
+  amount: number; // negative: spent
+  detail: string | null;
+  company: string | null;
+  minutes: number | null;
+  flights: number | null;
+  days: number | null;
+  at: string;
+  user_id?: string | null; // for the administrators; null: the member is gone
+  user_name?: string;
+}
+export interface CreditPage {
+  rows: CreditMove[];
+  next: number | null;
+  totals: { wallet: number; won: number; spent: number; unlisted: number } | null;
+}
+/** Bonus of the ranking (server: lib/rank_bonus). */
+export interface RankBonus {
+  values: Record<"first" | "second" | "third" | "others", number>; // per day at that place
+  places: number;
+  week: Record<"pilots" | "atc", { days: number; amount: number }>;
+  active: Record<"pilots" | "atc", boolean>;
+}
+export interface AtcPay {
+  level: 1 | 2 | 3;
+  rate: number; // per hour with traffic, at this level
+  rates: [number, number, number];
+  flight: number; // for each flight controlled
+  full_hours: number; // paid in full each week, then `extra_pay` %
+  extra_pay: number;
+  week_hours: number; // already paid this week, flown and controlled
+  session: Omit<AtcPaid, "callsign"> | null; // the one going on
 }
 export interface CompanyCandidate {
   user_id: string;
@@ -939,7 +1050,7 @@ export interface PlanningSlot {
   can_delete: boolean;
 }
 
-/** Holding pattern (attente) on a fix of the route — backend engine.holding_info. */
+/** Holding pattern (attente) on a fix of the route - backend engine.holding_info. */
 export interface Holding_ {
   ident: string;
   turns: number | null;

@@ -190,7 +190,7 @@ async def declare(body: AbsenceIn, request: Request, user: dict = Depends(curren
             mid = await notify(
                 "absence",
                 target,
-                f"🏖️ {who} est absent(e) du {_fr(body.start)} au {_fr(body.end)} ({days} j) — motif : {reason}.",
+                f"🏖️ {who} est absent(e) du {_fr(body.start)} au {_fr(body.end)} ({days} j) - motif : {reason}.",
                 {**ping_payload, "kind": kind_for_path},
                 path=f"/suivi?tab={kind_for_path}",
             )
@@ -199,7 +199,7 @@ async def declare(body: AbsenceIn, request: Request, user: dict = Depends(curren
                 "absence_demande",
                 target,
                 f"📝 Demande d'absence de {who} : du {_fr(body.start)} au {_fr(body.end)} ({days} jours, "
-                f"plus de {AUTO_DAYS} jours donc à valider) — motif : {reason}.",
+                f"plus de {AUTO_DAYS} jours donc à valider) - motif : {reason}.",
                 {**ping_payload, "kind": kind_for_path},
                 path=f"/suivi?tab={kind_for_path}",
             )
@@ -212,14 +212,14 @@ async def declare(body: AbsenceIn, request: Request, user: dict = Depends(curren
                                     f"Ton absence du {_fr(body.start)} au {_fr(body.end)} est acceptée.", "/profile")
     for k in kinds:  # one line in each concerned responsable's history
         await log_event("absence", "Absence déclarée (acceptée automatiquement)" if auto else "Demande d'absence (plus de 7 jours)",
-                        user, None, f"du {_fr(body.start)} au {_fr(body.end)} ({days} j) — motif : {reason}", scope=k)
+                        user, None, f"du {_fr(body.start)} au {_fr(body.end)} ({days} j) - motif : {reason}", scope=k)
     if a["frequent"]:
         for k, target in zip(kinds, _lead_target(kinds)):
             await notify("absence_frequente", target,
                          f"⚠️ Absences fréquentes : {user['display_name']} a déclaré {count} absence(s) pour {total} jours "
                          f"sur les 90 derniers jours.", {"user_id": user["id"], "kind": k}, path=f"/suivi?tab={k}")
             await log_event("absence", "Alerte : absences fréquentes", None, None,
-                            f"{user['display_name']} — {words.count(count, 'absence')}, {total} jours sur 90 jours", scope=k)
+                            f"{user['display_name']} - {words.count(count, 'absence')}, {total} jours sur 90 jours", scope=k)
     return _out(a, user)
 
 
@@ -323,8 +323,8 @@ async def decide(absence_id: str, body: DecisionIn, request: Request, user: dict
         dm = f"✂️ Ton absence a été raccourcie par {user['display_name']} : elle se termine le {_fr(body.end)}. Motif : {comment}"
         done = None
     for k in a["kinds"]:
-        await log_event("absence", label, actor, None, f"{a['display_name']} — {period} — motif : {a['reason']}"
-                        + (f" — réponse : {comment}" if comment else ""), scope=k)
+        await log_event("absence", label, actor, None, f"{a['display_name']} - {period} - motif : {a['reason']}"
+                        + (f" - réponse : {comment}" if comment else ""), scope=k)
     await notify(f"absence_{body.decision}", "membre", dm,
                  {"absence_id": absence_id, "discord_id": a.get("discord_id"), "start": a.get("start"),
                   "end": a.get("end"), "reason": a.get("reason")}, a.get("discord_id"))

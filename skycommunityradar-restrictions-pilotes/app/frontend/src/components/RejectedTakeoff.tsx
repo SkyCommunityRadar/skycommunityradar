@@ -71,7 +71,7 @@ export default function RejectedTakeoff({ flight: f, code, onClose, ed }: { flig
           : tr("Cliquez le taxiway de sortie, les voies suivantes dans l'ordre, puis le poste de stationnement.")}
       </p>
       <p className="font-mono text-[11px]" data-testid="rejected-preview">
-        {points.length === 0 ? tr("Aucun point.") : preview ? tr("{0} · {1} NM", [names.join(" → ") || "—", preview.length_nm.toFixed(2)]) : ready ? tr("Calcul…") : tr("Sortie choisie.")}
+        {points.length === 0 ? tr("Aucun point.") : preview ? tr("{0} · {1} NM", [names.join(" → ") || "-", preview.length_nm.toFixed(2)]) : ready ? tr("Calcul…") : tr("Sortie choisie.")}
       </p>
       <p className={target ? "font-mono text-xs font-semibold text-emerald-300" : "text-xs text-amber-200"} data-testid="rejected-target">
         {target ? tr("Destination : {0}", [target]) : tr("Destination : pas encore cliquée")}

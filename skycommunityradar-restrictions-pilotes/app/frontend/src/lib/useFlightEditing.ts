@@ -1,3 +1,4 @@
+import { holdsOf } from "@/lib/runwayPieces";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import type { MapMode } from "@/components/AtcControls";
@@ -113,7 +114,7 @@ export interface PlacePick {
   onMiss: () => void;
 }
 
-/** Map interactions on one flight (taxi entry, holding point, position correction) — shared by the radar side
+/** Map interactions on one flight (taxi entry, holding point, position correction) - shared by the radar side
  * panel and the full flight page so both behave exactly the same. The server decides what is allowed. */
 export function useFlightEditing(f: FlightDetail | null | undefined, dep?: Ground, initialMode: MapMode = "view", onHoldingSaved?: () => void, arr?: Ground): FlightEditing {
   const m = useFlightMutation(f?.id);
@@ -238,7 +239,7 @@ export function useFlightEditing(f: FlightDetail | null | undefined, dep?: Groun
     m.mutate(
       {
         fn: () => apiPut<FlightDetail>(`/flights/${cur.id}/holding`, { holding_ref: h.ref, holding_lat: h.lat, holding_lon: h.lon, version: cur.version }),
-        success: tr("Point d'attente {0} enregistré — roulage généré", [h.ref]),
+        success: tr("Point d'attente {0} enregistré - roulage généré", [h.ref]),
       },
       {
         onSuccess: () => {
@@ -254,7 +255,7 @@ export function useFlightEditing(f: FlightDetail | null | undefined, dep?: Groun
     const g = editingKind === "taxi_in" ? arr : dep;
     if (!g || !f) return false;
     if (editingKind === "taxi_out" || (mode === "reject_hold" && points.length > 0)) {
-      const h = nearestWithin(g.holdings.filter((x) => x.ref), lat, lon, 30);
+      const h = nearestWithin(holdsOf(g.holdings, f.dep_rwy).filter((x) => x.ref), lat, lon, 30);
       if (h) {
         setDestination({ ref: h.ref, lat: h.lat, lon: h.lon });
         return true;

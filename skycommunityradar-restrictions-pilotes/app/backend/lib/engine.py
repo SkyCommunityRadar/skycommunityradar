@@ -621,7 +621,7 @@ def enter_phase(f: dict, to: str, now: datetime) -> None:
         elif here - target <= 3.0:  # reached it by itself (automatic entry)
             f["approach_note"] = note.replace("Positionné à", "Arrivé à").replace("positionné au", "arrivé au")
         else:
-            f["approach_note"] = f"{note} — déjà dépassé, position conservée."
+            f["approach_note"] = f"{note} - déjà dépassé, position conservée."
     elif to == "atterrissage":
         if track_length(f, "taxi_in") > 0:
             set_track(f, "taxi_in", 0.0, now)  # on the runway exit, waits for "début du roulage"
@@ -1568,7 +1568,7 @@ def go_around(f: dict, now: datetime, circuit: str | None = None) -> None:
         f["progress"]["hold"] = False
         set_track(f, "air", target, now)
         f["last_wp_index"] = compute_position(f, now)["wp_index"]
-        f["approach_note"] = f"Remise de gaz — {note}"
+        f["approach_note"] = f"Remise de gaz - {note}"
         return
     pos = compute_position(f, now)
     elev = float(route[-1].get("alt_ft") or 0)

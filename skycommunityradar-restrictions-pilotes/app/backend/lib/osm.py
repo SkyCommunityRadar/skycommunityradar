@@ -104,7 +104,7 @@ def _name(tags: dict) -> str:
 
 
 _PAREN_N = re.compile(r"\s*\(\d+\)\s*$")
-_TWY_CODE = re.compile(r"^[A-Za-z]{1,3}\d{0,3}[A-Za-z]?$")
+_TWY_CODE = re.compile(r"^(?:[A-Za-z]{1,3}(?:-?\d{1,3}(?:-\d)?)?[A-Za-z]?|\d[A-Za-z]?)$")  # A, D9, W10A, Z-6 (Madrid), 5
 _RWY_PART = re.compile(r"^(?:RWY\s*)?(?:\d{2}[LRC]?|[A-Z]\d{2}[LRC])$")  # 28L, W28L, RWY 09 : un morceau de nom qui désigne une piste
 
 
@@ -850,48 +850,10 @@ def _seg_dist(p, a, b) -> float:
     return math.hypot(px - ax - t * dx, py - ay - t * dy)
 
 
-def name_holdings(icao: str, doc: dict) -> dict:
-    """Many airports (LFML, LFBO, KEWR…) have holding points without any name in OpenStreetMap: they could not be picked.
-    Each one gets the name of its taxiway, e.g. « D9 » (auto=True)."""
+def _with_holds(icao: str, doc: dict) -> dict:
+    from lib.holds import on_network, runway_holds
     from lib.runways import runway_ends
-    holds = doc.get("holdings") or []
-    if not holds or all(h.get("ref") for h in holds):
-        return doc
-    lat0 = doc.get("lat") or holds[0]["lat"]
-    ends = runway_ends(icao)
-    pairs = []  # (segment, ident of each end)
-    for e in ends:
-        pairs.append((_xy(lat0, (e["lat"], e["lon"])), _xy(lat0, (e["end_lat"], e["end_lon"])), e["ident"]))
-    twys = [(re.sub(r"^(Taxiway|Taxilane|TWY)\s+", "", l["name"], flags=re.I), [_xy(lat0, tuple(pt)) for pt in l["path"]])
-            for l in doc.get("lines", [])
-            if l.get("kind") == "taxiway" and l.get("name")]
-    out = []
-    for h in holds:
-        if h.get("ref"):
-            out.append(h)
-            continue
-        p = _xy(lat0, (h["lat"], h["lon"]))
-        rwy = None
-        if pairs:
-            dists = [(_seg_dist(p, a, b), math.dist(p, a), ident) for a, b, ident in pairs]
-            best_d = min(d for d, _, _ in dists)
-            if best_d < 600:
-                # both ends of the nearest runway (a parallel runway is much further away), then the end whose
-                # threshold is nearest: the direction the runway is used from this holding point
-                rwy = min((x for x in dists if x[0] <= best_d + 40), key=lambda x: x[1])[2]
-        twy = None
-        best = 120.0  # metres
-        for name, path in twys:
-            d = min((_seg_dist(p, path[i], path[i + 1]) for i in range(len(path) - 1)), default=1e9)
-            if d < best:
-                best, twy = d, name
-        if not twy:
-            out.append(h)  # no taxiway next to it: left unnamed (the runway guessed from the map was unreliable)
-            continue
-        # le nom du taxiway, tout court : plusieurs points d'attente peuvent le porter (reconnus par leur position)
-        ref = re.sub(r"\s*\(\d+\)\s*$", "", twy[:16]).strip() or twy[:16]
-        out.append({**h, "ref": ref, "auto": True})
-    return {**doc, "holdings": out}
+    return on_network(doc, runway_holds(doc, runway_ends(icao)))
 
 
 _prepared: dict[str, tuple] = {}  # icao -> (date of the data, cleaned doc): the clean-up costs ~200 ms on a big airport
@@ -904,7 +866,7 @@ async def get_ground(icao: str, refresh: bool = False, user: dict | None = None)
     hit = _prepared.get(code)
     if hit and hit[0] == raw.get("fetched_at"):
         return hit[1]
-    doc = name_holdings(code, _clean_doc(raw))
+    doc = _with_holds(code, _clean_doc(raw))
     _prepared.pop(code, None)
     if len(_prepared) >= PREPARED_MAX:
         _prepared.pop(next(iter(_prepared)))

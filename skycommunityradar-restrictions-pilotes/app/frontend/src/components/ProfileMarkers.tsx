@@ -16,8 +16,8 @@ export default function ProfileMarkers({ flight: f }: { flight: FlightDetail }) 
   const send = (marker: "TOC" | "TOD", body: Record<string, unknown>, label: string) =>
     m.mutate({ fn: () => apiPost<FlightDetail>(`/flights/${f.id}/profile`, { marker, version: f.version, ...body }), success: label });
   const rows = [
-    { k: "TOC" as const, nm: f.toc_nm, title: tr("TOC — fin de montée"), Icon: ArrowUpRight },
-    { k: "TOD" as const, nm: f.tod_nm, title: tr("TOD — début de descente"), Icon: ArrowDownRight },
+    { k: "TOC" as const, nm: f.toc_nm, title: tr("TOC - fin de montée"), Icon: ArrowUpRight },
+    { k: "TOD" as const, nm: f.tod_nm, title: tr("TOD - début de descente"), Icon: ArrowDownRight },
   ].filter((r) => r.nm != null);
   return (
     <div className="space-y-2" data-testid="profile-markers">

@@ -180,7 +180,7 @@ async def move_deadline(body: WeekDeadlineIn, user: dict = Depends(require("plan
     shown = at or atc_week.default_deadline(body.monday)
     await log_event("planning", "Date limite du planning changée", user, None,
                     f"Semaine du {atc_week.fr(body.monday)} : {shown.strftime('%d/%m à %H:%M')} (heure de Paris)"
-                    + (f" — {count(withdrawn, 'signalement retiré', 'signalements retirés')}" if withdrawn else ""))
+                    + (f" - {count(withdrawn, 'signalement retiré', 'signalements retirés')}" if withdrawn else ""))
     return await weekly_rule(user)
 
 
@@ -194,7 +194,7 @@ async def create_slot(body: PlanningIn, user: dict = Depends(require("planning:w
            "created_at": now, "updated_at": now, "last_change_by": None}
     await db.planning.insert_one(dict(doc))
     await log_event("planning", "Disponibilité ATC publiée", user, None,
-                    f"{doc['callsign']} {doc['date']} {doc['start']}–{doc['end']} UTC")
+                    f"{doc['callsign']} {doc['date']} {doc['start']}-{doc['end']} UTC")
     return _slot_out(doc, user, None)
 
 
@@ -225,20 +225,20 @@ async def request_change(slot_id: str, body: PlanningChangeIn, user: dict = Depe
                                                                 "last_change_by": user["display_name"]}})
         await db.planning_requests.insert_one(dict(req))
         await log_event("planning", "Disponibilité modifiée par le Créateur", user, None,
-                        f"{slot['callsign']} {slot['date']} → {changes['callsign']} {changes['date']} {changes['start']}–{changes['end']}")
+                        f"{slot['callsign']} {slot['date']} → {changes['callsign']} {changes['date']} {changes['start']}-{changes['end']}")
         await planning_order.left([slot])
         return _req_out(req)
     await db.planning_requests.insert_one(dict(req))
     await log_event("planning", "Demande de modification de disponibilité", user, None,
-                    f"{slot['callsign']} {slot['date']} → {changes['callsign']} {changes['date']} {changes['start']}–{changes['end']}")
+                    f"{slot['callsign']} {slot['date']} → {changes['callsign']} {changes['date']} {changes['start']}-{changes['end']}")
     chg = changes
     await notify(
         "planning_demande_modification",
         "validation_atc",
         f"📋 **Demande de modification planning** par {user['display_name']}\n"
-        f"Avant : {slot['callsign']} {slot['date']} {slot['start']}–{slot['end']} UTC\n"
-        f"Après : {chg['callsign']} {chg['date']} {chg['start']}–{chg['end']} UTC\n"
-        f"Motif : {(body.reason or '—').strip() or '—'}",
+        f"Avant : {slot['callsign']} {slot['date']} {slot['start']}-{slot['end']} UTC\n"
+        f"Après : {chg['callsign']} {chg['date']} {chg['start']}-{chg['end']} UTC\n"
+        f"Motif : {(body.reason or '-').strip() or '-'}",
         {"id": req["id"], "slot_id": slot_id, "callsign": slot["callsign"], "requested_by": user["display_name"]},
         path="/planning",
     )
@@ -285,7 +285,7 @@ async def decide_request(request_id: str, body: PlanningDecisionIn, user: dict =
     if not res.modified_count:
         raise HTTPException(409, "Cette demande a déjà été traitée.")
     await log_event("planning", "Modification de disponibilité " + ("acceptée" if body.decision == "accept" else "refusée"),
-                    user, None, f"{req['callsign']} — demande de {req['requested_by']}")
+                    user, None, f"{req['callsign']} - demande de {req['requested_by']}")
     if body.decision == "accept":
         await planning_order.left([slot])
     return _req_out({**req, **upd})
@@ -302,6 +302,6 @@ async def delete_slot(slot_id: str, user: dict = Depends(require("planning:read"
                                            {"$set": {"status": "refused", "decided_by": user["display_name"],
                                                      "decided_at": utcnow(), "comment": "Disponibilité supprimée"}})
     await log_event("planning", "Disponibilité ATC supprimée", user, None,
-                    f"{slot['callsign']} {slot['date']} {slot['start']}–{slot['end']} ({slot['controller']})")
+                    f"{slot['callsign']} {slot['date']} {slot['start']}-{slot['end']} ({slot['controller']})")
     await planning_order.left([slot])
     return {"ok": True}

@@ -5,10 +5,12 @@ import { Building2, CalendarClock, Check, Globe2, Lock, LockOpen, Radio, X } fro
 import { Link } from "react-router-dom";
 import { duration, EarlyCloseDialog, useEarlyCheck, type Early } from "@/components/EarlyClose";
 import { LevelBlock, MyLevel } from "@/components/AtcLevel";
+import AtcPay, { paidFor, total } from "@/components/AtcPay";
+import { credits } from "@/components/Style";
 import { Button } from "@/components/ui/button";
 import { apiDelete, apiGet, apiPost } from "@/lib/api";
 import { errMsg } from "@/lib/hooks";
-import type { AtcPosition, AtcPositionIn, FrequencyInfo, Preopening, User } from "@/lib/types";
+import type { AtcPaid, AtcPosition, AtcPositionIn, FrequencyInfo, Preopening, User } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 import { labels, locale, tr, trServer } from "@/lib/i18n";
@@ -341,7 +343,7 @@ export function OpenForm({ onDone, training = false, creator = false }: { onDone
 }
 
 /** One announced pre-opening. The controller asks for its cancellation with a mandatory reason; the Responsable
- * ATC (and the administrators) accept / refuse the request, or cancel directly — always with a reason, logged. */
+ * ATC (and the administrators) accept / refuse the request, or cancel directly - always with a reason, logged. */
 export function PreopeningItem({ p, user, showReason = false }: { p: Preopening; user: User; showReason?: boolean }) {
   const qc = useQueryClient();
   const [form, setForm] = useState<null | "request" | "cancel" | "refuse">(null);
@@ -427,7 +429,7 @@ export function PreopeningItem({ p, user, showReason = false }: { p: Preopening;
       )}
       {p.cancel_request_at && (own || p.can_decide || showReason) && (
         <p className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-amber-100" data-testid={`atc-preopening-request-${p.callsign}`}>
-          {own ? tr("Annulation demandée, en attente du Responsable ATC") : tr("Annulation demandée par {0}", [p.controller])}{" "}{tr("— motif : «")}{" "}{p.cancel_reason} »
+          {own ? tr("Annulation demandée, en attente du Responsable ATC") : tr("Annulation demandée par {0}", [p.controller])}{" "}{tr("- motif : «")}{" "}{p.cancel_reason} »
         </p>
       )}
       {(p.can_request_cancel || p.can_decide) && !form && (
@@ -506,6 +508,7 @@ export default function AtcPositionPanel({ user, canOpen: allowed = true, traini
   const base = training ? "/atc/training/positions" : "/atc/positions";
   const done = () => {
     qc.invalidateQueries({ queryKey: ["atc-positions"] });
+    qc.invalidateQueries({ queryKey: ["atc-pay"] });
     qc.invalidateQueries({ queryKey: ["atc-atis-me"] });
     qc.invalidateQueries({ queryKey: ["atc-frequency"] });
     qc.invalidateQueries({ queryKey: ["atc-preopenings"] });
@@ -514,8 +517,14 @@ export default function AtcPositionPanel({ user, canOpen: allowed = true, traini
   };
   const preq = usePreopenings();
   const close = useMutation({
-    mutationFn: ({ cs, warned = false }: { cs?: string; warned?: boolean }) => apiDelete<{ ok: boolean }>(`${base}/${cs ?? "me"}${warned ? "?warned=true" : ""}`),
-    onSuccess: (_r, { cs }) => toast.success(cs ? tr("Position {0} fermée", [cs]) : tr("Positions fermées")),
+    mutationFn: ({ cs, warned = false }: { cs?: string; warned?: boolean }) => apiDelete<{ ok: boolean; paid?: AtcPaid[] }>(`${base}/${cs ?? "me"}${warned ? "?warned=true" : ""}`),
+    onSuccess: (r, { cs }) => {
+      const title = cs ? tr("Position {0} fermée", [cs]) : tr("Positions fermées");
+      if (!r.paid?.length) return void toast.success(title);
+      const p = total(r.paid);
+      toast.success(title, { description: `${paidFor(p)} · +${credits(p.amount)}`, duration: 12_000 });
+      for (const k of ["shop", "profile", "credits"]) qc.invalidateQueries({ queryKey: [k] });
+    },
     onError: (e) => toast.error(errMsg(e)),
     onSettled: done,
   });
@@ -641,6 +650,7 @@ export default function AtcPositionPanel({ user, canOpen: allowed = true, traini
       {canOpen && mine.length > 1 && (
         <Button size="xs" variant="outline" onClick={() => void mayClose().then((ok) => ok && close.mutate({}))} disabled={close.isPending || check.isPending} data-testid="atc-close-position">{tr("Fermer toutes mes positions")}</Button>
       )}
+      {canOpen && !training && <AtcPay open={mine.length > 0} />}
       {canOpen && <OpenForm training={training} creator={user.access.creator} onDone={done} />}
       {early && (
         <EarlyCloseDialog e={early.e} busy={close.isPending} onStay={() => setEarly(null)}

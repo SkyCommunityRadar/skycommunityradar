@@ -54,7 +54,7 @@ function ReviewForm({ it, onDone }: { it: Interaction; onDone?: () => void }) {
     mutationFn: (what: "snooze" | "dismiss") => apiPost(`/reviews/${what}`, { flight_id: it.flight_id, target_id: it.target_id }),
     onSuccess: (_d, what) => {
       toast.info(what === "snooze"
-        ? tr("Avis reporté : retrouvez-le dans la cloche des notifications jusqu'au {0}.", [it.deadline ? fmtDateTime(it.deadline) : "—"])
+        ? tr("Avis reporté : retrouvez-le dans la cloche des notifications jusqu'au {0}.", [it.deadline ? fmtDateTime(it.deadline) : "-"])
         : tr("Aucun avis laissé pour ce vol."));
       onDone?.();
     },

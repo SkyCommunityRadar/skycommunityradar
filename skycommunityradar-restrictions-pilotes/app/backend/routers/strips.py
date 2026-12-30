@@ -125,7 +125,7 @@ async def update_strip(flight_id: str, body: StripIn, user: dict = Depends(requi
     else:
         # other strip edits do not bump the flight version, so they never conflict with pilot/phase actions
         await db.flights.update_one({"id": flight_id}, {"$set": {"strip": strip, "notices": f.get("notices") or []}})
-    changes = [f"{k}: {old.get(k) or '—'} → {new[k] or '—'}" for k in FIELDS if old.get(k) != new[k]]
+    changes = [f"{k}: {old.get(k) or '-'} → {new[k] or '-'}" for k in FIELDS if old.get(k) != new[k]]
     if changes:
         await log_event("strip", "Strip ATC mis à jour", user, f, " · ".join(changes))
     f["strip"] = strip

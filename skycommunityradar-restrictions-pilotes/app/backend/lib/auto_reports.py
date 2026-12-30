@@ -29,7 +29,7 @@ async def create(key: str, user: dict, category: str, text: str, auto: dict, cal
     res = await db.reports.update_one({"id": d["id"]}, {"$setOnInsert": d}, upsert=True)
     if res.upserted_id is None:
         return None
-    await log_event("signalement", f"Signalement automatique : {label(d).lower()}", None, None, f"{user['display_name']} — {text}")
+    await log_event("signalement", f"Signalement automatique : {label(d).lower()}", None, None, f"{user['display_name']} - {text}")
     return {**d, "discord_id": user.get("discord_id")}
 
 

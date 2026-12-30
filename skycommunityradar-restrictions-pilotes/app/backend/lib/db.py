@@ -119,6 +119,15 @@ INDEXES: dict[str, list[IndexModel]] = {
         IndexModel([("flight_id", ASCENDING)], name="one_per_flight", unique=True, partialFilterExpression={"flight_id": {"$type": "string"}}),
         IndexModel([("company_id", ASCENDING), ("at", DESCENDING)], name="company_at"),
         IndexModel([("user_id", ASCENDING), ("at", DESCENDING)], name="user_at"),
+        IndexModel([("at", DESCENDING)], name="at"),
+    ],
+    # purchases in euros (lib/premium): accounting documents, never deleted with an account nor by a reset
+    "euro_orders": [
+        IndexModel([("id", ASCENDING)], name="id", unique=True),
+        IndexModel([("user_id", ASCENDING), ("created_at", DESCENDING)], name="user_created"),
+        IndexModel([("discord_id", ASCENDING)], name="discord"),
+        IndexModel([("payment", ASCENDING)], name="payment"),
+        IndexModel([("paid_at", DESCENDING)], name="paid"),
     ],
     "reviews": [
         IndexModel([("id", ASCENDING)], name="id", unique=True),

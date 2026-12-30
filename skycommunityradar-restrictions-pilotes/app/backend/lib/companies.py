@@ -134,7 +134,7 @@ async def notifications(user: dict) -> list[dict]:
                 f"Un administrateur vous a confié la compagnie {now_in['name']}.", now_in["ceo_since"])
         for k, at in (now_in.get("badges") or {}).items():
             if (b := next((b for b in COMPANY if b[0] == k), None)) and aware(at) >= max(since, aware(m["joined_at"])):
-                add(f"badge-{k}", "Badge gagné par la compagnie", f"{b[1]} — {b[2]}", at)
+                add(f"badge-{k}", "Badge gagné par la compagnie", f"{b[1]} - {b[2]}", at)
     async for r in db.company_money.find({"user_id": user["id"], "at": {"$gte": since}, "$or": [{"kind": "prime"}, {"promoted": {"$type": "string"}}]}, {"_id": 0}):
         if r["kind"] == "prime":
             add(f"bonus-{r['id']}", "Prime reçue", f"{r['pay']} crédits de {await name(r['company_id'])}" + (f" : {r['detail']}" if r.get("detail") else ""), r["at"])

@@ -216,7 +216,7 @@ async def _excused(w: dict, users: list[dict]) -> None:
         if not often:
             continue
         text = _often_text(weeks)
-        await log_event("absence", "Absences répétées sur les fréquences du planning", None, None, f"{u['display_name']} — {text}", scope="atc")
+        await log_event("absence", "Absences répétées sur les fréquences du planning", None, None, f"{u['display_name']} - {text}", scope="atc")
         try:
             await notify("absence_frequente", "responsables_atc", f"⚠️ **Absences répétées** : {u['display_name']}. {text}",
                          {"user_id": u["id"], "discord_id": u.get("discord_id"), "kind": "atc", "kinds": ["atc"],

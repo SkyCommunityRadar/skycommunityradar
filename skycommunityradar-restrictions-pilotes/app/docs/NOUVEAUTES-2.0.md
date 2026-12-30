@@ -1,4 +1,4 @@
-# SkyRadar 2.0 — nouveautés
+# SkyRadar 2.0 - nouveautés
 
 Notes tenues au fur et à mesure, pour préparer le compte rendu de sortie.
 
@@ -137,9 +137,9 @@ Notes tenues au fur et à mesure, pour préparer le compte rendu de sortie.
 - **Caisse de la compagnie** (monnaie fictive, les « crédits ») : 150 000 crédits au départ, puis chaque vol terminé rapporte de l'argent selon le temps passé **avec un contrôleur** et la taille de l'avion (900 à 9 600 crédits par heure contrôlée). Un vol sans contrôleur ne rapporte rien, même très long. L'onglet « Argent » explique tout cela au CEO. Le CEO voit tout dans l'onglet « Argent ».
 - **Seulement les avions de sa vraie flotte** : easyJet ne peut pas acheter de 737. La liste autorisée se règle par compagnie, côté administrateurs.
 - **Achat et vente d'avions** : 8 000 (léger), 25 000 (régional), 50 000 (A320, 737…), 120 000 (A330, 777…), 200 000 (A380, 747…). La revente rend la moitié du prix.
-- **Grades et salaires** : Élève, Copilote (10 h dans la compagnie), Commandant (50 h). Le CEO règle le salaire de chaque grade, entre 150 et 1 200 crédits par heure contrôlée. Un salaire ne dépasse jamais 60 % de ce que rapporte le vol. Il est versé quand le pilote touche « Terminer le vol ».
+- **Grades et salaires** : Élève, Copilote (10 h dans la compagnie), Commandant (50 h). Le CEO règle le salaire de chaque grade, entre 150 et 900 crédits par heure contrôlée. Un salaire ne dépasse jamais 60 % de ce que rapporte le vol. Il est versé quand le pilote touche « Terminer le vol ».
 - **Primes** : le CEO peut récompenser un pilote, avec un motif, dans la limite de 2 000 crédits par pilote et par mois. Il ne peut pas se donner de prime à lui-même.
-- **Boutique des pilotes** : 18 articles (couleurs du nom, cadres de photo, bannières), à essayer avant d'acheter. Ils se voient sur le profil et dans le classement.
+- **Boutique des membres** : écussons, couleurs du nom, cadres de photo et bannières, à essayer avant d'acheter (détail dans « Nouvelle boutique »). Ils se voient sur le profil, dans le classement, dans la compagnie et aux événements.
 - **Crédits des badges** : certains badges rapportent des crédits, une seule fois (100 à 1 200 pour un membre, 2 000 à 20 000 pour la caisse de la compagnie). Pour les badges liés aux vols, seuls les vols terminés avec un contrôleur comptent pour ces crédits.
 - **« Terminer le vol » uniquement au parking d'arrivée** : après un décollage interrompu et un retour au poste de départ, on peut repartir en vol ou annuler le vol, plus le terminer.
 - **Réglages des crédits (créateur seulement)** : page Administration → Créateur → « Régler les crédits ». Gain par heure contrôlée et prix de chaque taille d'avion, revente, caisse d'une nouvelle compagnie, heures des grades, salaires de départ, salaire minimum et maximum, part maximum du pilote, plafond des primes, crédits des badges et prix de la boutique. Les montants cités dans cette page sont ceux du départ. Un changement compte pour la suite : les vols, avions et badges déjà payés ne bougent pas. Chaque changement est noté dans les Logs. Les protections contre la triche ne se règlent pas ici.
@@ -320,6 +320,11 @@ Le site reste en « Version 2.0 ».
 - **Point d'attente avec deux branches** (Lyon A3) : pour s'aligner directement, l'avion prend la branche qui tourne dans le sens du décollage. Pour remonter la piste, il prend l'autre. Dans les deux cas, on peut maintenir ou décoller. La règle vaut pour tous les aéroports.
 - **Replays** : le tracé ne bouge plus quand on zoome ou dézoome pendant que l'avion vole. L'avion suivi reste au centre, et le zoom choisi est gardé.
 - **Décollage et atterrissage dans l'axe** : sur beaucoup d'aéroports, les coordonnées de piste de notre fichier (OurAirports) ne tombaient pas sur la piste dessinée (Aix 57 m, Athènes 57 m, Singapour 54 m, Toronto 53 m, Ajaccio 48 m). Environ 12 200 pistes sur 13 380 ont été recalées sur OpenStreetMap. L'alignement se termine exactement sur l'axe, un avion qui décolle loin sur la piste ne recule plus, et le vrai début de piste est pris en compte quand le seuil est décalé (Nice).
+- **Points d'attente : un seul par entrée de piste, toujours nommé** (tous les aéroports). Avant, le site montrait toutes les marques de la carte : plusieurs à la suite sur le même taxiway, d'autres au milieu des croisements, et certaines entrées n'en avaient aucune. Il suit maintenant chaque taxiway depuis la piste et garde la marque la plus proche ; une entrée sans marque reçoit son point à la distance réglementaire (90 m de l'axe pour une grande piste). Sans nom de taxiway sur la carte, le point porte le nom du seuil (`lib/holds.py`).
+- **Choix du point d'attente** : seuls les points de la piste de départ du vol sont proposés. En dehors de ce choix, ils redeviennent de petits points discrets.
+- **Noms des taxiways** : une fois au milieu d'un taxiway court, répété tous les 350 m sur un long, jamais sur une piste (`lib/taxiLabels.ts`). Les noms avec un tiret (« Z-6 », « M-24 » à Madrid) ne sont plus effacés.
+- **Dessin des pistes** : les morceaux d'une même piste sont raccordés (plus d'encoche ni de trait au milieu), et la piste garde sa vraie largeur de très près : les taxiways ne débordent plus dessus.
+- **Petite piste au milieu de Paris-CDG** : elle ne réapparaît plus quand on dézoome. Sur tous les aéroports, un morceau de piste sans numéro à côté de vraies pistes n'est plus dessiné ; les bouts des vraies pistes et les petits terrains restent (`lib/runwayPieces.ts`).
 - **Paris-CDG, terminal 1** : un morceau du parking restait vert avec le thème Noël. Les parkings et terminaux suivent maintenant les couleurs du thème, comme le fond de carte.
 - **Listes à choix** (points, motif, piste…) : la flèche n'est plus collée au bord droit, sur tout le site.
 
@@ -345,3 +350,39 @@ Le site reste en « Version 2.0 ».
 - Sans avis, on lit « Pas d'avis », au classement comme sur le profil. La petite note à droite, en double, est retirée.
 - « Comment les points sont calculés » est réécrit ligne par ligne, avec une version pour les pilotes et une pour les ATC. Le calcul et les places ne changent pas.
 - **Technique** : `components/Rating.tsx`. Le champ `stars` reste envoyé par le serveur, car le bot peut le lire.
+
+## Crédits : paie des ATC, prime de classement, historique (30 décembre 2026)
+
+- **Paie des ATC** : chaque heure avec au moins un avion sous contrôle est payée selon le niveau (Débutant 350, Confirmé 500, Expert 650 crédits), plus 50 crédits par vol contrôlé. Exemple : un ATC Confirmé, 2 h, 5 vols = 1 250 crédits.
+- L'ATC voit sa session en cours dans l'onglet « Fréquences », puis un résumé à la fermeture : « 2 h de contrôle · 5 vols · +1 250 crédits ». Si la fréquence s'est fermée sans lui (connexion perdue, responsable), le résumé est dans la cloche.
+- **Contre la triche** : rien pour une fréquence vide, pour son propre vol, pour un avion à la porte, en pause ou figé. Un avion au sol compte 20 minutes au maximum. Plusieurs positions en même temps = l'heure payée une seule fois. Un vol doit être contrôlé au moins 5 minutes pour donner ses 50 crédits, et un même pilote compte pour 3 vols au maximum par session.
+- Une fréquence fermée par l'ATC avant son temps minimum n'est pas payée. Après une connexion perdue, rouvrir la même fréquence dans les 15 minutes garde tout. Une relève garde aussi ce qui est gagné. Un vol qui finit après la fermeture ajoute ses 50 crédits.
+- **Prime de classement**, pour les pilotes et pour les ATC : chaque jour passé à une place rapporte 60 crédits (1re), 45 (2e), 30 (3e) ou 15 (4e à 10e). Le total de la semaine est payé le lundi. Un jour compte seulement si le membre a fait un vol contrôlé, ou contrôlé un vol, dans les 7 derniers jours : garder sa place sans rien faire ne rapporte rien.
+- **Historique des crédits** : chaque membre a le sien dans la boutique (gains et achats, solde, total gagné, total dépensé). Les administrateurs voient celui de tout le monde dans Administration → Crédits, avec une recherche par membre et par type. Les achats faits avant cette version sont regroupés sur une seule ligne « Anciens achats ».
+- **Réglages** : le Créateur change tous ces montants dans « Régler les crédits » (onglets « Paie des ATC » et « Classement »).
+- La page Confidentialité dit que les administrateurs peuvent voir l'historique des crédits.
+- **Technique** : `lib/atc_pay.py`, `lib/rank_bonus.py` (collection `rank_days`), `lib/ledger.py`, `GET /atc/pay`, `/leaderboard/bonus`, `/shop/history`, `/admin/credits`. La liaison avec le bot n'a pas été modifiée.
+
+## Nouvelle boutique (30 décembre 2026)
+
+- **21 collections de 4 pièces assorties** (écusson, couleur du nom, cadre, bannière), soit 84 articles au lieu de 18. Dans chaque genre, l'or est toujours le plus cher.
+- **9 collections permanentes**, de la plus simple à la plus prestigieuse : Ciel clair (2 200 crédits les 4 pièces), Crépuscule (2 900), Radar (4 000), Nuit étoilée (5 800), Clair de lune (9 200), Piste de nuit (14 400), Orage (23 000), Aurore boréale (38 000), Première classe (69 000).
+- **Les écussons** sont nouveaux : un petit blason à côté du nom.
+- **Toutes les bannières sont redessinées**, « Première classe » comprise (fils d'or sur fond noir, tracés par un jet doré). Les pièces les plus chères sont animées sur le profil et dans la boutique (jamais dans les listes, ni pour ceux qui ont réduit les animations sur leur appareil).
+- **Niveaux à débloquer** : les 4 premières collections et les saisons sont pour tous. Clair de lune, Piste de nuit, Orage et les éditions limitées (sauf Anniversaire) demandent Pilote confirmé (10 h de vol) ou ATC Confirmé ; Aurore boréale et Première classe demandent Commandant (50 h de vol) ou ATC Expert. Un seul des deux côtés suffit. On peut essayer un article verrouillé, et ce qui a été acheté reste au membre même si son niveau baisse. Le Créateur choisit le niveau de chaque collection dans « Régler les crédits » → Boutique.
+- **8 collections de saison** (Nouvel An, Saint-Valentin, Printemps, Été, 14 Juillet, Automne, Halloween, Noël : 7 000 crédits les 4 pièces) et **4 éditions limitées** (Volcan, Éclipse, Orbite, Anniversaire : 14 800). Tout est déjà prêt, rien n'est en vente tant que le Créateur ne l'a pas décidé.
+- **Réglage du Créateur** : Administration → Créateur → « Boutique : saisons et éditions limitées ». « Mettre en vente » (dernier jour et nombre d'exemplaires au choix), « Modifier », « Retirer ». La collection part toute seule à minuit (heure de Paris) le dernier jour. Les membres sont prévenus par la cloche. Ce qui a été acheté reste au membre pour toujours.
+- **Acheter l'ensemble** : seules les pièces qui manquent sont payées. « Tout porter » met les 4 pièces en une fois. Deux clics n'achètent jamais deux fois, et le dernier exemplaire n'est jamais vendu à deux personnes.
+- **Équilibre des crédits** : les 20 premières heures payées de la semaine (vols en compagnie et contrôle ensemble, du lundi au dimanche) le sont en entier, les suivantes à 50 %. Salaires de départ en compagnie : Élève 350, Copilote 500, Commandant 650 ; un CEO peut payer 900 au maximum. Le Créateur peut tout changer dans « Régler les crédits ».
+- **Tirets** : les longs tirets sont remplacés par « - » partout sur le site et dans les notifications, anciens messages compris (la liaison avec le bot n'a pas été touchée).
+
+## Vente en euros et nouveaux dessins (30 décembre 2026)
+
+- **Un seul style pour toute la boutique** : écussons en métal gravé d'une seule teinte, cadres en métal, bannières réalistes. Citrouille, cœurs, gâteau, sapin et palmier de dessin animé sont remplacés. Les articles déjà achetés reçoivent la nouvelle version.
+- **Trois collections Prestige, vendues en euros** : Obsidienne 3,99 €, Supersonique 4,99 €, Diamant 7,99 €. Quatre pièces chacune, sans niveau à atteindre, jamais vendues en crédits.
+- **Packs de crédits pour les membres** : 6 000 (1,99 €), 17 000 (4,99 €), 38 000 (9,99 €), 85 000 (19,99 €). **Pour la caisse d'une compagnie**, achetés par son CEO dans Compagnies, onglet Argent : 60 000 (4,99 €), 140 000 (9,99 €), 320 000 (19,99 €). Les niveaux de la boutique restent demandés, rien ne compte pour le classement.
+- **Paiement chez Stripe** : le site ne reçoit jamais la carte. L'achat est donné une seule fois, après vérification auprès de Stripe, et rendu après une remise à zéro du site ou un compte supprimé puis recréé.
+- **Remboursement depuis la boutique** : 24 heures pour une collection (l'acheteur renonce au délai légal en cochant la case), 14 jours pour un pack tant que ses crédits ne sont pas dépensés.
+- **Protections** : accord d'un parent pour les moins de 18 ans, 50 € au plus par membre sur 30 jours (réglable), prix en euros affiché à côté des prix en crédits.
+- **Page publique** `/conditions-de-vente` : conditions de vente et mentions légales. Page Confidentialité complétée.
+- **Créateur** : Administration → Créateur → « Vente en euros ». Prix, contenu des packs, plafond, informations du vendeur, ventes. La vente est fermée au départ et ne s'ouvre que si tout est rempli. Avec une clé d'essai de Stripe, seul le Créateur voit les achats.

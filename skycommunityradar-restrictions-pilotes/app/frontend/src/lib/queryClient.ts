@@ -1,7 +1,7 @@
 import { QueryCache, QueryClient } from "@tanstack/react-query";
 import { ApiError } from "./api";
 
-// Exported so lib/session can wipe it at session boundaries — cached data outlives logout.
+// Exported so lib/session can wipe it at session boundaries - cached data outlives logout.
 // Any 401 (expired/revoked session) re-checks /auth/me so the shell redirects to /login once.
 export const queryClient: QueryClient = new QueryClient({
   // « refused » and « not found » will not change by asking again: the message shows at once

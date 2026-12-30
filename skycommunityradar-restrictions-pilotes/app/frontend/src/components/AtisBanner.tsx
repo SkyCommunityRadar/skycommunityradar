@@ -60,21 +60,21 @@ export default function AtisBanner() {
               <span className="flex items-center gap-1.5">
                 <span className="font-mono text-sm font-bold tracking-[0.12em] text-foreground">{i.icao}</span>
                 <span className="rounded bg-[color:var(--sc-primary)]/30 px-1.5 py-0.5 font-mono text-[11px] font-bold text-amber-200" title={tr("Lettre ATIS")} data-testid={`atis-letter-${i.icao}`}>
-                  INFO {i.letter ?? "—"}
+                  INFO {i.letter ?? "-"}
                 </span>
               </span>
               {hasWeather(i) ? (
                 <span className="flex items-center gap-2.5 font-mono text-[11px] text-muted-foreground">
                   <span className="flex items-center gap-1 text-foreground"><Wind className="h-3 w-3" />{pad3(i.wind_deg, i.wind_speed_kt)}°/{i.wind_speed_kt ?? 0} kt</span>
-                  <span>{tr("Vis")} {i.visibility_m ? visTxt(i.visibility_m) : "—"}</span>
-                  <span>QNH <b className="text-foreground">{i.qnh || "—"}</b></span>
+                  <span>{tr("Vis")} {i.visibility_m ? visTxt(i.visibility_m) : "-"}</span>
+                  <span>QNH <b className="text-foreground">{i.qnh || "-"}</b></span>
                   {i.temp_c != null && <span>{i.temp_c}°C</span>}
                 </span>
               ) : (
                 <span className="text-[11px] text-amber-300" data-testid={`atis-nowx-${i.icao}`}>{tr("Météo indisponible")}</span>
               )}
               <span className="font-mono text-[11px] text-muted-foreground">
-                {tr("DEP")} <b className="text-foreground">{i.runways_dep?.join("/") || "—"}</b> · {tr("ARR")} <b className="text-foreground">{i.runways_arr?.join("/") || "—"}</b>
+                {tr("DEP")} <b className="text-foreground">{i.runways_dep?.join("/") || "-"}</b> · {tr("ARR")} <b className="text-foreground">{i.runways_arr?.join("/") || "-"}</b>
               </span>
             </div>
           ))}

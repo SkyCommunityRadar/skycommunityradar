@@ -1,7 +1,7 @@
 import type { SelectHTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 
-/** Small styled native select — predictable for dense admin/ATC forms. */
+/** Small styled native select - predictable for dense admin/ATC forms. */
 export default function NativeSelect({ className, ...p }: SelectHTMLAttributes<HTMLSelectElement>) {
   return (
     <select

@@ -8,7 +8,8 @@ that was cancelled, not finished with « Terminer le vol », or not flown for re
   so a flight that drags on earns nothing more.
 - Some badges also bring credits, once: to the member, or to the cash of the company (lib/badges).
 - Salary: per hour under control, by grade, chosen by the CEO within limits. Never more than a share of what the flight brought, so a
-  company never loses money on a flight and its cash never goes below zero.
+  company never loses money on a flight and its cash never goes below zero. Beyond a number of hours in the week, less
+  (lib/economy.worth).
 - Bonus: the CEO chooses, at most `bonus_cap` per pilot and per calendar month. Nobody gives one to themselves.
 - Every figure (income, prices, grades, limits…) is in lib/economy; the Créateur changes them on the site.
 - Every movement is written in `company_money`; a unique index allows one single payment per flight."""
@@ -98,10 +99,11 @@ async def pay_flight(flight_id: str) -> dict | None:
     cfg = await economy.settings()
     key, name = grade(before, cfg)
     income = round(cfg["income"][size(f["aircraft_type"])] * paid)
-    salary = min(round(salaries(c, cfg)[key] * paid), income * cfg["rules"]["pay_share"] // 100)
+    worth = economy.worth(paid, await economy.week_hours(f["pilot_id"]), cfg)
+    salary = round(min(salaries(c, cfg)[key] * paid, income * cfg["rules"]["pay_share"] // 100) * (worth / paid if paid else 0))
     after = grade(before + flown, cfg)[1]
     pay = {"income": income, "salary": salary, "grade": name, "hours": round(flown, 2),
-           "minutes": round(paid * 60), "short": not really_flown(f), "promoted": after if after != name else None}
+           "minutes": round(paid * 60), "extra": paid - worth > 1 / 120, "short": not really_flown(f), "promoted": after if after != name else None}
     try:
         await write(c["id"], "vol", income - salary, flight_id=f["id"], user_id=f["pilot_id"], user_name=f["pilot_name"], pay=salary,
                     income=income, minutes=pay["minutes"], short=pay["short"], detail=f"{f['callsign']} {f['departure']} → {f['arrival']}", promoted=pay["promoted"])
@@ -145,7 +147,7 @@ async def finances(c: dict) -> dict:
     """For the CEO: cash, the current month, and the last movements."""
     now, cfg = utcnow(), await economy.settings()
     start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    tot = {"income": 0, "salaries": 0, "bonuses": 0, "aircraft": 0, "badges": 0}
+    tot = {"income": 0, "salaries": 0, "bonuses": 0, "aircraft": 0, "badges": 0, "packs": 0}
     async for r in db.company_money.find({"company_id": c["id"], "at": {"$gte": start}}, {"_id": 0}):
         if r["kind"] == "vol":
             tot["income"] += r["income"]
@@ -154,6 +156,8 @@ async def finances(c: dict) -> dict:
             tot["bonuses"] += r["cash"]
         elif r["kind"] == "badge":
             tot["badges"] += r["cash"]
+        elif r["kind"] == "pack":  # bought in euros (lib/premium)
+            tot["packs"] += r["cash"]
         else:
             tot["aircraft"] += r["cash"]
     rows = await db.company_money.find({"company_id": c["id"]}, {"_id": 0}).sort("at", -1).to_list(60)

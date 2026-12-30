@@ -1,10 +1,11 @@
 import type { Map as GlMap, StyleSpecification } from "maplibre-gl";
 import { getLang, tr } from "@/lib/i18n";
+import { UNNAMED } from "@/lib/runwayPieces";
 import type { SiteTheme } from "@/lib/theme";
 
 /** Aviation-oriented dark style on OpenFreeMap vector tiles (OpenMapTiles schema, © OpenStreetMap).
  * No streets, shops or POIs: water, country/state borders (dashed), cities in LATIN script,
- * and — close to airports — aprons, buildings/terminals, taxiways (gold) and runways (light grey).
+ * and - close to airports - aprons, buildings/terminals, taxiways (gold) and runways (light grey).
  * Vector tiles stay sharp at every zoom (no blurry upscaled raster). */
 const LABEL = "#9AA4B2";
 const HALO = "#0B1018";
@@ -22,6 +23,7 @@ export function mapStyle(): StyleSpecification {
       attribution:
         '<a href="https://openfreemap.org" target="_blank">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/" target="_blank">OpenMapTiles</a> ' + tr("Données") + ' © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>',
     },
+    [UNNAMED]: { type: "geojson", data: { type: "MultiLineString", coordinates: [] } }, // filled by lib/runwayPieces
   },
   layers: [
     { id: "background", type: "background", paint: { "background-color": "#0B1018" } },
@@ -89,14 +91,13 @@ export function mapStyle(): StyleSpecification {
       id: "aeroway-runway", type: "line", source: "omt", "source-layer": "aeroway", minzoom: 8,
       filter: ["all", ["==", ["get", "class"], "runway"], ["has", "ref"], ["match", ["geometry-type"], ["LineString", "MultiLineString"], true, false]],
       layout: { "line-cap": "butt" },
-      paint: { "line-color": "#D3D9E2", "line-width": ["interpolate", ["exponential", 2], ["zoom"], 8, 1, 12, 3, 15, 22, 18, 170] },
+      paint: { "line-color": "#D3D9E2", "line-width": ["interpolate", ["exponential", 2], ["zoom"], 8, 1, 12, 2.6, 15, 18, 18, 140] },
     },
-    // a runway without a number: closed or an airfield strip. Close up, the plan of the airport decides (RadarMap)
+    // without a number: only those worth drawing (lib/runwayPieces). Close up, the plan of the airport decides (RadarMap)
     {
-      id: "aeroway-runway-unnamed", type: "line", source: "omt", "source-layer": "aeroway", minzoom: 8, maxzoom: 12,
-      filter: ["all", ["==", ["get", "class"], "runway"], ["!", ["has", "ref"]], ["match", ["geometry-type"], ["LineString", "MultiLineString"], true, false]],
+      id: UNNAMED, type: "line", source: UNNAMED, minzoom: 8, maxzoom: 12,
       layout: { "line-cap": "butt" },
-      paint: { "line-color": "#D3D9E2", "line-width": ["interpolate", ["exponential", 2], ["zoom"], 8, 1, 12, 3, 15, 22, 18, 170] },
+      paint: { "line-color": "#D3D9E2", "line-width": ["interpolate", ["exponential", 2], ["zoom"], 8, 1, 12, 2.6, 15, 18, 18, 140] },
     },
     // No runway AREAS (OSM polygons): mappers often draw them with turn pads, blast pads or overlaps, and the tiles
     // simplify them, which gave « deformed » runways (e.g. LSGG 04/22). Runways are drawn from their centreline only.

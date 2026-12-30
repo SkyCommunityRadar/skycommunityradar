@@ -12,6 +12,7 @@ attribution obligatoire, à remplacer par un fournisseur de tuiles propre si le 
 | `CORS_ORIGINS` | origines autorisées (séparées par des virgules) si le frontend est servi sur un autre domaine |
 | `JWT_SECRET` | longue valeur aléatoire secrète (signature des sessions) |
 | `APP_URL` | adresse publique du site, ex. `https://radar.skycommunity.fr` |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | vente en euros (facultatif : sans elles, rien n'est vendu). Adresse du webhook dans Administration → Créateur → « Vente en euros » |
 | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | application Discord (connexion OAuth2) |
 | `DISCORD_BOT_TOKEN` | jeton du bot présent sur le serveur : relit les rôles toutes les 5 minutes (SECRET) |
 | `DISCORD_GUILD_ID` | (facultatif) identifiant du serveur Discord — par défaut `1476243664098558114` |

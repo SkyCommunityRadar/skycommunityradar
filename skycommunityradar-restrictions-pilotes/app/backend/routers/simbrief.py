@@ -74,7 +74,7 @@ async def _create(draft: dict, body: SimbriefConfirmIn, user: dict) -> FlightDet
         raise HTTPException(409, f"L'avion {company['reg']} vient d'être pris par un autre pilote : choisissez-en un autre.")
     await db.simbrief_drafts.delete_one({"id": draft_id})
     await log_event("creation", "Création du vol", user, f,
-                    f"Plan de vol SimBrief · porte de départ {dep['ref'] if dep else '—'}")
+                    f"Plan de vol SimBrief · porte de départ {dep['ref'] if dep else '-'}")
     await log_event("import", "Importation du plan de vol SimBrief", user, f,
                     f"{len(wps)} points, {plan['total_nm']:.0f} NM, OFP {plan['plan_meta'].get('ofp_id')}")
     return await detail_for(f, user)

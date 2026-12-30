@@ -79,7 +79,7 @@ function ProfileView({ user }: { user: User }) {
         <InstallApp />
       </div>
       <p className="text-center text-xs text-muted-foreground">
-        <Link to="/confidentialite" className="underline hover:text-foreground" data-testid="profile-privacy-link">{tr("Confidentialité et données personnelles")}</Link>
+        <Link to="/confidentialite" className="underline hover:text-foreground" data-testid="profile-privacy-link">{tr("Confidentialité et données personnelles")}</Link>{" · "}<Link to="/conditions-de-vente" className="underline hover:text-foreground">{tr("Conditions de vente")}</Link>
         <span className="mt-1 block">SkyRadar · {tr("Version {0}", [APP_VERSION])}</span>
       </p>
     </div>

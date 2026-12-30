@@ -56,7 +56,7 @@ function Trip({ f }: { f: HistoryEntry }) {
   const end = (code: string, time: string | null, label: string) => (
     <div className="w-12 shrink-0 text-center leading-tight">
       <p className="text-[15px] font-bold">{code}</p>
-      <p className="text-[11px] text-muted-foreground" title={label}>{time ?? "—"}</p>
+      <p className="text-[11px] text-muted-foreground" title={label}>{time ?? "-"}</p>
     </div>
   );
   return (

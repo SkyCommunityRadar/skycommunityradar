@@ -21,7 +21,7 @@ function Cell({ label, value, testId, accent }: { label: string; value: React.Re
 }
 
 /** Flight summary: callsign + status, route with progress, key facts. */
-/** 4 h 05 / 42 min — flight time along the planned profile. */
+/** 4 h 05 / 42 min - flight time along the planned profile. */
 function fmtDuration(s: number): string {
   const m = Math.round(s / 60);
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`;
@@ -104,14 +104,14 @@ export default function FlightStrip({ flight: f, children }: { flight: FlightDet
         {flying ? (
           <>
             <Cell label={tr("Altitude")} value={fmtAlt(p.alt_ft)} testId="detail-alt" />
-            <Cell label={tr("Dernier point")} value={p.prev_wp ? cap(pointName(p.prev_wp)) : "—"} testId="detail-prev-wp" />
-            <Cell label={tr("Prochain point")} value={p.next_wp ? cap(pointName(p.next_wp)) : "—"} testId="detail-next-wp" />
+            <Cell label={tr("Dernier point")} value={p.prev_wp ? cap(pointName(p.prev_wp)) : "-"} testId="detail-prev-wp" />
+            <Cell label={tr("Prochain point")} value={p.next_wp ? cap(pointName(p.next_wp)) : "-"} testId="detail-next-wp" />
           </>
         ) : (
           <>
-            <Cell label={tr("Poste départ")} value={f.dep_gate?.ref ?? "—"} testId="detail-dep-gate" accent />
-            <Cell label={tr("Point d'attente")} value={f.holding_point?.ref ?? "—"} testId="detail-holding" />
-            <Cell label={f.arr_gate_by === "atc" ? tr("Poste arrivée (ATC)") : tr("Poste arrivée")} value={f.arr_gate?.ref ?? "—"} testId="detail-arr-gate" accent />
+            <Cell label={tr("Poste départ")} value={f.dep_gate?.ref ?? "-"} testId="detail-dep-gate" accent />
+            <Cell label={tr("Point d'attente")} value={f.holding_point?.ref ?? "-"} testId="detail-holding" />
+            <Cell label={f.arr_gate_by === "atc" ? tr("Poste arrivée (ATC)") : tr("Poste arrivée")} value={f.arr_gate?.ref ?? "-"} testId="detail-arr-gate" accent />
           </>
         )}
       </div>

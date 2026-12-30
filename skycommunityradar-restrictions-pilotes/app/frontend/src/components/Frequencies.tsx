@@ -31,7 +31,7 @@ function Row({ icao, r }: { icao: string; r: FrequencyRow }) {
       <div className="min-w-0 flex-1 basis-40">
         <p className="flex flex-wrap items-center gap-2 text-sm font-semibold">{tr(POS[r.position])}{r.open && <span className="rounded border border-emerald-400/40 px-1.5 text-[11px] font-normal text-emerald-300">{tr("Ouverte sur {0}", [r.open])}</span>}</p>
         <p className={cn("text-xs", r.source === "admin" ? "text-amber-200" : "text-muted-foreground")}>
-          {r.source === "admin" ? tr("Modifiée par {0} · au départ {1}", [r.by ?? "—", r.original ?? "—"]) : r.source === "communaute" ? tr("Saisi par un contrôleur") : r.source ? tr("Numéro connu") : tr("Aucun numéro connu")}
+          {r.source === "admin" ? tr("Modifiée par {0} · au départ {1}", [r.by ?? "-", r.original ?? "-"]) : r.source === "communaute" ? tr("Saisi par un contrôleur") : r.source ? tr("Numéro connu") : tr("Aucun numéro connu")}
         </p>
       </div>
       <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (valid && changed) save.mutate(value); }}>

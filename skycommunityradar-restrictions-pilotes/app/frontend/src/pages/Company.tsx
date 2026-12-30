@@ -8,8 +8,9 @@ import AppShell from "@/components/AppShell";
 import { CompanyLogo } from "@/components/CompanyMark";
 import { CompaniesAdmin, CompanySettings, useAircraftModels, useCompanyAction } from "@/components/CompanyAdmin";
 import ConfirmButton from "@/components/ConfirmButton";
+import { EuroNote, Packs, useEuroReturn } from "@/components/Euros";
 import { BadgeWall } from "@/components/Achievements";
-import { Money, credits, nameStyle } from "@/components/Style";
+import { MemberName, Money, credits } from "@/components/Style";
 import { Avatar, PageHead, Segmented } from "@/components/Member";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,7 +18,7 @@ import { Label } from "@/components/ui/label";
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from "@/lib/api";
 import { errMsg } from "@/lib/hooks";
 import { fmtDateTime } from "@/lib/phases";
-import type { AircraftModel, Company as CompanyT, CompanyCandidate, CompanyCard, CompanyFinances, CompanyListed, CompanyPilot, MyCompany, User } from "@/lib/types";
+import type { AircraftModel, Company as CompanyT, CompanyCandidate, CompanyCard, CompanyFinances, CompanyListed, CompanyPilot, Euros, MyCompany, User } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { locale, tr, trServer } from "@/lib/i18n";
 
@@ -115,7 +116,7 @@ function Pilots({ c }: { c: CompanyT }) {
             <Link to={`/pilotes/${p.user_id}`} className="group flex min-w-44 flex-1 items-center gap-3">
               <Avatar url={p.avatar_url} name={p.name} look={p.style} />
               <span className="min-w-0">
-                <span className="flex items-center gap-2"><span className="truncate font-semibold group-hover:text-[color:var(--sc-accent)]" style={nameStyle(p.style)}>{p.name}</span>
+                <span className="flex items-center gap-2"><MemberName name={p.name} look={p.style} className="font-semibold group-hover:text-[color:var(--sc-accent)]" />
                   {p.ceo && <span className="rounded border border-amber-400/40 bg-amber-400/10 px-1.5 text-[11px] font-semibold text-amber-300">CEO</span>}</span>
                 <span className="block text-xs text-muted-foreground">{trServer(p.grade)} · {seniority(p.joined_at)}</span>
               </span>
@@ -123,7 +124,7 @@ function Pilots({ c }: { c: CompanyT }) {
             <dl className="grid w-full grid-cols-3 gap-3 text-sm sm:w-auto sm:grid-cols-[5rem_6rem_7rem]">
               <div><dt className="text-[11px] text-muted-foreground">{tr("Total")}</dt><dd className="font-mono font-semibold">{h(p.hours)}</dd><dd className="text-[11px] text-muted-foreground">{flights(p.flights)}</dd></div>
               <div><dt className="text-[11px] text-muted-foreground">{tr("30 jours")}</dt><dd className="font-mono font-semibold">{h(p.hours_30d)}</dd><dd className="text-[11px] text-muted-foreground">{flights(p.flights_30d)}</dd></div>
-              <div><dt className="text-[11px] text-muted-foreground">{tr("Dernier vol")}</dt><dd className="font-mono font-semibold">{p.last_flight_at ? new Date(p.last_flight_at).toLocaleDateString(locale(), { day: "2-digit", month: "2-digit", year: "2-digit", timeZone: "UTC" }) : "—"}</dd></div>
+              <div><dt className="text-[11px] text-muted-foreground">{tr("Dernier vol")}</dt><dd className="font-mono font-semibold">{p.last_flight_at ? new Date(p.last_flight_at).toLocaleDateString(locale(), { day: "2-digit", month: "2-digit", year: "2-digit", timeZone: "UTC" }) : "-"}</dd></div>
             </dl>
             {c.can_manage && <span className="flex w-full flex-wrap gap-2 pl-12 lg:w-52 lg:justify-end lg:pl-0">{p.bonus_left != null && bonus !== p.user_id && <Button size="sm" variant="outline" onClick={() => setBonus(p.user_id)} data-testid={`company-bonus-${p.name}`}><Gift className="h-3.5 w-3.5" /> {tr("Prime")}</Button>}{!p.ceo && <ConfirmButton label={tr("Retirer")} confirmLabel={tr("Confirmer")} disabled={remove.isPending} onConfirm={() => remove.mutate(p.user_id)} testId={`company-remove-${p.name}`} />}</span>}
             {bonus === p.user_id && <Bonus c={c} p={p} onClose={() => setBonus(null)} />}
@@ -216,7 +217,7 @@ function Recent({ c }: { c: CompanyT }) {
 }
 
 const SIZES = [["leger", "Léger", "C172, TBM"], ["regional", "Régional", "ATR, E190"], ["moyen", "Moyen-courrier", "A320, B737"], ["long", "Long-courrier", "A330, B777"], ["geant", "Géant", "A380, B747"]] as const;
-const MOVE = { vol: "Vol", prime: "Prime", achat: "Achat", vente: "Vente", badge: "Badge" } as const;
+const MOVE = { vol: "Vol", prime: "Prime", achat: "Achat", vente: "Vente", badge: "Badge", pack: "Pack" } as const;
 const signed = (n: number) => `${n > 0 ? "+" : ""}${credits(n)}`;
 
 function Salaries({ c, f }: { c: CompanyT; f: CompanyFinances }) {
@@ -240,6 +241,7 @@ function Salaries({ c, f }: { c: CompanyT; f: CompanyFinances }) {
 
 /** Cash of the company, for its CEO and the administrators. */
 function Finances({ c, f }: { c: CompanyT; f: CompanyFinances }) {
+  const euro = useQuery<Euros>({ queryKey: ["euros"], queryFn: () => apiGet("/shop/euros"), enabled: c.is_ceo });
   return (
     <div className="space-y-4" data-testid="company-finances">
       <section className={cn(PANEL, "p-5")}>
@@ -250,8 +252,15 @@ function Finances({ c, f }: { c: CompanyT; f: CompanyFinances }) {
           <Figure label={tr("Primes")} value={signed(f.month.bonuses)} />
           <Figure label={tr("Avions")} value={signed(f.month.aircraft)} />
           {f.month.badges > 0 && <Figure label={tr("Badges")} value={signed(f.month.badges)} />}
+          {f.month.packs !== 0 && <Figure label={tr("Packs")} value={signed(f.month.packs)} />}
         </dl>
       </section>
+      {c.is_ceo && euro.data?.open && (
+        <div className="space-y-2">
+          <Packs euro={euro.data} kind="company" title={tr("Remplir la caisse plus vite")} text={tr("Pour acheter des avions sans attendre. Vos vols remplissent aussi la caisse, gratuitement.")} />
+          <EuroNote euro={euro.data} />
+        </div>
+      )}
       <section className={cn(PANEL, "p-5")} data-testid="company-how-money">
         <h2 className="mb-1 font-semibold">{tr("Comment la compagnie gagne de l'argent")}</h2>
         <p className="text-sm text-muted-foreground">{tr("Chaque vol terminé rapporte selon le temps passé avec un contrôleur et la taille de l'avion. Un vol sans contrôleur, annulé ou pas terminé ne rapporte rien.")}</p>
@@ -268,7 +277,7 @@ function Finances({ c, f }: { c: CompanyT; f: CompanyFinances }) {
             {f.rows.map((r) => (
               <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-2">
                 <span className="w-14 font-semibold">{tr(MOVE[r.kind])}</span>
-                <span className="min-w-0 flex-1 truncate text-muted-foreground">{[r.user_name, r.kind === "badge" ? trServer(r.detail ?? "") : r.detail].filter(Boolean).join(" · ")}</span>
+                <span className="min-w-0 flex-1 truncate text-muted-foreground">{[r.user_name, r.kind === "badge" || r.kind === "pack" ? trServer(r.detail ?? "") : r.detail].filter(Boolean).join(" · ")}</span>
                 {r.kind === "vol" && <span className={cn("text-xs text-muted-foreground", r.income ? "hidden md:block" : "block")}>{r.income ? tr("{0} min contrôlées · {1} moins {2} de salaire", [r.minutes ?? 0, credits(r.income), credits(r.pay ?? 0)]) : r.short ? tr("Vol trop court") : tr("Sans contrôleur")}</span>}
                 <span className={cn("font-mono font-semibold", r.cash > 0 ? "text-emerald-300" : r.cash < 0 ? "text-red-300" : "text-muted-foreground")}>{signed(r.cash)}</span>
                 <span className="hidden font-mono text-xs text-muted-foreground sm:block">{fmtDateTime(r.at)}</span>
@@ -283,8 +292,8 @@ function Finances({ c, f }: { c: CompanyT; f: CompanyFinances }) {
 
 type Tab = "pilots" | "fleet" | "flights" | "money" | "badges" | "settings";
 
-function CompanyView({ id, user }: { id: string; user: User }) {
-  const [tab, setTab] = useState<Tab>("pilots");
+function CompanyView({ id, user, money = false }: { id: string; user: User; money?: boolean }) {
+  const [tab, setTab] = useState<Tab>(money ? "money" : "pilots");
   const q = useQuery<CompanyT>({ queryKey: ["company", id], queryFn: () => apiGet(`/companies/${id}`), refetchInterval: 30_000, retry: false });
   const leave = useCompanyAction<void>(id, () => apiDelete(`/companies/${id}/members/${user.id}`), tr("Vous avez quitté la compagnie"));
   if (q.isLoading) return <p className="text-muted-foreground">{tr("Chargement…")}</p>;
@@ -370,6 +379,8 @@ function Directory() {
 }
 
 function View({ user }: { user: User }) {
+  const [bought] = useState(() => new URLSearchParams(window.location.search).has("achat")); // back from a purchase: open on the cash
+  useEuroReturn();
   const { id } = useParams();
   const qc = useQueryClient();
   const my = useMyCompany();
@@ -383,7 +394,7 @@ function View({ user }: { user: User }) {
       {id ? <><Link to="/compagnie" className="text-sm text-muted-foreground hover:text-foreground">{tr("← Toutes les compagnies")}</Link><CompanyView id={id} user={user} /></>
         : !m ? <p className="text-muted-foreground">{my.isError ? errMsg(my.error) : tr("Chargement…")}</p>
         : !m.available ? <Empty>{tr("Les compagnies n'existent pas en formation.")}</Empty>
-        : m.company && !all ? <CompanyView id={m.company.id} user={user} />
+        : m.company && !all ? <CompanyView id={m.company.id} user={user} money={bought} />
         : (
           <>
             {!m.company && !admin && <p className={cn(PANEL, "p-4 text-sm text-muted-foreground")} data-testid="company-how">{m.ceo_role ? tr("Vous avez le rôle CEO. Un administrateur crée votre compagnie et vous la confie : elle apparaîtra ici.") : tr("Vous n'êtes dans aucune compagnie. Le recrutement se fait sur Discord : une fois recruté, le CEO vous ajoute ici.")}</p>}

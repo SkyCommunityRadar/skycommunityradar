@@ -1,7 +1,7 @@
 import LoadError from "@/components/LoadError";
 import { Link, useSearchParams } from "react-router-dom";
 import { useState } from "react";
-import { ArrowUpToLine, Building2, ChevronDown, Coins, Crown, Megaphone, Palette, PlaneTakeoff, RadioTower, RefreshCw, ScrollText, ShieldAlert, ShieldCheck, Star, Trash2, UsersRound, type LucideIcon } from "lucide-react";
+import { ArrowUpToLine, Building2, ChevronDown, Coins, Crown, Euro, Megaphone, Palette, PlaneTakeoff, RadioTower, RefreshCw, ScrollText, ShieldAlert, ShieldCheck, ShoppingBag, Star, Trash2, UsersRound, type LucideIcon } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import AppShell from "@/components/AppShell";
@@ -9,7 +9,10 @@ import { ReviewModeration } from "@/components/Reviews";
 import { CompaniesAdmin } from "@/components/CompanyAdmin";
 import Ceilings from "@/components/Ceilings";
 import Frequencies from "@/components/Frequencies";
+import CreditHistory from "@/components/CreditHistory";
+import EuroSales from "@/components/EuroSales";
 import EconomySettings from "@/components/EconomySettings";
+import ShopReleases from "@/components/ShopReleases";
 import NativeSelect from "@/components/NativeSelect";
 import ConfirmButton from "@/components/ConfirmButton";
 import { PhaseBadge } from "@/components/Badges";
@@ -418,7 +421,7 @@ function AntiRaid() {
 type Announcement = { id: string; title: string; body: string; by: string | null; at: string };
 
 /** Créateur only: the seasonal theme of the site and announcements sent to every member's notifications. */
-function CreatorPanel() {
+function CreatorPanel({ me }: { me: User }) {
   const qc = useQueryClient();
   const theme = useSiteTheme();
   const setTheme = useMutation({
@@ -516,7 +519,9 @@ function CreatorPanel() {
         )}
         </div>
       </Panel>
-      <Panel icon={Coins} title={tr("Crédits et compagnies")} text={tr("Gains des vols, prix des avions, grades, salaires, primes, badges et boutique : tous les montants se règlent ici.")}><EconomySettings /></Panel>
+      <Panel icon={ShoppingBag} title={tr("Boutique : saisons et éditions limitées")} text={tr("Tout est déjà dessiné. « Mettre en vente » : la collection apparaît dans la boutique et les membres sont prévenus par la cloche. « Retirer » : on ne peut plus l'acheter, ceux qui l'ont la gardent.")}><ShopReleases user={me} /></Panel>
+      <Panel icon={Coins} title={tr("Crédits et compagnies")} text={tr("Gains des vols, prix des avions, salaires, paie des ATC, classement, badges et boutique : tous les montants se règlent ici.")}><EconomySettings /></Panel>
+      <Panel icon={Euro} title={tr("Vente en euros")} text={tr("Collections Prestige et packs de crédits, payés par carte avec Stripe. Rien n'est vendu tant que vous n'ouvrez pas la vente ici.")}><EuroSales /></Panel>
       <ResetSite />
     </div>
   );
@@ -540,7 +545,7 @@ function ResetSite() {
     onError: (e) => toast.error(errMsg(e)),
   });
   return (
-    <Panel icon={Trash2} tone="danger" title={tr("Remise à zéro du site")} text={tr("Supprime tous les comptes sauf le vôtre (bloqués et suspendus compris), tous les vols, heures de vol et de contrôle, avis, signalements, plannings, absences, pré-ouvertures, annonces et le journal. Les fréquences ouvertes sont fermées. Le thème, le mode anti-raid, les règles d'inactivité et les réglages des crédits sont gardés. Les membres retrouvent un compte vide à leur prochaine connexion.")} testId="site-reset">
+    <Panel icon={Trash2} tone="danger" title={tr("Remise à zéro du site")} text={tr("Supprime tous les comptes sauf le vôtre (bloqués et suspendus compris), tous les vols, heures de vol et de contrôle, avis, signalements, plannings, absences, pré-ouvertures, annonces et le journal. Les fréquences ouvertes sont fermées et les collections de saison quittent la boutique. Le thème, le mode anti-raid, les règles d'inactivité et les réglages des crédits sont gardés. Les membres retrouvent un compte vide à leur prochaine connexion. Seuls leurs achats en euros leur sont rendus.")} testId="site-reset">
       {open ? (
         <div className="space-y-2">
           <p className="text-xs font-semibold text-red-300">{tr("Impossible à annuler. Tapez {0} pour confirmer.", [RESET_PHRASE])}</p>
@@ -564,6 +569,7 @@ const SECTIONS: { id: string; label: string; icon: LucideIcon }[] = [
   { id: "flights", label: "Vols", icon: PlaneTakeoff },
   { id: "reviews", label: "Avis", icon: Star },
   { id: "companies", label: "Compagnies", icon: Building2 },
+  { id: "credits", label: "Crédits", icon: Coins },
   { id: "frequencies", label: "Fréquences", icon: RadioTower },
   { id: "ceilings", label: "Plafonds", icon: ArrowUpToLine },
   { id: "journal", label: "Logs", icon: ScrollText },
@@ -604,7 +610,8 @@ function AdminView({ me }: { me: User }) {
           {shown === "ceilings" && <Ceilings />}
           {shown === "journal" && <Journal />}
           {shown === "security" && <AntiRaid />}
-          {shown === "creator" && <CreatorPanel />}
+          {shown === "credits" && <CreditHistory admin />}
+          {shown === "creator" && <CreatorPanel me={me} />}
         </section>
       </div>
     </div>

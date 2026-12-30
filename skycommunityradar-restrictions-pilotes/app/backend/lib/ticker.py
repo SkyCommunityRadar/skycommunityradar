@@ -35,7 +35,7 @@ async def _auto(f: dict, to: str, label: str, now, extra: str = "", started_at=N
     f["version"], f["updated_at"] = v + 1, now
     res = await db.flights.replace_one({"id": f["id"], "version": v}, f)
     if res.matched_count:
-        note = f" — {f['approach_note']}" if to == "approche" and f.get("approach_note") else extra
+        note = f" - {f['approach_note']}" if to == "approche" and f.get("approach_note") else extra
         await log_event("phase", label, None, f, f"{PHASES[before]} → {PHASES[f['phase']]}{note}")
 
 
@@ -166,6 +166,8 @@ async def slow_sweep() -> None:
     from routers.atc import expire_preopenings
     await expire_preopenings()
     await sweep()
+    from lib import rank_bonus
+    await rank_bonus.sweep()  # places of the day, paid on Mondays
     await atc_week.sweep()  # nothing on the planning, or announced and not opened
 
 

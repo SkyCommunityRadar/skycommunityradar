@@ -15,7 +15,7 @@ from math import cos, radians
 
 from lib import airspace, ceilings, transfer
 from lib.db import db
-from lib.engine import arrival_taxi_open, compute_position, current_distance, track_length
+from lib.engine import arrival_taxi_open, aware, compute_position, current_distance, track_length
 from lib.geo import haversine_nm
 
 ONLINE_S = 600  # a position without sign of life (POST /atc/alive, every 30 s from any page, hidden or not) for 10 min has lost its connection
@@ -384,16 +384,19 @@ def _control_step(now: datetime) -> float:
 async def record_controllers(now: datetime) -> None:
     """Engine tick: remembers every controller who was responsible for a flight, whose part of it is finished
     (« vols contrôlés », lib/atc_credit), and for how long each flight was under control. Nobody controls their own flight."""
-    from lib import atc_credit
+    from lib import atc_credit, atc_pay
     from lib.engine import ACTIVE, is_moving
     step = _control_step(now)
     positions = await online_positions(now)
+    paid: dict[str, tuple[dict, float]] = {}  # controller -> (their first position, seconds with traffic), lib/atc_pay
     q = {} if positions else {"atc_parts.0": {"$exists": True}}  # nobody left: only the parts still in progress
     async for f in db.flights.find({"phase": {"$in": ACTIVE}, **q}, {"_id": 0}):
         r = responsible(f, positions, now)
         if part := atc_credit.advance(f, r, now):
             if not (await db.flights.update_one({"id": f["id"], "phase": f["phase"]}, {"$set": part})).matched_count:
                 continue  # it has just changed (cancelled…): looked at again at the next tick
+            for uid in set(part["atc_done"]) - set(f.get("atc_done") or []):
+                await atc_pay.flight_done(f, uid)
         if not r:
             continue
         if r["user_id"] != f["pilot_id"] and all(t["id"] != f["id"] for t in r.get("traffic") or []):  # lib/early_close
@@ -402,7 +405,20 @@ async def record_controllers(now: datetime) -> None:
             await db.flights.update_one({"id": f["id"]}, {"$addToSet": {"controllers": r["user_id"]}})
         if not step or r["user_id"] == f["pilot_id"]:
             continue
+        more = 0.0
         if f["phase"] in AIRBORNE and is_moving(f):
-            await db.flights.update_one({"id": f["id"]}, {"$inc": {"control_s": step}})
+            more = step
+            await db.flights.update_one({"id": f["id"]}, {"$inc": {"control_s": step, f"atc_s.{r['user_id']}": step}})
         elif f["phase"] in ON_GROUND and (more := min(step, GROUND_MAX_S - float(f.get("control_ground_s") or 0))) > 0:
-            await db.flights.update_one({"id": f["id"]}, {"$inc": {"control_s": more, "control_ground_s": more}})
+            await db.flights.update_one({"id": f["id"]}, {"$inc": {"control_s": more, "control_ground_s": more, f"atc_s.{r['user_id']}": more}})
+        if more > 0:
+            first = min((p for p in positions if p["user_id"] == r["user_id"]), key=lambda p: aware(p["opened_at"]), default=r)
+            paid[r["user_id"]] = (first, max(more, paid.get(r["user_id"], (first, 0.0))[1]))
+    await atc_pay.add_time(paid)
+    # finished by its pilot within the few seconds between two looks: the parts still in progress end here
+    async for f in db.flights.find({"phase": "termine", "atc_parts.0": {"$exists": True}, "returned_to_stand": {"$ne": True}}, {"_id": 0}).limit(20):
+        uids = [p["uid"] for p in f["atc_parts"] if p["uid"] not in (f.get("atc_done") or [])]
+        if (await db.flights.update_one({"id": f["id"], "atc_parts.0": {"$exists": True}},
+                                        {"$addToSet": {"atc_done": {"$each": uids}}, "$set": {"atc_parts": []}})).modified_count:
+            for uid in dict.fromkeys(uids):
+                await atc_pay.flight_done(f, uid)

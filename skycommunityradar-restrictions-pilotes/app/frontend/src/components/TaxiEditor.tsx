@@ -103,10 +103,10 @@ export default function TaxiEditor({ flight, kind, editing, points, setPoints, o
                     ? tr("Cliquez le taxiway de sortie de piste : le roulage jusqu'au poste {0} s'enregistre tout seul.", [destGate])
                     : tr("Cliquez le taxiway de sortie de piste, puis le poste : le roulage s'enregistre tout seul.")}
           </p>
-          {out && destination && <p className="text-[11px] text-muted-foreground" data-testid="taxi-destination">{tr("Destination : {0}", [destination.ref ?? "—"])}</p>}
+          {out && destination && <p className="text-[11px] text-muted-foreground" data-testid="taxi-destination">{tr("Destination : {0}", [destination.ref ?? "-"])}</p>}
           {!out && <p className="text-[11px] text-muted-foreground" data-testid="taxi-destination">{destGate ? tr("Destination : {0}", [destGate]) : needGate ? tr("Porte d'arrivée : pas encore cliquée") : ""}</p>}
           <p className="font-mono text-[11px]" data-testid={`taxi-${kind}-preview`}>
-            {!ready ? (points.length ? tr("Sortie choisie.") : tr("Aucun point.")) : preview ? tr("{0} · {1} NM", [names.join(" → ") || "—", preview.length_nm.toFixed(2)]) : tr("Calcul…")}
+            {!ready ? (points.length ? tr("Sortie choisie.") : tr("Aucun point.")) : preview ? tr("{0} · {1} NM", [names.join(" → ") || "-", preview.length_nm.toFixed(2)]) : tr("Calcul…")}
           </p>
           {error && <p className="text-red-400" data-testid={`taxi-${kind}-error`}>{error}</p>}
           <div className="flex flex-wrap gap-2">

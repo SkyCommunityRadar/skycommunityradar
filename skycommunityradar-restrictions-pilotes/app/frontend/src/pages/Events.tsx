@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import AppShell from "@/components/AppShell";
 import ConfirmButton from "@/components/ConfirmButton";
 import { Avatar, PageHead, Segmented } from "@/components/Member";
-import { nameStyle } from "@/components/Style";
+import { MemberName } from "@/components/Style";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -155,7 +155,7 @@ function EventForm({ e, onDone, onClose }: { e?: EventPage; onDone: (p: EventPag
       <DialogContent className="max-h-[calc(100dvh-9.5rem)] overflow-y-auto sm:max-w-xl" data-testid="event-form">
         <DialogHeader><DialogTitle>{e ? tr("Modifier l'événement") : tr("Créer un événement")}</DialogTitle><DialogDescription>{tr("Tous les membres le verront et pourront s'inscrire.")}</DialogDescription></DialogHeader>
         <form className="space-y-4" onSubmit={(x) => { x.preventDefault(); if (good && !save.isPending) save.mutate(); }}>
-          <div className="space-y-1.5"><Label htmlFor="ev-title">{tr("Titre")}</Label><Input id="ev-title" value={title} maxLength={80} onChange={(x) => setTitle(x.target.value)} placeholder={tr("ex. Soirée Marseille – Toulouse")} data-testid="event-title" /></div>
+          <div className="space-y-1.5"><Label htmlFor="ev-title">{tr("Titre")}</Label><Input id="ev-title" value={title} maxLength={80} onChange={(x) => setTitle(x.target.value)} placeholder={tr("ex. Soirée Marseille - Toulouse")} data-testid="event-title" /></div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-[1.4fr_1fr_1fr]">
             <div className="col-span-2 space-y-1.5 sm:col-span-1"><Label htmlFor="ev-date">{tr("Date")}</Label><input id="ev-date" type="date" value={date} min={new Date().toISOString().slice(0, 10)} onChange={(x) => setDate(x.target.value)} required className={field} data-testid="event-date" /></div>
             <div className="space-y-1.5"><Label htmlFor="ev-from">{tr("Début (UTC)")}</Label><input id="ev-from" type="time" value={from} onChange={(x) => setFrom(x.target.value)} required className={field} data-testid="event-from" /></div>
@@ -220,7 +220,7 @@ function List() {
               <Banner e={e} className="h-32" />
               <span className="flex flex-1 flex-col gap-2 p-4">
                 <span className="text-lg font-bold leading-tight">{e.title}</span>
-                <span className="text-sm"><span className="inline-block first-letter:uppercase">{day(e.start)}</span> · <span className="font-mono">{hm(new Date(e.start))} – {hm(new Date(e.end))} UTC</span>{localTime(e.start) && <span className="text-muted-foreground"> ({localTime(e.start)})</span>}</span>
+                <span className="text-sm"><span className="inline-block first-letter:uppercase">{day(e.start)}</span> · <span className="font-mono">{hm(new Date(e.start))} - {hm(new Date(e.end))} UTC</span>{localTime(e.start) && <span className="text-muted-foreground"> ({localTime(e.start)})</span>}</span>
                 <span className="font-mono text-sm text-muted-foreground">{e.airports.join(" · ")}</span>
                 <span className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-1"><Counts e={e} /><Mine e={e} /></span>
               </span>
@@ -235,7 +235,7 @@ function List() {
 
 const Person = ({ m }: { m: EventMember }) => (
   <Link to={`/pilotes/${m.user_id}`} className="flex min-w-0 items-center gap-2 text-sm font-semibold hover:underline">
-    <Avatar url={m.avatar_url} name={m.name} look={m.style} className="h-7 w-7 text-xs" thick={2} /><span className="truncate" style={nameStyle(m.style)}>{m.name}</span>
+    <Avatar url={m.avatar_url} name={m.name} look={m.style} className="h-7 w-7 text-xs" /><MemberName name={m.name} look={m.style} crestClass="h-4" />
   </Link>
 );
 function Detail({ id, me }: { id: string; me: string }) {
@@ -264,7 +264,7 @@ function Detail({ id, me }: { id: string; me: string }) {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0 flex-1 basis-64 space-y-1.5">
               <h1 className="break-words text-2xl font-bold tracking-tight" data-testid="event-name">{e.title}</h1>
-              <p><span className="inline-block first-letter:uppercase">{day(e.start)}</span> · <span className="font-mono">{hm(new Date(e.start))} – {hm(new Date(e.end))} UTC</span>{localTime(e.start) && <span className="text-muted-foreground"> ({localTime(e.start)})</span>}</p>
+              <p><span className="inline-block first-letter:uppercase">{day(e.start)}</span> · <span className="font-mono">{hm(new Date(e.start))} - {hm(new Date(e.end))} UTC</span>{localTime(e.start) && <span className="text-muted-foreground"> ({localTime(e.start)})</span>}</p>
               <Counts e={e} />
               {e.author && <p className="text-sm text-muted-foreground">{tr("Organisé par {0}", [e.author])}</p>}
             </div>

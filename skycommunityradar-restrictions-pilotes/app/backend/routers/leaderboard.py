@@ -2,11 +2,11 @@
 
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 
-from lib import shop
+from lib import rank_bonus, shop
 from lib.auth import current_user
-from lib.db import db, set_world
+from lib.db import db, set_world, world
 from lib.discord_roles import access_of, held_roles
 from lib.engine import aware, utcnow
 from lib.hours import PROJECTION as HOURS_PROJECTION, counted_hours, counts, running_atc
@@ -95,3 +95,11 @@ async def leaderboard(user: dict = Depends(current_user)):
            if (s := (u.get("atc_seconds") or 0) + running.get(uid, 0)) > 0 or member(u, "atc")]
     pilots += [row(uid, 0, 0, 0, "pilote") for uid, u in users.items() if uid not in agg and member(u, "pilote")]
     return Leaderboard(pilots=_rank(pilots), atc=_rank(atc, LEVELS_ATC))
+
+
+@router.get("/bonus")
+async def bonus(user: dict = Depends(current_user)):
+    """What each place brings per day (lib/rank_bonus), and what this member has gathered since Monday."""
+    if world() is not None:
+        raise HTTPException(404, "Pas de crédits en formation.")
+    return await rank_bonus.mine(user)

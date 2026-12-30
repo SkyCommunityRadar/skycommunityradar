@@ -17,7 +17,7 @@ function End({ kind, icao, name, rwy, flight }: { kind: "dep" | "arr"; icao: str
     v !== rwy &&
     m.mutate({
       fn: () => apiPut<FlightDetail>(`/flights/${flight.id}/runways`, { version: flight.version, [kind === "dep" ? "dep_rwy" : "arr_rwy"]: v }),
-      success: tr("Piste {0} : {1} — trajet recalculé", [kind === "dep" ? "de départ" : "d'arrivée", v]),
+      success: tr("Piste {0} : {1} - trajet recalculé", [kind === "dep" ? "de départ" : "d'arrivée", v]),
     });
   return (
     <div className="min-w-0 rounded-lg border border-border bg-background/50 p-3" data-testid={`route-${kind}`}>
@@ -25,7 +25,7 @@ function End({ kind, icao, name, rwy, flight }: { kind: "dep" | "arr"; icao: str
         <Icon className="h-3.5 w-3.5" /> {kind === "dep" ? tr("Départ") : tr("Arrivée")}
       </div>
       <div className="mt-1 font-mono text-lg font-bold text-[color:var(--sc-accent)]">{icao}</div>
-      <div className="truncate text-[11px] text-muted-foreground" title={name ?? undefined}>{name ?? "—"}</div>
+      <div className="truncate text-[11px] text-muted-foreground" title={name ?? undefined}>{name ?? "-"}</div>
       {editable && options.length > 0 ? (
         <label className="mt-2 flex items-center gap-1.5 text-xs">{tr("Piste")}<select
             value={rwy ?? ""}
@@ -35,7 +35,7 @@ function End({ kind, icao, name, rwy, flight }: { kind: "dep" | "arr"; icao: str
             title={tr("Changer de piste : le trajet est recalculé sur la nouvelle piste")}
             data-testid={`route-${kind}-rwy-select`}
           >
-            {!rwy && <option value="">—</option>}
+            {!rwy && <option value="">-</option>}
             {options.map((o) => (
               <option key={o} value={o}>{o}</option>
             ))}

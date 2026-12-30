@@ -368,7 +368,7 @@ async def remove_member(company_id: Id, user_id: Id, user: dict = Depends(real_s
         raise HTTPException(409, "Un vol est en cours pour la compagnie : attendez qu'il soit terminé.")
     await db.company_members.update_one({"id": m["id"], "active": True}, {"$set": {"active": False, "left_at": utcnow(), "left_by": user["id"]}})
     await log_event("compagnie", "Départ de la compagnie" if user_id == user["id"] else "Pilote retiré de la compagnie", user, None,
-                    f"{m['user_name']} — {c['name']}")
+                    f"{m['user_name']} - {c['name']}")
     return {"ok": True}
 
 
@@ -396,7 +396,7 @@ async def set_ceo(body: CeoIn, ctx: tuple[dict, dict] = Depends(administered)):
         await db.companies.update_one({"id": c["id"]}, {"$set": {"ceo_id": u["id"], "ceo_since": now, "ceo_by": user["id"]}})
     except DuplicateKeyError:
         raise HTTPException(409, f"{u['display_name']} dirige déjà une compagnie.")
-    await log_event("compagnie", "Nouveau CEO", user, None, f"{u['display_name']} — {c['name']}")
+    await log_event("compagnie", "Nouveau CEO", user, None, f"{u['display_name']} - {c['name']}")
     return await _page(await _company(c["id"]), user)
 
 
@@ -426,7 +426,7 @@ async def add_aircraft(body: AircraftIn, ctx: tuple[dict, dict] = Depends(manage
         await money.receive(c["id"], price)
         raise HTTPException(409, f"L'immatriculation {reg} est déjà utilisée.")
     await money.write(c["id"], "achat", -price, detail=f"{model_name(kind)} {reg}", by=user["id"])
-    await log_event("compagnie", "Avion acheté", user, None, f"{model_name(kind)} {reg} — {c['name']} ({price} crédits)")
+    await log_event("compagnie", "Avion acheté", user, None, f"{model_name(kind)} {reg} - {c['name']} ({price} crédits)")
     await badges.award_company(c["id"])
     return await _page(await _company(c["id"]), user)
 
@@ -445,7 +445,7 @@ async def remove_aircraft(aircraft_id: Id, ctx: tuple[dict, dict] = Depends(mana
     if back := money.resale(a, await economy.settings()):
         await money.receive(c["id"], back)
         await money.write(c["id"], "vente", back, detail=f"{model_name(a['type'])} {a['reg']}", by=user["id"])
-    await log_event("compagnie", "Avion vendu", user, None, f"{model_name(a['type'])} {a['reg']} — {c['name']} ({back} crédits)")
+    await log_event("compagnie", "Avion vendu", user, None, f"{model_name(a['type'])} {a['reg']} - {c['name']} ({back} crédits)")
     return await _page(await _company(c["id"]), user)
 
 
@@ -478,5 +478,5 @@ async def bonus(user_id: Id, body: BonusIn, ctx: tuple[dict, dict] = Depends(man
     reason = " ".join((body.reason or "").split()) or None
     if why := await money.give_bonus(c, target, body.amount, reason, user):
         raise HTTPException(409, why)
-    await log_event("compagnie", "Prime versée", user, None, f"{target['display_name']} — {body.amount} crédits ({c['name']})" + (f" : {reason}" if reason else ""))
+    await log_event("compagnie", "Prime versée", user, None, f"{target['display_name']} - {body.amount} crédits ({c['name']})" + (f" : {reason}" if reason else ""))
     return await _page(await _company(c["id"]), user)

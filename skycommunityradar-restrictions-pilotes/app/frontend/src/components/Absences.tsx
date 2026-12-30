@@ -106,7 +106,7 @@ export function MyAbsences({ user }: { user: User }) {
             <li key={x.id} className="flex flex-wrap items-center gap-2 rounded bg-background/50 px-2.5 py-1.5" data-testid={`my-absence-${x.id}`}>
               <span className="font-mono">{fr(x.start)} → {fr(x.end)}</span>
               <StatusChip a={x} />
-              <span className="min-w-0 flex-1 truncate text-muted-foreground">{x.reason}{x.comment ? tr(" — réponse : {0}", [x.comment]) : ""}</span>
+              <span className="min-w-0 flex-1 truncate text-muted-foreground">{x.reason}{x.comment ? tr(" - réponse : {0}", [x.comment]) : ""}</span>
               {x.can_end && (
                 <Button size="xs" variant="outline" onClick={() => stop.mutate(x.id)} disabled={stop.isPending} data-testid={`my-absence-end-${x.id}`}>
                   {x.ongoing ? tr("Je suis de retour") : tr("Annuler")}

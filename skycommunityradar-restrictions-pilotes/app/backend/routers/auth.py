@@ -14,7 +14,7 @@ from lib import discord_roles
 from lib.discord_roles import NO_ACCESS_MSG, ROLE_ADMIN, ROLE_ATC, ROLE_ATC_LEAD, ROLE_PILOTE, access_of, can_enter_training, has_any_access
 from lib.engine import utcnow
 from lib.events import log_event
-from lib import early_close
+from lib import atc_pay, early_close
 from lib.handover import close_positions
 from lib.security import client_ip, is_local_ip, is_new_account, security_settings
 from models.schemas import ModeIn, ProfileIn, UserOut
@@ -141,7 +141,8 @@ async def logout(response: Response, request: Request):
         set_world(None)
         docs = await db.atc_positions.find({"user_id": u["id"]}, {"_id": 0}).to_list(10)
         short = [(d, e) for d in docs if (e := await early_close.early(d, u))]  # the site warns before logging out
-        await close_positions(docs, "fermeture", u)  # freed at once, handover to the position below
+        if await close_positions(docs, "fermeture", u):  # freed at once, handover to the position below
+            await atc_pay.unseen(u["id"])
         for d, e in short:
             await early_close.report(d["id"], e, u)
         await leave_training(u["id"])  # espace de formation : simple nettoyage

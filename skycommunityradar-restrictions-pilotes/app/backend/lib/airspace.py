@@ -8,7 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 
 DATA = Path(__file__).resolve().parent.parent / "data" / "vatsim"
-ATTRIBUTION = "Secteurs © VATSpy Data Project & SimAware TRACON Project (VATSIM, CC BY-SA 4.0) — simulation uniquement"
+ATTRIBUTION = "Secteurs © VATSpy Data Project & SimAware TRACON Project (VATSIM, CC BY-SA 4.0) - simulation uniquement"
 
 
 def _bbox(geom: dict) -> tuple[float, float, float, float]:

@@ -37,7 +37,7 @@ const FILTERS = [
 type Filter = (typeof FILTERS)[number][0];
 
 const day = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleDateString(locale(), { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" }) : "—";
+  iso ? new Date(iso).toLocaleDateString(locale(), { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" }) : "-";
 
 function ago(st: InactivityStatus) {
   if (!st.last_activity) return tr("Jamais");

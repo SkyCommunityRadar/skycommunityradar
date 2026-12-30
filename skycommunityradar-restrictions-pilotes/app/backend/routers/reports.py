@@ -154,7 +154,7 @@ async def create_report(body: ReportIn, user: dict = Depends(require("flight:rea
                 "closed_by_id": user["id"], "direct": True, "decision": "accept"}
     await db.reports.insert_one(dict(doc))
     await log_event("signalement", f"Signalement d'un {KIND_FR[body.kind]} : {cats[body.category]}", user, f,
-                    f"{target_name} — {doc['comment'] or 'sans commentaire'}")
+                    f"{target_name} - {doc['comment'] or 'sans commentaire'}")
     return _out(doc, user)
 
 
@@ -191,8 +191,8 @@ async def close_report(report_id: str, body: CloseIn, user: dict = Depends(requi
     if not res.modified_count:
         raise HTTPException(409, "Ce signalement est déjà traité.")
     await log_event("signalement", "Signalement accepté" if ok else "Signalement refusé", user, None,
-                    f"{d.get('author_name')} → {d.get('target_name')} ({d.get('callsign') or '—'})"
-                    + (f" — {upd['close_comment']}" if upd["close_comment"] else ""))
+                    f"{d.get('author_name')} → {d.get('target_name')} ({d.get('callsign') or '-'})"
+                    + (f" - {upd['close_comment']}" if upd["close_comment"] else ""))
     if world() is None:  # pas de MP pour les signalements d'une formation
         try:
             await private_messages.report_closed({**d, **upd})

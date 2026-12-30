@@ -22,6 +22,7 @@ const pages = {
   PilotProfile: () => import("@/pages/PilotProfile"),
   DiscordDone: () => import("@/pages/DiscordDone"),
   Confidentialite: () => import("@/pages/Confidentialite"),
+  Terms: () => import("@/pages/Terms"),
   Suivi: () => import("@/pages/Suivi"),
   Signalements: () => import("@/pages/Signalements"),
   Company: () => import("@/pages/Company"),
@@ -44,6 +45,7 @@ const Planning = lazy(pages.Planning);
 const PilotProfile = lazy(pages.PilotProfile);
 const DiscordDone = lazy(pages.DiscordDone);
 const Confidentialite = lazy(pages.Confidentialite);
+const Terms = lazy(pages.Terms);
 const Suivi = lazy(pages.Suivi);
 const Signalements = lazy(pages.Signalements);
 const Company = lazy(pages.Company);
@@ -125,6 +127,7 @@ export default function App() {
           <Route path="/" element={<Radar />} />
           <Route path="/login" element={<Login />} />
           <Route path="/confidentialite" element={<Confidentialite />} />
+          <Route path="/conditions-de-vente" element={<Terms />} />
           <Route path="/mode" element={<Mode />} />
           <Route path="/flights/new" element={<NewFlight />} />
           <Route path="/flights/:id" element={<FlightDetail />} />

@@ -1,4 +1,4 @@
-/* Interface language (français / English) — no library, no cost for French.
+/* Interface language (français / English) - no library, no cost for French.
 
 - The French text written in the code is the key: tr("Nouveau vol") returns it as-is in French, without any lookup.
 - The English dictionary (lib/i18n-en.ts) is a separate file, downloaded only by someone who picks English.
@@ -80,6 +80,7 @@ export function tr(fr: string, vars?: Vars): string {
 
 /** Message written by the server (always French): translated with the patterns of lib/i18n-en.ts. */
 export function trServer(msg: string): string {
+  msg = msg?.replace(/[\u2013\u2014]/g, "-"); // only short dashes on the site, also in what was written before
   if (lang !== "en" || !EN || !msg) return msg;
   const exact = EN[msg];
   if (exact) return exact;
@@ -95,6 +96,9 @@ export function trServer(msg: string): string {
 
 /** Locale for dates and numbers. */
 export const locale = (): string => (lang === "en" ? "en-GB" : "fr-FR");
+
+/** « 6 janvier », « 1er décembre » from « 2027-12-01 ». */
+export const dayMonth = (iso: string): string => new Date(`${iso}T12:00:00`).toLocaleDateString(locale(), { day: "numeric", month: "long" }).replace(/^1 (?=\p{L})/u, lang === "en" ? "1 " : "1er ");
 
 /** Map of labels written in French (phases, roles…): read through it, each value comes back translated. */
 export function labels<T extends Record<string, string>>(m: T): T {

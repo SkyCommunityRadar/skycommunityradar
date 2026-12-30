@@ -12,7 +12,7 @@ import { tr, trServer } from "@/lib/i18n";
 /** One instruction in a few words, the same for the pilot and for the controller who gave it. */
 export function noticeText({ code, args: a }: Pick<PilotNoticeItem, "code" | "args">): string {
   switch (code) {
-    case "contact": return a.to ? tr("Passez sur {0} · {1}", [a.to, a.frequency ?? "—"]) : tr("Vous n'êtes plus contrôlé : passez sur UNICOM");
+    case "contact": return a.to ? tr("Passez sur {0} · {1}", [a.to, a.frequency ?? "-"]) : tr("Vous n'êtes plus contrôlé : passez sur UNICOM");
     case "vector": {
       const h = String(a.heading).padStart(3, "0");
       const cap = a.turn === "left" ? tr("Cap {0} par la gauche", [h]) : a.turn === "right" ? tr("Cap {0} par la droite", [h]) : tr("Cap {0}", [h]);

@@ -432,12 +432,12 @@ export default function FlightActions({ flight, ed, part }: { flight: FlightDeta
                 data-testid={flight.hold ? "taxi-resume" : "taxi-stop"}
               >
                 {flight.hold ? <Play className="h-5 w-5" /> : <Hand className="h-5 w-5" />}
-                {flight.hold ? (notStarted ? tr("Commencer le roulage") : tr("Reprendre le roulage")) : tr("Stop — arrêter l'avion")}
+                {flight.hold ? (notStarted ? tr("Commencer le roulage") : tr("Reprendre le roulage")) : tr("Stop - arrêter l'avion")}
               </motion.button>
             )}
             {flight.can_stop_taxi && flight.hold && (
               <p className="text-center text-xs text-amber-200" data-testid="taxi-stopped-note">
-                {notStarted ? tr("Avion arrêté sur le taxiway de sortie : il part quand vous commencez le roulage.") : tr("Avion arrêté sur le taxiway — il repart là où il s'est arrêté.")}
+                {notStarted ? tr("Avion arrêté sur le taxiway de sortie : il part quand vous commencez le roulage.") : tr("Avion arrêté sur le taxiway - il repart là où il s'est arrêté.")}
               </p>
             )}
             {flight.phase === "decollage" && progress.some((a) => a.code === "interrompre_decollage") && (

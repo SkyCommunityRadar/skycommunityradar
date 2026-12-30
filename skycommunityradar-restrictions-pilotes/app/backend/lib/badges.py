@@ -7,7 +7,7 @@ import re
 import uuid
 from datetime import datetime, timedelta
 
-from lib import economy
+from lib import economy, shop
 from lib.atc_levels import controlled_ids
 from lib.db import db, world
 from lib.engine import aware, utcnow
@@ -118,7 +118,7 @@ async def progress(u: dict) -> tuple[dict[str, int], dict[str, int]]:
         "premiere_mission": missions, "fidele_maison": missions, "galons": int(max(hours.values(), default=0)),
         "anciennete": max(stays, default=0),
         "recompense": await db.company_money.count_documents({"user_id": uid, "kind": "prime"}, limit=1),
-        "collection": len(u.get("items") or []),
+        "collection": len(set(u.get("items") or []) - {i[0] for i in shop.PRESTIGE_ITEMS}),  # not what euros buy
         "premier_vol": n, "equipage": n, "pilier": n, "centurion": n,
         "hexagone": sum(1 for a in landed if country(a) == "LF"),
         "globe": len({c for a in landed if (c := country(a))}),
@@ -208,7 +208,7 @@ def notifications(user: dict) -> list[dict]:
         rows = [c for c in CATALOGUE if c[0] in keys]
         out.append({"id": f"badge-{int(at.timestamp() * 1000)}", "kind": "badge",
                     "title": "Nouveau badge gagné" if len(rows) == 1 else f"{len(rows)} badges gagnés",
-                    "body": f"{rows[0][2]} — {rows[0][3]}" if len(rows) == 1 else " · ".join(c[2] for c in rows),
+                    "body": f"{rows[0][2]} - {rows[0][3]}" if len(rows) == 1 else " · ".join(c[2] for c in rows),
                     "badges": [{"key": c[0], "side": c[1], "name": c[2], "what": c[3], "reward": _gift(user, c[0], "badges")} for c in rows],
                     "fresh": not seen or at > seen, "at": at, "href": "/profile"})
     return out

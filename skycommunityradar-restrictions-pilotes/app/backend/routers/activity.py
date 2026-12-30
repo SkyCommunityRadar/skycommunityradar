@@ -209,9 +209,9 @@ async def act_on_member(user_id: str, kind: Kind, body: MemberActionIn, request:
     if pending.get("alert_id") and body.action in ("reactivate", "refuse_request", "exempt"):
         verdict = {"reactivate": "accès réactivé", "refuse_request": "demande refusée", "exempt": "membre dispensé"}[body.action]
         await handled(pending["alert_id"], "responsables_pilotes" if kind == "pilote" else "responsables_atc",
-                      f"✅ Traitée par {who} : {target['display_name']} — {verdict}.")
+                      f"✅ Traitée par {who} : {target['display_name']} - {verdict}.")
     await log_event("activite", f"{label} ({KIND_FR[kind]})", _actor(user, kind), None,
-                    target["display_name"] + (f" — {reason}" if reason else ""), scope=kind)
+                    target["display_name"] + (f" - {reason}" if reason else ""), scope=kind)
     if dm:
         await notify(f"activite_{body.action}", "membre", dm, {"kind": kind, "user_id": user_id}, target.get("discord_id"))
     return next(r for r in await _rows(kind) if r.id == user_id)
@@ -266,7 +266,7 @@ async def sweep() -> None:
             await db.users.update_one({"id": row.id}, {"$set": {f"activity_notified.{kind}": now_state}})
             if now_state == "bientot":
                 await log_event("activite", f"Alerte d'inactivité envoyée ({KIND_FR[kind]})", None, None,
-                                f"{row.display_name} — suspension prévue le {_date(st.deadline)}", scope=kind)
+                                f"{row.display_name} - suspension prévue le {_date(st.deadline)}", scope=kind)
                 await notify("activite_alerte", "membre",
                              f"⚠️ Tu n'as pas eu d'activité {KIND_FR[kind]} sur SkyCommunity Radar depuis un moment. "
                              f"Sans {'vol' if kind == 'pilote' else 'ouverture de position'} d'ici le {_date(st.deadline)}, "
@@ -276,7 +276,7 @@ async def sweep() -> None:
                                   f"/suivi?tab={kind}")
             elif now_state == "suspendu" and not st.manual:
                 await log_event("activite", f"Accès suspendu pour inactivité ({KIND_FR[kind]})", None, None,
-                                f"{row.display_name} — {cfg[kind]['days']} jours sans activité", scope=kind)
+                                f"{row.display_name} - {cfg[kind]['days']} jours sans activité", scope=kind)
                 await notify("activite_suspension", "membre",
                              f"⛔ Ton accès {KIND_FR[kind]} sur SkyCommunity Radar est suspendu : aucune activité depuis "
                              f"plus de {cfg[kind]['days']} jours. Tu peux demander sa réactivation sur le site.",

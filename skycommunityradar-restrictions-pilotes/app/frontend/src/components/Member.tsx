@@ -1,6 +1,7 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { Building2, Crown, GraduationCap, Handshake, Plane, RadioTower, ShieldCheck, UserCog, type LucideIcon } from "lucide-react";
-import { frameStyle, type Look } from "@/components/Style";
+import { FrameArt, hasFrame } from "@/components/Frames";
+import type { Look } from "@/components/Style";
 import { tr } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -39,14 +40,13 @@ export function RoleBadges({ roles, small, className, testId }: { roles?: string
   );
 }
 
-export function Avatar({ url, name, className, testId, look, thick }: { url?: string | null; name: string; className?: string; testId?: string; look?: Look; thick?: number }) {
-  const frame = frameStyle(look, thick);
-  const c = cn("h-9 w-9 shrink-0 rounded-full", className);
-  return url ? (
-    <img src={url} alt="" className={cn(c, "object-cover")} style={frame} data-testid={testId} />
-  ) : (
-    <span className={cn("flex items-center justify-center bg-secondary font-bold text-foreground", c)} style={frame} data-testid={testId}>{name.slice(0, 1).toUpperCase()}</span>
-  );
+/** `moving`: the frame of the shop moves (profile, shop); in the lists it does not. */
+export function Avatar({ url, name, className, testId, look, moving }: { url?: string | null; name: string; className?: string; testId?: string; look?: Look; moving?: boolean }) {
+  const id = useId().replace(/[^\w-]/g, "");
+  const framed = hasFrame(look?.frame), c = cn("h-9 w-9 shrink-0 rounded-full", className);
+  const picture = url ? <img src={url} alt="" className={cn(framed ? "h-full w-full rounded-full" : c, "object-cover")} data-testid={testId} />
+    : <span className={cn("flex items-center justify-center bg-secondary font-bold text-foreground", framed ? "h-full w-full rounded-full" : c)} data-testid={testId}>{name.slice(0, 1).toUpperCase()}</span>;
+  return framed ? <span className={cn("relative block", c)}>{picture}<FrameArt frame={look!.frame!} id={id} still={!moving} /></span> : picture;
 }
 
 /** Heading shared by the pages: icon, title, one line of explanation, and what goes on the right. */
@@ -66,7 +66,7 @@ export function PageHead({ icon: Icon, title, text, children }: { icon: LucideIc
 }
 
 /** Rectangular choice between a few views. */
-export function Segmented<T extends string>({ value, onChange, options, testId }: { value: T; onChange: (v: T) => void; options: { id: T; label: string; count?: number; icon?: LucideIcon }[]; testId: string }) {
+export function Segmented<T extends string>({ value, onChange, options, testId }: { value: T; onChange: (v: T) => void; options: { id: T; label: string; count?: number | string; icon?: LucideIcon }[]; testId: string }) {
   return (
     <div className="inline-flex max-w-full gap-1 rounded-lg border border-border bg-card p-1" role="group">
       {options.map(({ id, label, count, icon: Icon }) => (

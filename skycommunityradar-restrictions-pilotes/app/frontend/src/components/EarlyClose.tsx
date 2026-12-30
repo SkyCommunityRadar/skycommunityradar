@@ -46,6 +46,7 @@ export function EarlyCloseDialog({ e, busy, logout = false, onStay, onClose }: {
           {logout
             ? tr("Si vous vous déconnectez maintenant, un signalement sera envoyé automatiquement au Responsable ATC.")
             : tr("Si vous fermez maintenant, un signalement sera envoyé automatiquement au Responsable ATC.")}
+          {e.traffic.length > 0 && ` ${tr("Cette session ne sera pas payée.")}`}
         </p>
         <div className="grid gap-2 sm:grid-cols-2">
           <Button className="h-10" onClick={onStay} disabled={busy} data-testid="early-close-stay">{tr("Rester ouvert encore {0}", [duration(e.required - e.minutes)])}</Button>
