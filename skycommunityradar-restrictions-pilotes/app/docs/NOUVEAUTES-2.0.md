@@ -432,3 +432,7 @@ Le site reste en « Version 2.0 ».
 - **Pilotes, salaire de départ par heure contrôlée** : Élève 300, Copilote 400, Commandant 500, comme les ATC. Un CEO peut payer 600 au maximum (avant 750) : un salaire plus haut déjà choisi est ramené à 600 tout seul.
 - **Ce que ça donne pour un ATC**, avec 3 vols par heure : les collections sans niveau demandent 6 à 17 h, celles du niveau Confirmé 16 à 48 h, celles du niveau Expert 52 à 120 h.
 - **Inchangé** : prix de la boutique, packs, badges, prime de classement, 10 heures payées en entier par semaine puis 25 %. Les crédits déjà gagnés restent. Un montant que le Créateur a changé lui-même dans « Régler les crédits » reste le sien.
+
+## Strips : altitudes dans l'ordre du vol (30 décembre 2026)
+
+- Sur le strip et dans son formulaire : montée initiale, puis croisière, puis approche. Avant, la croisière était en premier.

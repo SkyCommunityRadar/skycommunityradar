@@ -40,8 +40,8 @@ export const fmtAltUnit = (v: number | null, u: AltUnit) => (v == null ? "-" : u
 type NumField = "squawk" | "initial_alt" | "cruise_fl" | "approach_alt";
 const FIELDS: { k: NumField; label: string; ph: string; max: number; unit?: "initial_alt_unit" | "approach_alt_unit" }[] = [
   { k: "squawk", label: "Transpondeur", ph: "7000", max: 4 },
+  { k: "initial_alt", label: "Montée initiale", ph: "5000", max: 5, unit: "initial_alt_unit" }, // levels in the order of the flight
   { k: "cruise_fl", label: "Croisière (FL)", ph: "350", max: 3 },
-  { k: "initial_alt", label: "Montée initiale", ph: "5000", max: 5, unit: "initial_alt_unit" },
   { k: "approach_alt", label: "Approche", ph: "3000", max: 5, unit: "approach_alt_unit" },
 ];
 
@@ -128,8 +128,8 @@ function StripCard({ s, selected, onSelect }: { s: Strip; selected: boolean; onS
           </div>
           <div className={cell}>
             {line("XPDR", s.squawk ?? "-", `strip-squawk-${id}`, true)}
-            {line("CRZ", fmtAltUnit(s.cruise_fl, "FL"), `strip-cruise-${id}`)}
             {line("MONT.", fmtAltUnit(s.initial_alt, s.initial_alt_unit), `strip-initial-${id}`)}
+            {line("CRZ", fmtAltUnit(s.cruise_fl, "FL"), `strip-cruise-${id}`)}
             {line("APP", fmtAltUnit(s.approach_alt, s.approach_alt_unit), `strip-approach-${id}`)}
           </div>
           <div className="flex min-w-0 flex-col border-l border-border text-center">
