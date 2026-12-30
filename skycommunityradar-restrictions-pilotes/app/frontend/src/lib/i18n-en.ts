@@ -2621,7 +2621,7 @@ export const EN: Record<string, string> = {
   "Prestige": "Prestige",
   "Nos trois plus belles collections, animées. Vendues en euros, par ensemble, sans niveau à atteindre.": "Our three finest collections, animated. Sold in euros, as whole sets, with no level to reach.",
   "Packs de crédits": "Credit packs",
-  "Pour aller plus vite. Tout ce qui se paie en crédits se gagne aussi en volant et en contrôlant.": "To go faster. Everything paid for in credits can also be earned by flying and controlling.",
+  "Pour aller plus vite.": "To go faster.",
   "Pour la caisse de {0}, les packs sont dans Compagnies, onglet Argent.": "For the cash of {0}, the packs are in Airlines, Money tab.",
   "Packs": "Packs",
   "Remplir la caisse plus vite": "Fill the cash faster",
