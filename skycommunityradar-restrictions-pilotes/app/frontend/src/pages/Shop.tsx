@@ -148,7 +148,7 @@ function View({ user }: { user: User }) {
   const name = trying ? trServer(trying.name) : set ? trServer(set.name) : "";
   return (
     <div className="mx-auto max-w-5xl space-y-5 p-4 sm:p-6" data-testid="shop">
-      <PageHead icon={ShoppingBag} title={tr("Boutique")} text={tr("Vos crédits se gagnent en compagnie, en contrôlant et avec vos badges.")}>
+      <PageHead icon={ShoppingBag} title={tr("Boutique")}>
         {d && <Money n={d.wallet} className="rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-base" testId="shop-wallet" />}
       </PageHead>
       {q.isError && <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">{errMsg(q.error)}</p>}

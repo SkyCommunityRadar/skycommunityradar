@@ -257,7 +257,7 @@ function Finances({ c, f }: { c: CompanyT; f: CompanyFinances }) {
       </section>
       {c.is_ceo && euro.data?.open && (
         <div className="space-y-2">
-          <Packs euro={euro.data} kind="company" title={tr("Remplir la caisse plus vite")} text={tr("Pour acheter des avions sans attendre. Vos vols remplissent aussi la caisse, gratuitement.")} />
+          <Packs euro={euro.data} kind="company" title={tr("Remplir la caisse plus vite")} text={tr("Pour acheter des avions sans attendre.")} />
           <EuroNote euro={euro.data} />
         </div>
       )}
