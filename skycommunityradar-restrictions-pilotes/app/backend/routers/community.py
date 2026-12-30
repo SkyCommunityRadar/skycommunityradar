@@ -188,8 +188,8 @@ async def public_profile(user_id: str, user: dict = Depends(require("flight:read
                    **{k: v for k, v in companies.totals(await companies.flights_of(company["id"], user_id)).items() if k in ("hours", "flights")}}
     # never exposes email, SimBrief Pilot ID, ban details, tokens or password data
     wall = await badges.wall(u)
-    wallet = None  # only for the member; read after the badges, some of which bring credits
-    if u["id"] == user["id"]:
+    wallet = None  # only for the member and the Créateur; read after the badges, some of which bring credits
+    if u["id"] == user["id"] or is_creator(user):
         wallet = (await db.users.find_one({"id": u["id"]}, {"_id": 0, "wallet": 1}) or {}).get("wallet", 0)
     return PublicProfile(
         id=u["id"], display_name=u["display_name"], avatar_url=avatar_url(u), discord_username=u.get("discord_username"),

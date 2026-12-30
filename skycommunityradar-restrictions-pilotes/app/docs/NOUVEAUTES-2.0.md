@@ -468,3 +468,8 @@ Le site reste en « Version 2.0 ».
 - **BD20 à LFPG** : cet ancien nom venait d'OpenStreetMap. La courbe porte maintenant le nom de sa bretelle, QB7.
 - **Recharger le site chez tout le monde** : nouveau bouton du Créateur dans Administration, à utiliser après une mise à jour du serveur. Toutes les pages ouvertes se rechargent en une à deux minutes.
 - **Boutique** : les phrases sous le titre « Packs de crédits » sont retirées.
+
+## Crédits des anciens badges et solde des membres (30 décembre 2026)
+
+- **Crédits des badges remis** : la remise à zéro avait aussi effacé les crédits reçus grâce aux badges. Au prochain démarrage du serveur, chaque membre qui avait déjà été payé pour un badge reçoit de nouveau ses crédits, au tarif actuel. C'est fait une seule fois, sans rien enlever à ce qui a été gagné depuis, et noté dans l'historique des crédits de chacun. Les caisses des compagnies ne changent pas.
+- **Solde sur les profils** : le Créateur voit le solde de crédits de chaque membre en haut de son profil. Les autres membres et les administrateurs ne le voient pas à cet endroit.

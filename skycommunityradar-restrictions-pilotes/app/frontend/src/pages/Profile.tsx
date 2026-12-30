@@ -36,7 +36,7 @@ function ProfileView({ user }: { user: User }) {
   });
   return (
     <div className="mx-auto max-w-5xl space-y-4 p-4 sm:p-6">
-      {pub.data && <ProfileCard p={pub.data} />}
+      {pub.data && <ProfileCard p={pub.data} wallet={user.access.creator} />}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <form
           className="space-y-4 rounded-xl border border-border bg-card p-5"

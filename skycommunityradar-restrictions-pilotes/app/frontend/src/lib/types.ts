@@ -953,7 +953,7 @@ export interface PublicProfile {
   can_delete?: boolean;
   badges?: Badge[];
   style?: Look;
-  wallet?: number | null; // own profile only
+  wallet?: number | null; // for the member and the Créateur only
   company?: (CompanyCard & { ceo: boolean; joined_at: string; hours: number; flights: number }) | null;
 }
 

@@ -32,6 +32,7 @@ from routers import admin, airports, auth, flights, leaderboard, simbrief, strip
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await credits_reset.run()  # once: credits back to zero, before anything can earn or spend
+    await credits_reset.give_back()  # once: the credits of the badges already won, with the figures of today
     app.state.index_task = asyncio.create_task(ensure_indexes())  # background: a big index build must not block boot
     app.state.engine_task = asyncio.create_task(run_forever())
     app.state.sessions_task = asyncio.create_task(recount_sessions())  # once: past sessions, for the ATC levels

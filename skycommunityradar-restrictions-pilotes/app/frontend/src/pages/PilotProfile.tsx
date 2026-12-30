@@ -9,7 +9,7 @@ import { LevelMark } from "@/components/AtcLevel";
 import { BadgeWall } from "@/components/Achievements";
 import { Avatar, RoleBadges } from "@/components/Member";
 import Banner from "@/components/Banner";
-import { MemberName } from "@/components/Style";
+import { MemberName, Money } from "@/components/Style";
 import { apiGet } from "@/lib/api";
 import { errMsg } from "@/lib/hooks";
 import { fmtDateTime } from "@/lib/phases";
@@ -52,7 +52,8 @@ function Side({ icon: Icon, title, color, level, grade, hours, next, stats, test
   );
 }
 
-export function ProfileCard({ p }: { p: PublicProfile }) {
+/** `wallet`: also shows the credits of the member (the server sends them to the member and to the Créateur only). */
+export function ProfileCard({ p, wallet = false }: { p: PublicProfile; wallet?: boolean }) {
   const pilot = p.is_pilot || p.pilot_hours > 0 || p.flights > 0;
   const atc = p.atc_allowed || p.atc_hours > 0 || p.atc_flights > 0;
   return (
@@ -70,6 +71,11 @@ export function ProfileCard({ p }: { p: PublicProfile }) {
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 sm:flex-col sm:items-end sm:pt-4">
             <Rating value={p.rating} count={p.reviews_count} className="text-sm sm:justify-end" testId="profile-rating" />
+            {wallet && p.wallet != null && (
+              <span className="flex items-center gap-2 rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-1.5 text-sm">
+                <span className="text-xs text-muted-foreground">{tr("Solde")}</span><Money n={p.wallet} testId="profile-wallet" />
+              </span>
+            )}
           </div>
         </div>
       </div>
@@ -160,7 +166,7 @@ function View({ user }: { user: User }) {
       <Link to="/classement" className="block w-fit text-sm text-muted-foreground hover:text-foreground" data-testid="profile-back">{tr("← Classement")}</Link>
       {q.isLoading && <p className="text-muted-foreground">{tr("Chargement…")}</p>}
       {q.isError && <p className="text-red-300">{errMsg(q.error)}</p>}
-      {q.data && <ProfileCard p={q.data} />}
+      {q.data && <ProfileCard p={q.data} wallet={user.access.creator} />}
       {q.data && id && <MemberFlights id={id} />}
       {q.data?.can_delete && (
         <div className="flex justify-end">

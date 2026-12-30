@@ -785,7 +785,7 @@ class PublicProfile(BaseModel):
     badges: list[Badge] = []
     company: dict | None = None  # company of the member right now
     style: dict[str, str] = {}  # look bought in the shop (lib/shop)
-    wallet: int | None = None  # credits: only on one's own profile
+    wallet: int | None = None  # credits: only for the member and the Créateur
     can_delete: bool = False  # the viewer (administrator / creator) may delete this profile
 
 
