@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, X } from "lucide-react";
+import { ChevronDown, Check, Copy, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { euros } from "@/components/Euros";
@@ -18,7 +18,7 @@ interface Values { open: boolean; prices: Record<string, number>; credits: Recor
 interface Sales extends Values {
   products: EuroProduct[]; // the prices to begin with
   missing: string[];
-  fields: { key: string; label: string }[];
+  fields: { key: string; label: string; public: boolean }[];
   keys: { secret: boolean; hook: boolean; test: boolean };
   hook_url: string;
   sales: { count: number; cents: number; refunded: number; disputed: number };
@@ -51,6 +51,8 @@ function Form({ d, onClose }: { d: Sales; onClose: () => void }) {
   const [cap, setCap] = useState(String(d.cap / 100));
   const [seller, setSeller] = useState(d.seller);
   const who = KINDS.find((k) => k.status === seller.status);
+  const [more, setMore] = useState(d.fields.some((f) => !f.public && f.key !== "vat" && !!d.seller[f.key]?.trim()));
+  const field = (f: Sales["fields"][number]) => <div key={f.key} className="space-y-1.5"><Label htmlFor={`seller-${f.key}`}>{tr((more && who?.labels[f.key]) || (f.key === "name" ? "Nom" : f.label))}</Label><Input id={`seller-${f.key}`} maxLength={300} value={seller[f.key] ?? ""} placeholder={(more && who?.hints[f.key]) || HINT[f.key]} onChange={(e) => setSeller({ ...seller, [f.key]: e.target.value })} data-testid={`euro-seller-${f.key}`} /></div>;
   const cents = (s: string) => Math.round(Number(s.replace(",", ".")) * 100);
   const values = (open: boolean): Values => ({ open, cap: Number(cap) * 100, seller, prices: Object.fromEntries(Object.entries(prices).map(([k, s]) => [k, cents(s)])), credits: Object.fromEntries(Object.entries(packs).map(([k, s]) => [k, Number(s)])) });
   const save = useMutation<Sales, unknown, Values>({
@@ -74,7 +76,7 @@ function Form({ d, onClose }: { d: Sales; onClose: () => void }) {
         <ul className="space-y-1.5" data-testid="euro-sales-state">
           {state(d.keys.secret, d.keys.test ? tr("Clé Stripe : essai") : tr("Clé Stripe : réelle"), tr("Clé Stripe absente : à mettre dans le fichier backend/.env du serveur, sous le nom STRIPE_SECRET_KEY"))}
           {state(d.keys.hook, tr("Webhook Stripe : secret en place"), tr("Secret du webhook absent : à mettre au même endroit, sous le nom STRIPE_WEBHOOK_SECRET"))}
-          {state(!d.fields.some((f) => !d.seller[f.key]?.trim()), tr("Informations du vendeur complètes"), tr("Informations du vendeur à compléter plus bas"))}
+          {state(!d.fields.some((f) => !d.seller[f.key]?.trim()), tr("Informations du vendeur complètes"), tr("Informations du vendeur incomplètes, à remplir plus bas seulement pour vendre"))}
         </ul>
         <div className="text-xs text-muted-foreground">
           <p>{tr("Adresse à donner à Stripe pour le webhook, avec les événements checkout.session.completed, checkout.session.async_payment_succeeded, charge.refunded, charge.dispute.created et charge.dispute.closed :")}</p>
@@ -102,15 +104,20 @@ function Form({ d, onClose }: { d: Sales; onClose: () => void }) {
       </div>
 
       <div className={BLOCK}>
-        <h3 className="font-semibold">{tr("Le vendeur")}</h3>
-        <p className="text-xs text-muted-foreground">{tr("La loi demande de les afficher : elles apparaissent sur la page publique des conditions de vente dès que tout est prêt pour ouvrir la vente.")}{" "}<Link to="/conditions-de-vente" target="_blank" className="underline hover:text-foreground">{tr("Voir la page")}</Link></p>
-        <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label={tr("Statut")}>
-          {KINDS.map((k) => <button key={k.status} type="button" role="radio" aria-checked={k === who} onClick={() => setSeller({ ...seller, status: k.status })} className={cn("rounded-lg border p-3 text-left", k === who ? "border-[color:var(--sc-accent)] bg-[color:var(--sc-accent)]/10" : "border-border hover:border-[color:var(--sc-accent)]")} data-testid={`euro-kind-${k.status.slice(0, 5).toLowerCase()}`}><span className="block text-sm font-semibold">{tr(k.status)}</span><span className="text-xs text-muted-foreground">{tr(k.text)}</span></button>)}
-        </div>
-        <p className="text-xs text-muted-foreground">{tr("Pas besoin de société ni de locaux : une adresse où recevoir du courrier et un numéro réservé au site suffisent.")}</p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {d.fields.filter((f) => f.key !== "status" || (seller.status && !who)).map((f) => <div key={f.key} className="space-y-1.5"><Label htmlFor={`seller-${f.key}`}>{tr(who?.labels[f.key] ?? f.label)}</Label><Input id={`seller-${f.key}`} maxLength={300} value={seller[f.key] ?? ""} placeholder={who?.hints[f.key] ?? HINT[f.key]} onChange={(e) => setSeller({ ...seller, [f.key]: e.target.value })} data-testid={`euro-seller-${f.key}`} /></div>)}
-        </div>
+        <h3 className="font-semibold">{tr("Affiché sur le site")}</h3>
+        <p className="text-xs text-muted-foreground">{tr("Tant que la vente est fermée, la page publique ne montre que ces trois informations. Une case vide n'est pas affichée.")}{" "}<Link to="/conditions-de-vente" target="_blank" className="underline hover:text-foreground">{tr("Voir la page")}</Link></p>
+        <div className="grid gap-3 sm:grid-cols-2">{d.fields.filter((f) => f.public).map(field)}</div>
+        <button type="button" aria-expanded={more} onClick={() => setMore(!more)} className="flex w-full items-center justify-between gap-3 rounded-lg border border-border px-3 py-2.5 text-left text-sm font-semibold hover:border-[color:var(--sc-accent)]" data-testid="euro-seller-more">{tr("Seulement pour vendre en euros")}<ChevronDown className={cn("h-4 w-4 shrink-0 transition-transform duration-150", more && "rotate-180")} /></button>
+        {more && (
+          <>
+            <p className="text-xs text-muted-foreground">{tr("Cachées pour le moment. La loi demande de les afficher à ceux qui paient : elles deviennent publiques quand tout est prêt pour ouvrir la vente.")}</p>
+            <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label={tr("Statut")}>
+              {KINDS.map((k) => <button key={k.status} type="button" role="radio" aria-checked={k === who} onClick={() => setSeller({ ...seller, status: k.status })} className={cn("rounded-lg border p-3 text-left", k === who ? "border-[color:var(--sc-accent)] bg-[color:var(--sc-accent)]/10" : "border-border hover:border-[color:var(--sc-accent)]")} data-testid={`euro-kind-${k.status.slice(0, 5).toLowerCase()}`}><span className="block text-sm font-semibold">{tr(k.status)}</span><span className="text-xs text-muted-foreground">{tr(k.text)}</span></button>)}
+            </div>
+            <p className="text-xs text-muted-foreground">{tr("Pas besoin de société ni de locaux : une adresse où recevoir du courrier et un numéro réservé au site suffisent.")}</p>
+            <div className="grid gap-3 sm:grid-cols-2">{d.fields.filter((f) => !f.public && (f.key !== "status" || (seller.status && !who))).map(field)}</div>
+          </>
+        )}
       </div>
 
       <div className={BLOCK}>

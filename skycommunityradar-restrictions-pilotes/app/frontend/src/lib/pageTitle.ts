@@ -8,7 +8,7 @@ const PAGES: [string, string][] = [
   ["/flights/new", "Nouveau vol"], ["/history", "Historique des vols"], ["/evenements", "Événements"], ["/planning", "Planning ATC"],
   ["/classement", "Classement"], ["/compagnie", "Compagnies"], ["/boutique", "Boutique"], ["/signalements", "Signalements"],
   ["/profile", "Profil"], ["/pilotes/", "Profil"], ["/airports", "Aéroports"], ["/suivi", "Suivi des membres"], ["/admin", "Administration"],
-  ["/mode", "Choix du mode"], ["/login", "Connexion"], ["/confidentialite", "Confidentialité"], ["/conditions-de-vente", "Conditions de vente"],
+  ["/mode", "Choix du mode"], ["/login", "Connexion"], ["/confidentialite", "Confidentialité"], ["/conditions-de-vente", "Mentions légales"],
 ];
 
 /** « Planning ATC · SkyRadar », « AFR12PA · SkyRadar » when a flight is open: several tabs can be told apart. */

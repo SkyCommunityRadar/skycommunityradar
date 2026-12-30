@@ -100,6 +100,11 @@
   html {
     @apply font-sans;
     }
+  /* Safari gives every button « align-items: flex-start »: in a button laid out in a column, a block took the width of its
+     content only, and an empty one (banner of the shop) had no width at all. As in the other browsers: the whole width. */
+  button {
+    align-items: normal;
+    }
 }
 
 /* ---- iPhone / iPad ----

@@ -9,6 +9,8 @@ import { usePageTitle } from "@/lib/pageTitle";
 type Seller = Partial<Record<"name" | "status" | "siren" | "address" | "email" | "phone" | "vat" | "host" | "mediator", string>>;
 const WHO = [["name", "Vendeur et responsable du site"], ["status", "Statut"], ["siren", "Immatriculation"], ["address", "Adresse"], ["email", "E-mail"], ["phone", "Téléphone"], ["vat", "TVA"], ["host", "Hébergeur"], ["mediator", "Médiateur de la consommation"]] as const;
 
+const SITE = [["name", "Site tenu par"], ["email", "E-mail"], ["host", "Hébergeur"]] as const; // nothing sold: all that is public
+
 function S({ n, title, children }: { n: number; title: string; children: ReactNode }) {
   return (
     <section className="space-y-2">
@@ -18,26 +20,34 @@ function S({ n, title, children }: { n: number; title: string; children: ReactNo
   );
 }
 
-/** Terms of sale and legal notice, public. When a rule changes here, change TERMS in backend/lib/premium.py: each order keeps the version it was made under. */
+/** Terms of sale and legal notice, public. While nothing is sold in euros: only who keeps the site and its host. When a rule changes here, change TERMS in backend/lib/premium.py: each order keeps the version it was made under. */
 export default function Terms() {
   usePageTitle();
-  const q = useQuery<{ seller: Seller | null; cap: number; version: string }>({ queryKey: ["terms"], queryFn: () => apiGet("/shop/terms"), retry: 1 });
+  const q = useQuery<{ seller: Seller | null; site: Seller; cap: number; version: string }>({ queryKey: ["terms"], queryFn: () => apiGet("/shop/terms"), retry: 1 });
   const s = q.data?.seller;
   return (
     <div className="min-h-dvh bg-[color:var(--sc-deep)] px-4 pb-10 pt-[calc(2.5rem+var(--sc-safe-top))]" data-testid="terms-page">
       <article className="mx-auto max-w-2xl space-y-7">
         <header className="space-y-2">
           <Link to="/" className="text-sm text-muted-foreground hover:text-foreground">{tr("← SkyRadar")}</Link>
-          <h1 className="text-2xl font-bold tracking-tight">{tr("Conditions de vente et mentions légales")}</h1>
-          <p className="text-sm text-muted-foreground">{tr("Pour les achats en euros de la boutique de SkyRadar. Version du {0}.", [q.data?.version ?? "…"])}</p>
+          <h1 className="text-2xl font-bold tracking-tight">{s ? tr("Conditions de vente et mentions légales") : tr("Mentions légales")}</h1>
+          {s && <p className="text-sm text-muted-foreground">{tr("Pour les achats en euros de la boutique de SkyRadar. Version du {0}.", [q.data!.version])}</p>}
         </header>
 
+        {!s && (q.data ? (
+          <div className="space-y-3 text-sm leading-relaxed" data-testid="terms-site">
+            <p>{tr("SkyRadar est tenu par des bénévoles, à titre non professionnel. Rien n'y est vendu en euros.")}</p>
+            <dl className="divide-y divide-border/60 rounded-xl border border-border bg-card px-4 text-sm" data-testid="terms-notice">
+              {SITE.map(([k, l]) => q.data!.site[k] && <div key={k} className="grid gap-x-4 py-2.5 sm:grid-cols-[13rem_1fr]"><dt className="text-muted-foreground">{tr(l)}</dt><dd className="break-words font-medium">{q.data!.site[k]}</dd></div>)}
+            </dl>
+          </div>
+        ) : <p className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">{q.isError ? tr("Cette page ne s'affiche pas pour le moment. Réessayez dans un instant.") : tr("Chargement…")}</p>)}
+
+        {s && <>
         <S n={1} title={tr("Qui vend ?")}>
-          {s ? (
-            <dl className="divide-y divide-border/60 rounded-xl border border-border bg-card px-4" data-testid="terms-seller">
+            <dl className="divide-y divide-border/60 rounded-xl border border-border bg-card px-4 text-sm" data-testid="terms-seller">
               {WHO.map(([k, l]) => s[k] && <div key={k} className="grid gap-x-4 py-2.5 sm:grid-cols-[13rem_1fr]"><dt className="text-muted-foreground">{tr(l)}</dt><dd className="break-words font-medium">{s[k]}</dd></div>)}
             </dl>
-          ) : <p className="rounded-xl border border-dashed border-border p-4 text-muted-foreground" data-testid="terms-closed">{q.isError ? tr("Les informations du vendeur ne s'affichent pas pour le moment. Réessayez dans un instant.") : q.isLoading ? tr("Chargement…") : tr("La vente en euros n'est pas ouverte. Les informations du vendeur apparaîtront ici avant la première vente.")}</p>}
         </S>
 
         <S n={2} title={tr("Ce qui est vendu")}>
@@ -86,6 +96,7 @@ export default function Terms() {
         <S n={10} title={tr("Vos données")}>
           <p>{tr("Pour chaque achat, le site garde l'article, le prix, la date et votre compte Discord. La loi demande de garder ces pièces comptables 10 ans, même si vous supprimez votre compte.")}{" "}<Link to="/confidentialite" className="text-[color:var(--sc-accent-soft)] underline">{tr("Confidentialité et données personnelles")}</Link></p>
         </S>
+        </>}
 
         <p className="border-t border-border pt-4 text-xs text-muted-foreground">{tr("SkyRadar n'est affilié ni à Microsoft, ni à Navigraph / SimBrief, ni à Discord. En cas de différence entre les langues, la version française compte.")}</p>
       </article>

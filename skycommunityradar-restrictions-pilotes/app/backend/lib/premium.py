@@ -59,6 +59,8 @@ SELLER = [("name", "Nom et prénom, ou nom de l'association", True), ("status", 
           ("address", "Adresse", True), ("email", "E-mail de contact", True), ("phone", "Téléphone", True), ("vat", "TVA", True),
           ("host", "Hébergeur du site (nom, adresse, téléphone)", True), ("mediator", "Médiateur de la consommation (nom et site)", True)]
 VAT = "TVA non applicable, article 293 B du CGI"
+SITE = {"name": "SkyCommunity", "host": "M-Heberge AVON, Chemin de Riantbosson 19, 1217 Meyrin, Suisse, +41 79 954 77 71"}
+NOTICE = ("name", "email", "host")  # all that is public while nothing is sold: the site of volunteers
 
 
 class StripeError(Exception):
@@ -87,7 +89,7 @@ async def settings() -> dict:
     d = await real_db.settings.find_one({"_id": "euros"}) or {}
     first = {} if d.get("changes_only") else _FIRST
     out = {k: {**DEFAULTS[k], **{x: v for x, v in (d.get(k) or {}).items() if x in DEFAULTS[k] and v != first.get(k, {}).get(x)}} for k in ("prices", "credits")}
-    return {**out, "cap": d.get("cap", DEFAULTS["cap"]), "open": bool(d.get("open")), "seller": {"vat": VAT, **(d.get("seller") or {})}}
+    return {**out, "cap": d.get("cap", DEFAULTS["cap"]), "open": bool(d.get("open")), "seller": {"vat": VAT, **SITE, **(d.get("seller") or {})}}
 
 
 def changes(v: dict) -> dict:
@@ -108,6 +110,11 @@ def problem(v: dict) -> str | None:
     if s.get("email") and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", s["email"]):
         return "L'e-mail de contact n'est pas complet."
     return None
+
+
+def notice(cfg: dict) -> dict:
+    """Who keeps the site, when nothing is sold. What is empty is not shown."""
+    return {k: v for k in NOTICE if (v := (cfg["seller"].get(k) or SITE.get(k, "")).strip())}
 
 
 def missing(cfg: dict) -> list[str]:

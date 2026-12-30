@@ -202,7 +202,7 @@ async def _euros(request: Request) -> dict:
     live, orders = not premium.testing(), db.euro_orders
     rows = await orders.find({"paid_at": {"$ne": None}}, {"_id": 0}).sort("paid_at", -1).to_list(30)
     sums = {r["_id"]: r async for r in orders.aggregate([{"$match": {"paid_at": {"$ne": None}, "live": True}}, {"$group": {"_id": "$status", "n": {"$sum": 1}, "cents": {"$sum": "$cents"}}}])}
-    return {**cfg, "products": list(premium.PRODUCTS.values()), "missing": premium.missing(cfg), "fields": [{"key": k, "label": label} for k, label, _ in premium.SELLER],
+    return {**cfg, "products": list(premium.PRODUCTS.values()), "missing": premium.missing(cfg), "fields": [{"key": k, "label": label, "public": k in premium.NOTICE} for k, label, _ in premium.SELLER],
             "keys": {"secret": bool(premium.secret()), "hook": bool(premium.hook_secret()), "test": premium.testing()}, "hook_url": f"{_base(request)}/api/shop/stripe", "live": live,
             "sales": {"count": sums.get("paid", {}).get("n", 0), "cents": sums.get("paid", {}).get("cents", 0), "refunded": sums.get("refunded", {}).get("n", 0), "disputed": sums.get("disputed", {}).get("n", 0)},
             "orders": [{**premium.public(o), "buyer": o["buyer"]} for o in rows]}

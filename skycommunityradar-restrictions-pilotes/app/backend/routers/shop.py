@@ -166,7 +166,7 @@ async def euros(user: dict = Depends(real_site)):
 async def terms():
     """Who sells, for the terms of sale. Public, like the law asks."""
     cfg = await premium.settings()
-    return {"seller": cfg["seller"] if cfg["open"] or not premium.missing(cfg) else None, "cap": cfg["cap"], "version": premium.TERMS}
+    return {"seller": cfg["seller"] if cfg["open"] or not premium.missing(cfg) else None, "site": premium.notice(cfg), "cap": cfg["cap"], "version": premium.TERMS}
 
 
 @router.post("/checkout")
