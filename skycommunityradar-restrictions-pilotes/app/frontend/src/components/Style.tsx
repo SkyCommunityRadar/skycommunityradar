@@ -70,6 +70,7 @@ const MOVING = new Set(["orage", "aurore", "or", "volcan", "eclipse", "orbite", 
 export const moves = (key: string) => MOVING.has(key);
 
 /** Name of a member as they chose it, with their crest. */
-export function MemberName({ name, look, className, crestClass }: { name: string; look?: Look | null; className?: string; crestClass?: string }) {
-  return <span className="flex min-w-0 items-center gap-1.5"><span className={cn("min-w-0 truncate", className)} style={nameStyle(look)}>{name}</span><Crest crest={look?.crest} className={crestClass} /></span>;
+/** `whole`: on the page of the member, the name is written in full, on two lines if needed. */
+export function MemberName({ name, look, className, crestClass, whole }: { name: string; look?: Look | null; className?: string; crestClass?: string; whole?: boolean }) {
+  return <span className="flex min-w-0 items-center gap-1.5"><span className={cn("min-w-0", whole ? "[overflow-wrap:anywhere]" : "truncate", className)} style={nameStyle(look)}>{name}</span><Crest crest={look?.crest} className={crestClass} /></span>;
 }

@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from lib.geo import cumulative, interp, locate, project, haversine_nm
 from lib.runways import project_on_runway
 
-TAXI_SPEED_KT = 12.0  # nov. 2026: slowed down a little, 15 kt looked too fast on the map
+TAXI_SPEED_KT = 20.0  # speed asked of the pilots in their simulator (shown when they start: PilotAlert, FlightActions)
 DEFAULT_CRUISE_KT = 420.0
 
 PHASES: dict[str, str] = {
@@ -578,6 +578,7 @@ def enter_phase(f: dict, to: str, now: datetime) -> None:
     if to == "repoussage":
         f["pushback_at"] = now
     if to in ("preparation", "repoussage"):
+        f["taxi_ok"] = None  # the taxi is authorised again each time
         # back on the stand (also when going back with « étape précédente »): no taxi / air track any more,
         # otherwise the old taxi position would hide the stand and the pushback would never move
         set_track(f, None, 0.0, now)
@@ -1441,8 +1442,15 @@ def runway_step(f: dict) -> str | None:
     return "remonter_piste" if plan["backtrack"] else "alignement"
 
 
-def confirm_block(f: dict, code: str, now: datetime) -> str | None:
+def taxi_waits(f: dict, code: str) -> bool:
+    """Controlled flight, taxi route known: the controller has not authorised the start of the taxi yet (`taxi_ok`)."""
+    return code == "roulage" and f["phase"] in ("preparation", "repoussage") and not f.get("taxi_ok") and track_length(f, "taxi_out") > 0
+
+
+def confirm_block(f: dict, code: str, now: datetime, controlled: bool = True) -> str | None:
     """Controlled flight: what is still missing before the pilot can confirm this step, or None."""
+    if controlled and taxi_waits(f, code):
+        return "Roulage pas encore autorisé : attendez que le contrôleur vous donne le début du roulage."
     if code == "repoussage" and not f.get("push_plan"):
         return "Repoussage pas encore donné : le contrôleur doit d'abord choisir la direction."
     if code == "decollage" and f.get("takeoff_cleared"):
@@ -1457,7 +1465,7 @@ def mark_ready(f: dict, now: datetime) -> bool:
     old = f.get("ready_at") or {}
     new = {}
     for a in allowed_actions(f, "admin", True, True):
-        if a["code"] in PILOT_CONFIRMS and not confirm_block(f, a["code"], now):
+        if a["code"] in PILOT_CONFIRMS and not confirm_block(f, a["code"], now, False):  # taxi_waits: lib/next_step
             key = f"{f['phase']}:{a['code']}"
             new[key] = old.get(key) or now
     f["ready_at"] = new

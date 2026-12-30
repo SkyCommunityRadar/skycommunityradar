@@ -185,7 +185,7 @@ function SimbriefTab({ user }: { user: User }) {
         )}
         {co && !p && (
           <Step n={1} done={!forCompany || !!aircraft} title={tr("Pour qui volez-vous ?")} testId="company-flight">
-            <div className="grid grid-cols-2 gap-2" role="group">
+            <div className="grid grid-cols-1 gap-2 min-[375px]:grid-cols-2" role="group">
               <button type="button" aria-pressed={forCompany} onClick={() => { setKind("company"); startOver(); }} className={choice(forCompany)} data-testid="flight-for-company">
                 <CompanyLogo c={co} className="h-9 w-9 text-xs" />
                 <span className="min-w-0"><span className="block text-sm font-semibold leading-tight">{tr("Vol compagnie")}</span><span className="mt-0.5 block truncate text-xs text-muted-foreground">{co.name}</span></span>
@@ -254,7 +254,7 @@ function SimbriefTab({ user }: { user: User }) {
                 />
                 <p className="text-xs text-muted-foreground">{tr("Votre numéro est sur simbrief.com, dans Account Settings.")}</p>
               </div>
-              <Button type="submit" size="lg" className="h-11 w-full text-base" disabled={fetchM.isPending || !identifier.trim() || (forCompany && !aircraft)} data-testid="simbrief-fetch-button">
+              <Button type="submit" size="lg" className="h-11 w-full text-base max-[319px]:text-xs" disabled={fetchM.isPending || !identifier.trim() || (forCompany && !aircraft)} data-testid="simbrief-fetch-button">
                 <Download className="h-4 w-4" /> {fetchM.isPending ? tr("Récupération…") : forCompany && !aircraft ? tr("Choisissez d'abord un avion") : tr("Importer mon dernier plan")}
               </Button>
               {error && <p className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs leading-relaxed text-red-300" role="alert" data-testid="simbrief-error">{error}</p>}

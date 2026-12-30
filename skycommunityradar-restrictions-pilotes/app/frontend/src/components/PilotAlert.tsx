@@ -74,7 +74,8 @@ function explain(s: NextStep): string {
   if (s.runway) return tr("Confirmez quand vous commencez");
   const where = s.to && (code === "roulage" ? tr("Vers le point d'attente {0}", [s.to]) : tr("Vers le poste {0}", [s.to]));
   const when = s.tone === "when" && tr("Dès que vous le faites dans le simulateur");
-  return [where, when].filter(Boolean).join(" · ");
+  const speed = code.startsWith("roulage") && tr("20 nœuds maximum");
+  return [where, speed, when].filter(Boolean).join(" · ");
 }
 
 /** The pilot is busy in the simulator: a sound, a banner on every page and the title of the tab say that a step of the
@@ -178,7 +179,7 @@ export default function PilotAlert() {
           const fresh = await apiGet<NextStep | null>("/flights/next-step");
           return apiPost<FlightDetail>(`/flights/${step.flight_id}/actions`, { ...(code === "remonter_decoller" ? { action: "decollage", backtrack: true } : { action: code }), version: fresh?.key === step.key ? fresh.version : step.version });
         },
-        success: tr("C'est confirmé"),
+        success: code.startsWith("roulage") ? tr("C'est confirmé : 20 nœuds maximum au roulage") : tr("C'est confirmé"),
       },
       { onSettled: () => { setSure(null); void refetch(); } },
     );
@@ -221,19 +222,19 @@ export default function PilotAlert() {
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 30 }}
           transition={{ type: "spring", stiffness: 380, damping: 32 }}
-          className={cn("fixed inset-x-2 lg:left-[calc(var(--sc-menu-w,0px)+0.5rem)] lg:right-[calc(var(--sc-panel-w,0px)+0.5rem)] bottom-[calc(4.25rem+env(safe-area-inset-bottom))] mx-auto max-w-xl rounded-xl border-2 bg-[color:var(--sc-panel)] p-3 shadow-2xl md:bottom-5",
+          className={cn("fixed inset-x-2 short:left-[calc(env(safe-area-inset-left)+var(--sc-menu-w,0px)+0.5rem)] short:flex short:flex-wrap short:items-center short:gap-x-3 short:p-2 short:right-[calc(env(safe-area-inset-right)+0.5rem)] lg:left-[calc(var(--sc-menu-w,0px)+0.5rem)] lg:right-[calc(var(--sc-panel-w,0px)+0.5rem)] bottom-[calc(4.25rem+env(safe-area-inset-bottom))] mx-auto max-w-xl rounded-xl border-2 bg-[color:var(--sc-panel)] p-3 shadow-2xl md:bottom-5",
             step.tone === "call" ? "z-[820]" : "z-[700]", // the controller calls: even in front of the window of the reviews
             urgent ? "border-red-500" : now ? "border-amber-400" : "border-[color:var(--sc-accent)]")}
           data-testid="pilot-alert"
           data-tone={step.tone}
         >
-          <div className="flex items-start gap-3">
-            <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-lg", urgent ? "bg-red-500 text-white" : now ? "bg-amber-400 text-black" : "bg-[color:var(--sc-primary)] text-white")}>
+          <div className="flex items-start gap-3 short:flex-[99_1_11rem] short:gap-1">
+            <span className={cn("flex h-10 w-10 shrink-0 short:hidden max-[374px]:hidden items-center justify-center rounded-lg", urgent ? "bg-red-500 text-white" : now ? "bg-amber-400 text-black" : "bg-[color:var(--sc-primary)] text-white")}>
               <BellRing className={cn("h-5 w-5", now && "motion-safe:animate-pulse")} />
             </span>
             <div className="min-w-0 flex-1 leading-tight">
-              <p className="text-[15px] font-bold">{step.ceiling?.wait ? tr("Dites quand vous êtes au {0} ou en dessous", [flText(step.ceiling.fl)]) : step.ceiling ? tr("Êtes-vous au {0} ou en dessous ?", [flText(step.ceiling.fl)]) : step.recal ? tr("Votre avion est-il au bon endroit ?") : step.call ? tr("{0} vous appelle !", [step.call.by]) : step.notices ? (step.notices.length > 1 ? tr("{0} consignes à suivre", [step.notices.length]) : noticeText(step.notices[0])) : step.move ? (step.move.pending ? tr("{0} veut replacer votre avion", [step.move.by]) : tr("{0} a replacé votre avion", [step.move.by])) : step.runway ? runwayText(step.runway, step.key.includes(":alignement:")) : tr(TITLES[step.codes[0]] ?? "Une étape vous attend")}</p>
-              <p className="mt-0.5 text-sm text-muted-foreground"><span className="font-mono font-semibold text-foreground">{step.callsign}</span> · {explain(step)}</p>
+              <p className="text-[15px] font-bold short:text-sm short:leading-tight">{step.ceiling?.wait ? tr("Dites quand vous êtes au {0} ou en dessous", [flText(step.ceiling.fl)]) : step.ceiling ? tr("Êtes-vous au {0} ou en dessous ?", [flText(step.ceiling.fl)]) : step.recal ? tr("Votre avion est-il au bon endroit ?") : step.call ? tr("{0} vous appelle !", [step.call.by]) : step.notices ? (step.notices.length > 1 ? tr("{0} consignes à suivre", [step.notices.length]) : noticeText(step.notices[0])) : step.move ? (step.move.pending ? tr("{0} veut replacer votre avion", [step.move.by]) : tr("{0} a replacé votre avion", [step.move.by])) : step.runway ? runwayText(step.runway, step.key.includes(":alignement:")) : step.controlled && step.codes[0] === "roulage" ? tr("Roulage autorisé par le contrôleur") : tr(TITLES[step.codes[0]] ?? "Une étape vous attend")}</p>
+              <p className="mt-0.5 text-sm text-muted-foreground short:text-xs"><span className="font-mono font-semibold text-foreground">{step.callsign}</span> · {explain(step)}</p>
             </div>
             <button type="button" onClick={() => setVolume(muted ? DEFAULT_VOLUME : 0)} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground"
               title={muted ? tr("Remettre le son") : tr("Couper le son")} aria-label={muted ? tr("Remettre le son") : tr("Couper le son")} data-testid="pilot-alert-sound">
@@ -244,20 +245,20 @@ export default function PilotAlert() {
               <X className="h-4 w-4" />
             </button>
           </div>
-          {refused && !muted && <p className="mt-2 text-xs text-amber-200" data-testid="pilot-alert-refused">{tr("Votre navigateur bloque le son : cliquez une fois sur la page pour l'activer.")}</p>}
+          {refused && !muted && <p className="mt-2 text-xs text-amber-200 short:order-last short:mt-1 short:w-full" data-testid="pilot-alert-refused">{tr("Votre navigateur bloque le son : cliquez une fois sur la page pour l'activer.")}</p>}
           {(step.notices?.length ?? 0) > 1 && (
-            <ul className="mt-2 space-y-1 border-l-2 border-amber-400 pl-3 text-sm font-semibold" data-testid="pilot-alert-notices">{step.notices!.map((n) => <li key={n.id}>{noticeText(n)}</li>)}</ul>
+            <ul className="mt-2 w-full space-y-1 border-l-2 border-amber-400 pl-3 text-sm font-semibold" data-testid="pilot-alert-notices">{step.notices!.map((n) => <li key={n.id}>{noticeText(n)}</li>)}</ul>
           )}
           {step.move && (
-            <Button type="button" variant="outline" className="mt-3 h-10 w-full" onClick={see} data-testid="pilot-alert-see"><MapIcon className="h-4 w-4" /> {tr("Voir la position sur la carte")}</Button>
+            <Button type="button" variant="outline" className="mt-3 h-10 w-full short:mt-1 short:w-auto short:flex-auto" onClick={see} data-testid="pilot-alert-see"><MapIcon className="h-4 w-4" /> {tr("Voir la position sur la carte")}</Button>
           )}
           {step.recal && <RecalForm key={step.flight_id} recal={step.recal} pending={m.isPending || checked.isPending} onOk={() => checked.mutate()} onMove={recal} />}
-          <div className={cn("mt-3 grid gap-2", step.recal && "hidden", step.move || (step.ceiling && !step.ceiling.wait) ? "grid-cols-2" : step.codes.length > 1 && "sm:grid-cols-2")}>
+          <div className={cn("mt-3 grid gap-2 short:mt-1 short:flex-auto", step.recal && "hidden", step.move || (step.ceiling && !step.ceiling.wait) ? "grid-cols-2" : step.codes.length > 1 && "sm:grid-cols-2")}>
             {step.codes.map((code, i) => {
               const Icon = code === "choose_gate" ? SquareParking : code === "below_no" ? ArrowUp : code === "move_ok" || code === "below_yes" || code === "ack" ? Check : code === "move_no" ? X : ICONS[code === "remonter_decoller" ? "decollage" : code] ?? BellRing;
               return (
                 <Button key={code} type="button" size="lg" variant={(sure ? code === sure : i === 0) ? "default" : "outline"}
-                  className={cn("h-12 w-full text-[15px] font-bold", step.codes.length === 3 && i === 2 && "sm:col-span-2", urgent ? "bg-red-500 text-white hover:bg-red-400" : now && code !== "move_no" && code !== "below_no" && "bg-amber-400 text-black hover:bg-amber-300")}
+                  className={cn("h-12 w-full text-[15px] font-bold short:h-10", step.codes.length === 3 && i === 2 && "sm:col-span-2", urgent ? "bg-red-500 text-white hover:bg-red-400" : now && code !== "move_no" && code !== "below_no" && "bg-amber-400 text-black hover:bg-amber-300")}
                   disabled={m.isPending} onClick={() => act(code)} data-testid={`pilot-alert-${code}`}>
                   <Icon className="h-5 w-5" />
                   {code === "ack" ? (step.call ? tr("J'arrive") : tr("Bien reçu")) : code === "below_yes" ? (step.ceiling?.wait ? tr("J'y suis") : tr("Oui")) : code === "below_no" ? tr("Non, plus haut") : code === "choose_gate" ? tr("Choisir mon poste") : code === "terminer" ? tr("Terminer le vol") : sure === code ? tr("Oui, je décolle") : code === "move_ok" ? (step.move?.pending ? tr("Accepter") : tr("Confirmer")) : code === "move_no" ? (step.move?.pending ? tr("Refuser") : tr("Mauvaise position")) : step.codes.includes("alignement") && !step.controlled ? runwayText(FREE[code]) : tr(CONFIRM[code])}

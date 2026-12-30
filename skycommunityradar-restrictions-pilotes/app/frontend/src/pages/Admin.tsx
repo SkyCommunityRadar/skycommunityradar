@@ -142,9 +142,9 @@ function UserRow({ u, me, selected, onToggle, onSuspend, onDelete, busy }: { u: 
       <div className="grid grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-3 lg:grid-cols-[1rem_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,9rem)_6.5rem]">
         {locked ? <span /> : <input type="checkbox" className={box} checked={selected} onChange={onToggle} aria-label={tr("Sélectionner {0}", [u.display_name])} data-testid={`admin-user-select-${u.id}`} />}
         <div className="flex min-w-0 items-center gap-3">
-          <Avatar url={u.avatar_url} name={u.display_name} className="h-9 w-9 text-sm" />
+          <Avatar url={u.avatar_url} name={u.display_name} className="h-9 w-9 text-sm max-[359px]:hidden" />
           <div className="min-w-0">
-            <Link to={`/pilotes/${u.id}`} className="block truncate font-semibold hover:text-[color:var(--sc-accent)]">{u.display_name}</Link>
+            <Link to={`/pilotes/${u.id}`} className="block font-semibold leading-tight [overflow-wrap:anywhere] hover:text-[color:var(--sc-accent)]">{u.display_name}</Link>
             <p className="truncate text-xs text-muted-foreground">{tr("Inscrit le {0}", [fmtDateTime(u.created_at).slice(0, 10)])}</p>
           </div>
         </div>
@@ -457,11 +457,36 @@ function CreatorPanel({ me }: { me: User }) {
     },
     onError: (e) => toast.error(errMsg(e)),
   });
+  const [sure, setSure] = useState(false);
+  const reload = useMutation({
+    mutationFn: () => apiPost("/site/reload"),
+    onSuccess: () => {
+      setSure(false);
+      qc.invalidateQueries({ queryKey: ["site-theme"] });
+      toast.success(tr("C'est parti : les pages ouvertes se rechargent en une à deux minutes"));
+    },
+    onError: (e) => toast.error(errMsg(e)),
+  });
   const current = theme.data?.theme ?? "standard";
   const ready = title.trim().length >= 2 && body.trim().length >= 2;
   return (
     <div className="space-y-4" data-testid="creator-panel">
-      <Panel icon={Palette} title={tr("Thème du site")} text={tr("« Aperçu » : essayez un thème, visible seulement dans cet onglet. « Activer pour tous » : tous les membres le voient, page de connexion comprise, dans les 5 minutes (tout de suite en rechargeant la page).")}>
+      <Panel
+        icon={RefreshCw}
+        title={tr("Recharger le site chez tout le monde")}
+        testId="site-reload"
+        text={<>
+          {tr("À faire après une mise à jour du serveur : toutes les pages ouvertes se rechargent en une à deux minutes et prennent la nouvelle version. Un message prévient les membres, et une personne en train d'écrire n'est pas coupée.")}
+          {theme.data?.reload && tr(" Dernière fois : {0}.", [fmtDateTime(theme.data.reload)])}
+        </>}
+        right={sure ? (
+          <div className="flex flex-wrap gap-2">
+            <Button disabled={reload.isPending} onClick={() => reload.mutate()} data-testid="site-reload-confirm">{tr("Oui, recharger")}</Button>
+            <Button variant="ghost" onClick={() => setSure(false)}>{tr("Annuler")}</Button>
+          </div>
+        ) : <Button variant="outline" onClick={() => setSure(true)} data-testid="site-reload-ask">{tr("Recharger pour tous")}</Button>}
+      />
+      <Panel icon={Palette} title={tr("Thème du site")} text={tr("« Aperçu » : essayez un thème, visible seulement dans cet onglet. « Activer pour tous » : tous les membres le voient, page de connexion comprise, en une à deux minutes (tout de suite en rechargeant la page).")}>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {THEMES.map((t) => (
             <div
@@ -590,8 +615,8 @@ function AdminView({ me }: { me: User }) {
       {raid.data?.lockdown && shown !== "security" && (
         <button type="button" onClick={() => setParams({ vue: "security" })} className="flex w-full items-center gap-2 rounded-xl border border-red-500/60 bg-red-500/10 px-4 py-3 text-left text-sm font-semibold text-red-200" data-testid="anti-raid-reminder"><ShieldAlert className="h-4 w-4 shrink-0" />{tr("Le mode anti-raid est activé")}</button>
       )}
-      <div className="grid items-start gap-5 lg:grid-cols-[12rem_minmax(0,1fr)]">
-        <nav className="grid grid-cols-4 gap-1 rounded-xl border border-border bg-card p-1.5 lg:sticky lg:top-5 lg:grid-cols-1" aria-label={tr("Rubriques")}>
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[12rem_minmax(0,1fr)]">
+        <nav className="grid grid-cols-4 gap-1 rounded-xl border max-[374px]:grid-cols-3 border-border bg-card p-1.5 lg:sticky lg:top-5 lg:grid-cols-1" aria-label={tr("Rubriques")}>
           {sections.map(({ id, label: l, icon: Icon }) => (
             <button key={id} type="button" aria-current={shown === id ? "page" : undefined} onClick={() => setParams({ vue: id }, { replace: true })} data-testid={`admin-tab-${id}`}
               className={cn("relative flex min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-1 py-2 text-[11px] font-semibold transition-colors duration-150 sm:text-xs lg:h-10 lg:flex-row lg:justify-start lg:gap-3 lg:px-3 lg:py-0 lg:text-sm",

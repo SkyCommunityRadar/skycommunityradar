@@ -343,6 +343,8 @@ export interface FlightDetail extends FlightSummary {
   can_edit_dep_rwy?: boolean; // controller: correct the runway (the route is re-planned)
   push_plan?: { dir: string; to: { lat: number; lon: number } } | null; // given by the controller, started by the pilot
   can_give_push?: boolean;
+  can_give_taxi?: boolean;
+  taxi_ok?: boolean; // start of the taxi authorised by the controller, started by the pilot
   runway_plan?: { backtrack: boolean; takeoff: boolean } | null; // line-up / take-off chosen by the controller, started by the pilot
   can_give_runway?: boolean;
   can_backtrack?: boolean;

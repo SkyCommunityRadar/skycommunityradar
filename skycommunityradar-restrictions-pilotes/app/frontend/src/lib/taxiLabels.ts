@@ -14,8 +14,9 @@ const segDist = (p: XY, a: XY, b: XY) => {
 };
 
 /** Where the name of each taxiway is written. OpenStreetMap cuts a taxiway into many pieces: they are put back together,
- * then a short one has its name once, in its middle, and a long one every 350 m. Never on a runway, nor on another name. */
-export function taxiLabels(lines: GroundLine[], lat0: number, nameOf: (raw: string) => string): { text: string; lat: number; lon: number }[] {
+ * then a short one has its name once, in its middle, and a long one every 350 m. Never on a runway, nor on another name.
+ * `zoom`: from this zoom on; closer to the ground the names come more often, so that every taxiway on the screen has its own. */
+export function taxiLabels(lines: GroundLine[], lat0: number, nameOf: (raw: string) => string): { text: string; lat: number; lon: number; zoom: number }[] {
   const ky = 111_320, kx = 111_320 * Math.cos((lat0 * Math.PI) / 180);
   const flat = (p: number[]): XY => [p[1] * kx, p[0] * ky];
   const runways: [XY, XY][] = [];
@@ -57,7 +58,7 @@ export function taxiLabels(lines: GroundLine[], lat0: number, nameOf: (raw: stri
     }
   }
   stretches.sort((a, b) => b.total - a.total);
-  const placed: { text: string; at: XY }[] = [];
+  const placed: { text: string; at: XY; zoom: number }[] = [];
   const free = (at: XY, text: string, repeat: number, other: number, runway: number) =>
     !placed.some((q) => dist(q.at, at) < (q.text === text ? repeat : other)) && !runways.some(([a, b]) => segDist(at, a, b) < runway);
   // first one name on each stretch, then again further along the long ones
@@ -67,16 +68,18 @@ export function taxiLabels(lines: GroundLine[], lat0: number, nameOf: (raw: stri
     for (const [repeat, other, runway] of [[200, OTHER, RUNWAY], [200, 40, 35]]) {
       const at = tries.flat().find((q) => free(q, s.text, repeat, other, runway));
       if (at) {
-        placed.push({ text: s.text, at });
+        placed.push({ text: s.text, at, zoom: 0 });
         break;
       }
     }
   }
-  for (const s of stretches) {
-    for (const x of s.pieces) {
-      if (x.len < SAMPLE * 2) continue;
-      for (const at of places(x.pts, x.len)) if (free(at, s.text, REPEAT, OTHER, RUNWAY)) placed.push({ text: s.text, at });
+  for (const [zoom, repeat, other, runway] of [[0, REPEAT, OTHER, RUNWAY], [16, 170, 35, 40], [17, 85, 18, 30]]) {
+    for (const s of stretches) {
+      for (const x of s.pieces) {
+        if (x.len < (zoom ? SAMPLE : SAMPLE * 2)) continue;
+        for (const at of places(x.pts, x.len)) if (free(at, s.text, repeat, other, runway)) placed.push({ text: s.text, at, zoom });
+      }
     }
   }
-  return placed.map(({ text, at }) => ({ text, lat: at[1] / ky, lon: at[0] / kx }));
+  return placed.map(({ text, at, zoom }) => ({ text, lat: at[1] / ky, lon: at[0] / kx, zoom }));
 }

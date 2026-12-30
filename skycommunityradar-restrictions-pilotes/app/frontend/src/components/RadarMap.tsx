@@ -12,6 +12,11 @@ import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&ur
 
 setWorkerUrl(maplibreWorkerUrl);
 
+// Same thing for Leaflet itself: a last mouse or resize event may ask for a position on a map just closed.
+const mapProto = L.Map.prototype as unknown as { _mapPane?: HTMLElement; _getMapPanePos: () => L.Point };
+const panePos = mapProto._getMapPanePos;
+mapProto._getMapPanePos = function (this: typeof mapProto) { return this._mapPane ? panePos.call(this) : L.point(0, 0); };
+
 // The plugin schedules animation frames / throttled updates that may run after the Leaflet map was removed
 // (page or mode change) and then read `this._map.getZoom()` on null. Guard every such entry point once.
 type GLProto = Record<string, ((...a: unknown[]) => unknown) | boolean> & { __guarded?: boolean };
@@ -353,6 +358,7 @@ interface GroundLabel {
 }
 const TWY_LABEL_ZOOM = 14; // taxiway names: a little before the stands and holding points
 const GROUND_DETAIL_ZOOM = 15;
+const AC_LABEL_ZOOM = 5; // the whole of France on a small screen: the aircraft keep their name
 const labelWidths = new Map<string, number>();
 let labelCtx: CanvasRenderingContext2D | null = null;
 function labelWidth(l: GroundLabel): number {
@@ -458,6 +464,8 @@ export default function RadarMap(p: Props) {
   // Only the labels that are really shown exist in the page: a big airport has more than 1 000 of them, and creating
   // then measuring them all at each zoom froze the map for seconds. Their size is measured once, on a canvas.
   const twyLabels = useRef<GroundLabel[]>([]);
+  const drawn = useRef(new Map<string, { key: string; a: L.LayerGroup; g: L.LayerGroup; labels: GroundLabel[]; runways: { line: L.Polyline; lat: number }[] }>());
+  const draft = useRef<L.LayerGroup | null>(null); // points clicked while a taxi route is drawn
   const declutter = () => {
     const m = map.current;
     const holder = layers.current.labels;
@@ -466,7 +474,7 @@ export default function RadarMap(p: Props) {
     const on = cb.current.showGround !== false;
     const size = m.getSize();
     const near = (250 * 2 ** z) / (156543.03 * Math.cos(rad(m.getCenter().lat))); // 250 m, in px
-    const M = 120; // px around the screen, so that a small pan does not reveal unnamed stands
+    const M = 200; // px around the screen, so that a small pan does not reveal unnamed stands
     const wanted: { l: GroundLabel; x: number; y: number; w: number }[] = [];
     if (on) {
       for (const l of twyLabels.current) {
@@ -482,7 +490,7 @@ export default function RadarMap(p: Props) {
     for (const b of wanted) {
       if (shown.some((o) => Math.abs(o.x - b.x) < (o.w + b.w) / 2 + 2 && Math.abs(o.y - b.y) < (o.l.dot && b.l.dot ? 18 : 15))) continue;
       // a holding point already gives the name of this short taxiway
-      if (b.l.prio === 2 && shown.some((o) => o.l.prio < 2 && o.l.text === b.l.text && Math.hypot(o.x - b.x, o.y - b.y) < near)) continue;
+      if (b.l.prio >= 2 && b.l.prio < 3 && shown.some((o) => o.l.prio < 2 && o.l.text === b.l.text && Math.hypot(o.x - b.x, o.y - b.y) < near)) continue;
       // nothing written under the aircraft parked at the stand of the flight (its own name is above it)
       if (shown.some((o) => o.l.dy && Math.abs(o.x - b.x) < 18 + b.w / 2 && Math.abs(o.y - o.l.dy - b.y) < 26)) continue;
       shown.push(b);
@@ -542,6 +550,8 @@ export default function RadarMap(p: Props) {
     });
     taken.push(ZOOM_BOX);
     const size = m.getSize();
+    const credit = m.attributionControl?.getContainer(); // map credits, at the bottom: two lines on a phone
+    if (credit) taken.push({ x: size.x - credit.offsetWidth / 2, y: size.y - credit.offsetHeight / 2, w: credit.offsetWidth, h: credit.offsetHeight });
     /** Part of a box out of the screen, when the aircraft itself is in it. */
     const cut = (b: Box, pt: L.Point) => pt.x < 0 || pt.y < 0 || pt.x > size.x || pt.y > size.y ? 0
       : (Math.max(0, b.w / 2 - b.x) + Math.max(0, b.x + b.w / 2 - size.x)) * b.h + (Math.max(0, b.h / 2 - b.y) + Math.max(0, b.y + b.h / 2 - size.y)) * b.w;
@@ -553,6 +563,8 @@ export default function RadarMap(p: Props) {
       const q = m.latLngToContainerPoint(pushAt.current.ll);
       taken.push({ x: q.x + pushAt.current.dx, y: q.y, w: 40, h: 40 });
     }
+    const labelBoxes: Box[] = [];
+    const overlapLabels = (b: Box) => labelBoxes.reduce((n, o) => n + overlap(b, o), 0);
     planes.forEach(({ f, pt, root }, own) => {
       if (!root) return;
       const tail: Box[] = [];
@@ -589,21 +601,28 @@ export default function RadarMap(p: Props) {
         if (trail) trail.innerHTML = dots.map(([x, y], n) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${2 - n * 0.2}" opacity="${1 - n * 0.22}"/>`).join("");
       }
       const label = root.querySelector<HTMLElement>(radar ? ".ac-tag" : ".ac-label");
-      if (!label || z < 6) return; // hidden when zoomed far out
+      if (!label || z < AC_LABEL_ZOOM) return; // hidden when zoomed far out
       const [w, h] = acLabelSize(f, radar);
       const spots: Pos[] = radar
         ? [22, 44, 68].flatMap((g): Pos[] => [[g + w / 2, -g], [g + w / 2, g], [-g - w / 2, -g], [-g - w / 2, g], [0, -g - h / 2], [0, g + h / 2]])
-        : [[0, -17 - h / 2], [0, 17 + h / 2], [18 + w / 2, 0], [-18 - w / 2, 0], [18 + w / 2, -26], [-18 - w / 2, -26], [18 + w / 2, 26], [-18 - w / 2, 26]];
+        : [[0, -17 - h / 2], [0, 17 + h / 2], [18 + w / 2, 0], [-18 - w / 2, 0], [18 + w / 2, -26], [-18 - w / 2, -26], [18 + w / 2, 26], [-18 - w / 2, 26],
+          // aircraft close together (several at the same airport): one row further
+          [0, -48 - h / 2], [0, 48 + h / 2], [18 + w / 2, -56], [-18 - w / 2, -56], [18 + w / 2, 56], [-18 - w / 2, 56]];
       const before = labelAt.current.get(f.id) ?? 0;
       let best = { i: 0, bad: Infinity };
       for (const i of [before, ...spots.keys()]) { // the place already used first: labels do not jump around
         const box = { x: pt.x + spots[i][0], y: pt.y + spots[i][1], w: w + 4, h: h + 2 };
-        const bad = taken.reduce((n, o, k) => (k === own ? n : n + overlap(box, o)), 0) + tail.reduce((n, o) => n + overlap(box, o), 0) + cut(box, pt);
+        const bad = taken.reduce((n, o, k) => (k === own ? n : n + overlap(box, o)), 0) + tail.reduce((n, o) => n + overlap(box, o), 0) + cut(box, pt) + overlapLabels(box) * 3; // over an aircraft or a dot rather than over another label
         if (bad < best.bad) best = { i, bad };
         if (bad === 0) break;
       }
       const [dx, dy] = spots[best.i];
       labelAt.current.set(f.id, best.i);
+      // no room at all: this label waits for a closer zoom rather than being written over another one (the controllers keep them all, unless they look from very far)
+      const crowded = (!radar || z < 6) && overlapLabels({ x: pt.x + dx, y: pt.y + dy, w, h }) > w * h * 0.02;
+      for (const e of [label, root.querySelector<HTMLElement>(".ac-leader")]) if (e) e.style.visibility = crowded ? "hidden" : "";
+      if (crowded) return;
+      labelBoxes.push({ x: pt.x + dx, y: pt.y + dy, w, h });
       taken.push({ x: pt.x + dx, y: pt.y + dy, w: w + 4, h: h + 2 });
       label.style.setProperty("--dx", `${Math.round(dx)}px`);
       label.style.setProperty("--dy", `${Math.round(dy)}px`);
@@ -819,17 +838,17 @@ export default function RadarMap(p: Props) {
       scrollWheelZoom: false, zoomSnap: 0.25, zoomDelta: 1,
       // Pinch mobile géré par Leaflet (touch-action: none sur le conteneur)
       touchZoom: true, bounceAtZoomLimits: false,
-    }).setView(
-      p.center ?? [47.6, 4.3],
-      p.zoom ?? 6,
-    );
+    });
+    // First view: the whole of France, whatever the shape of the screen (a wide and low window used to cut the south off)
+    const france = L.latLngBounds([42.2, -4.9], [51.2, 8.4]), room = m.getSize();
+    m.setView(p.center ?? france.getCenter(), p.zoom ?? (room.x && room.y ? Math.max(5, Math.min(7, m.getBoundsZoom(france))) : 6));
     // Vector base (OpenFreeMap). If WebGL or the tile server fails we fall back to a raster base and
     // show an explicit message instead of a silent black screen.
     let fallback: L.TileLayer | null = null;
     let glLayer: L.Layer | null = null;
     const showFallback = (why: string) => {
       setBaseError(why);
-      if (fallback) return;
+      if (fallback || map.current !== m) return;
       fallback = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}", {
         attribution: "Fond de secours &copy; Esri",
         maxNativeZoom: 16,
@@ -840,12 +859,27 @@ export default function RadarMap(p: Props) {
     try {
       const gl = L.maplibreGL({ style: mapStyle(), interactive: false }).addTo(m);
       glLayer = gl;
-      let errors = 0;
+      // A picture of the map that fails now and then (zoomed out fast, Safari drops the ones it no longer needs) means
+      // nothing. The backup is only for a map that really does not come: many failures, and nothing received since.
+      let errors = 0, wait = 0;
       const glMap = gl.getMaplibreMap();
-      glMap.on("error", (e: { error?: { message?: string; status?: number } }) => {
+      const back = () => {
+        errors = 0;
+        window.clearTimeout(wait);
+        wait = 0;
+        setBaseError(null);
+        if (fallback) fallback.remove();
+        fallback = null;
+      };
+      glMap.on("error", () => {
         errors += 1;
-        if (errors >= 6) showFallback(tr("Fond de carte vectoriel indisponible ({0}). Fond de secours affiché.", [e.error?.status ?? e.error?.message ?? tr("réseau")]));
+        wait ||= window.setTimeout(() => {
+          wait = 0;
+          if (errors >= 6) showFallback(tr("Le fond de carte ne répond pas : une carte simplifiée est affichée en attendant. Le radar fonctionne normalement."));
+          errors = 0;
+        }, 8000);
       });
+      glMap.on("sourcedata", (e: { tile?: unknown }) => { if (e.tile && (errors || fallback)) back(); });
       glMap.on("load", () => {
         setBaseError(null);
         applyMapTheme(glMap, themeRef.current);
@@ -860,7 +894,7 @@ export default function RadarMap(p: Props) {
       if (map.current !== m) return; // this map was closed in the meantime
       const z = m.getZoom();
       el.current?.classList.toggle("map-ground", z >= GROUND_DETAIL_ZOOM); // stands are named
-      el.current?.classList.toggle("map-far", z < 6); // labels hidden when zoomed far out (too many aircraft)
+      el.current?.classList.toggle("map-far", z < AC_LABEL_ZOOM); // labels hidden when zoomed far out (too many aircraft)
       if (z >= GROUND_DETAIL_ZOOM && cb.current.showGround !== false) layers.current.graph.addTo(m);
       else layers.current.graph.remove();
       declutterRef.current();
@@ -914,9 +948,26 @@ export default function RadarMap(p: Props) {
         }, 60);
       });
     }
-    m.on("zoomend moveend", () => {
+    // Safari sometimes stops giving images (window half hidden, energy saving): the names then stayed those of the
+    // previous place. A timer does it when no image comes.
+    let late = 0;
+    const syncSoon = () => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(syncGraph);
+      window.clearTimeout(late);
+      const run = () => { cancelAnimationFrame(frame); window.clearTimeout(late); syncGraph(); };
+      frame = requestAnimationFrame(run);
+      late = window.setTimeout(run, 150);
+    };
+    // the names follow during a long movement too, not only at its end
+    let named = 0;
+    m.on("move", () => {
+      const now = performance.now();
+      if (now - named < 160 || m.getZoom() < TWY_LABEL_ZOOM) return;
+      named = now;
+      declutterRef.current();
+    });
+    m.on("zoomend moveend", () => {
+      syncSoon();
       window.clearTimeout(viewTimer);
       viewTimer = window.setTimeout(emitView, 120);
     });
@@ -994,6 +1045,7 @@ export default function RadarMap(p: Props) {
       box.removeEventListener("wheel", onWheelDuringPinch, { capture: true });
       ro.disconnect();
       cancelAnimationFrame(frame);
+      window.clearTimeout(late);
       zoomer.remove();
       window.clearTimeout(redrawTimer);
       window.clearTimeout(viewTimer);
@@ -1005,6 +1057,8 @@ export default function RadarMap(p: Props) {
         /* already detached */
       }
       m.remove();
+      drawn.current.clear();
+      draft.current = null;
       replayCanvas.current = null;
       map.current = null;
       glRef.current = null;
@@ -1056,23 +1110,35 @@ export default function RadarMap(p: Props) {
 
   // airports (real OpenStreetMap ground data) drawn like an aerodrome chart
   useEffect(() => {
-    const a = layers.current.airports;
-    const g = layers.current.graph;
-    if (!a || !g) return;
+    const airports = layers.current.airports;
+    const graph = layers.current.graph;
+    if (!airports || !graph) return;
     // Ne pas effacer si la liste grounds est momentanément vide (re-fetch) - évite disparitions intermittentes
     if (!(p.grounds?.length)) {
       return;
     }
-    a.clearLayers();
-    g.clearLayers();
-    layers.current.labels?.clearLayers();
-    twyLabels.current = [];
-    const addLabel = (l: Omit<GroundLabel, "marker">) => twyLabels.current.push(l);
     const hl = p.highlightGates ?? [];
-    runways.current = [];
+    // one drawing per airport, kept as long as nothing changes on it: when a neighbour came in or out of the screen,
+    // every airport used to be drawn again and the map froze
+    const drawnNow = drawn.current;
+    const keyOf = (ap: Ground) => [theme, groundSig([ap]), sig(hl), !!p.onHoldingClick, !!p.onTaxiwayClick, !!p.onGateClick,
+      p.holdingFor?.icao === ap.icao ? `${p.holdingFor.rwy}` : "", p.selectedHolding?.lat, p.selectedHolding?.lon].join("~");
+    for (const [icao, d] of drawnNow) {
+      const ap = p.grounds.find((x) => x.icao === icao);
+      if (ap && keyOf(ap) === d.key) continue;
+      airports.removeLayer(d.a);
+      graph.removeLayer(d.g);
+      for (const l of d.labels) if (l.marker) layers.current.labels?.removeLayer(l.marker);
+      drawnNow.delete(icao);
+    }
     // same colours as the base map: it is the one that shows the aprons missing from our data (LFPG terminal 1, X and Y)
     const ground = MAP_THEMES[theme] ?? MAP_THEMES.standard;
     for (const ap of p.grounds ?? []) {
+      if (drawnNow.has(ap.icao)) continue;
+      const a = L.layerGroup().addTo(airports), g = L.layerGroup().addTo(graph);
+      const labels: GroundLabel[] = [], lines: { line: L.Polyline; lat: number }[] = [];
+      drawnNow.set(ap.icao, { key: keyOf(ap), a, g, labels, runways: lines });
+      const addLabel = (l: Omit<GroundLabel, "marker">) => labels.push(l);
       for (const ar of ap.areas ?? []) {
         L.polygon(ar.path as [number, number][], { stroke: false, fillColor: ar.kind === "terminal" ? ground.terminal : ground.apron, fillOpacity: 1, interactive: false }).addTo(a);
       }
@@ -1105,7 +1171,7 @@ export default function RadarMap(p: Props) {
       }
       for (const path of rwys) {
         const line = L.polyline(path as [number, number][], { color: "#D3D9E2", weight: 12, opacity: 1, lineCap: "butt", lineJoin: "miter", interactive: false }).addTo(a);
-        runways.current.push({ line, lat: ap.lat });
+        lines.push({ line, lat: ap.lat });
         L.polyline(path as [number, number][], { color: "#1B2130", weight: 1.5, dashArray: "14 12", opacity: 0.9, interactive: false }).addTo(a);
       }
       // runway designators at both thresholds, oriented along the runway
@@ -1120,7 +1186,7 @@ export default function RadarMap(p: Props) {
         }).addTo(a);
       }
       for (const t of taxiLabels(ap.lines, ap.lat, cleanTwyName)) {
-        addLabel({ text: t.text, cls: "twy-label", ll: L.latLng(t.lat, t.lon), prio: 2, minZoom: TWY_LABEL_ZOOM });
+        addLabel({ text: t.text, cls: "twy-label", ll: L.latLng(t.lat, t.lon), prio: t.zoom > TWY_LABEL_ZOOM ? 2.5 : 2, minZoom: Math.max(TWY_LABEL_ZOOM, t.zoom) });
       }
       for (const gt of ap.gates) {
         const on = hl.includes(gt.ref) || hl.includes(`${ap.icao}/${gt.ref}`);
@@ -1165,11 +1231,16 @@ export default function RadarMap(p: Props) {
         addLabel({ text: h.ref, cls: sel ? "twy-label twy-hold twy-hold-on" : "twy-label twy-hold", ll: L.latLng(h.lat, h.lon), prio: sel ? 0 : 1, minZoom: GROUND_DETAIL_ZOOM });
       }
     }
+    twyLabels.current = [...drawnNow.values()].flatMap((d) => d.labels);
+    runways.current = [...drawnNow.values()].flatMap((d) => d.runways);
+    if (draft.current) airports.removeLayer(draft.current);
+    draft.current = L.layerGroup();
     (p.draftPoints ?? []).forEach((pt, i) => {
       L.circleMarker([pt[0], pt[1]], { radius: 6, color: "#4AA8F0", weight: 2, fillColor: "#0C1528", fillOpacity: 1, interactive: false })
         .bindTooltip(String(i + 1), { permanent: true, direction: "center", className: "node-label" })
-        .addTo(a);
+        .addTo(draft.current!);
     });
+    draft.current.addTo(airports);
     syncRef.current();
     // eslint-disable-next-line react-hooks/exhaustive-deps
     declutterRef.current();

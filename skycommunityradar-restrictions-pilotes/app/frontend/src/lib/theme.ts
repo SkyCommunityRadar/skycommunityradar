@@ -13,11 +13,11 @@ export const THEMES: { id: SiteTheme; label: string; emoji: string; hint: string
 ];
 
 export function useSiteTheme() {
-  return useQuery<{ theme: SiteTheme; by: string | null; at: string | null }>({
+  return useQuery<{ theme: SiteTheme; by: string | null; at: string | null; reload?: string | null }>({
     queryKey: ["site-theme"],
     queryFn: () => apiGet("/site/theme"),
     staleTime: 60_000,
-    refetchInterval: 5 * 60_000,
+    refetchInterval: 60_000, // also tells when the Créateur asks every page to reload (SiteReload.tsx)
     retry: false,
   });
 }

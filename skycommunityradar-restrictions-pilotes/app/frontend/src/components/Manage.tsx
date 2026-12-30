@@ -21,7 +21,7 @@ export function Panel({ icon: Icon, title, text, right, tone = "normal", childre
       <div className="flex flex-wrap items-start gap-3">
         <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", mark)}><Icon className="h-[18px] w-[18px]" /></span>
         <div className="min-w-0 flex-1 basis-48">
-          <h2 className="text-[15px] font-semibold leading-9">{title}</h2>
+          <h2 className="py-2 text-[15px] font-semibold leading-5">{title}</h2>
           {text && <div className="max-w-prose text-[13px] leading-relaxed text-muted-foreground">{text}</div>}
         </div>
         {right}

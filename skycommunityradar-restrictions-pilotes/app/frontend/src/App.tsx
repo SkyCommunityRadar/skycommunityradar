@@ -2,6 +2,7 @@ import { Component, lazy, Suspense, useEffect, useRef, type ReactNode } from "re
 import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { tr } from "@/lib/i18n";
+import SiteReload from "@/components/SiteReload";
 import ThemeDecor from "@/components/ThemeDecor";
 
 // Each page is its own download: a phone opening the login page does not load the map engine (~1 MB) first.
@@ -121,6 +122,7 @@ export default function App() {
   return (
     <>
     <ThemeDecor />
+    <SiteReload />
     <PageErrorBoundary resetKey={loc.pathname}>
       <Suspense fallback={<PageLoading />}>
         <Routes>

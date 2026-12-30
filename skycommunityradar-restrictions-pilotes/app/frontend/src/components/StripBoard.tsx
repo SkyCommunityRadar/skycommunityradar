@@ -84,7 +84,7 @@ function StripCard({ s, selected, onSelect }: { s: Strip; selected: boolean; onS
   const cell = "min-w-0 border-l border-border px-1.5 py-1.5";
   const line = (label: string, value: string, testId: string, strong = false) => (
     <div className="flex items-baseline justify-between gap-1">
-      <span className="text-[9px] font-semibold text-muted-foreground">{label}</span>
+      <span className="text-[10px] font-semibold text-muted-foreground">{label}</span>
       <span className={`truncate text-[12px] ${strong ? "font-bold" : "font-semibold"}`} data-testid={testId}>{value}</span>
     </div>
   );
@@ -122,7 +122,7 @@ function StripCard({ s, selected, onSelect }: { s: Strip; selected: boolean; onS
               {line("STAR", s.star ?? "-", `strip-star-${id}`)}
             </div>
             <div className="border-t border-border px-1.5 py-1">
-              <div className="text-[9px] font-semibold text-muted-foreground">{tr("CONTRÔLE")}</div>
+              <div className="text-[10px] font-semibold text-muted-foreground">{tr("CONTRÔLE")}</div>
               <div className="truncate text-[11px] font-semibold" title={s.controller_callsign ?? undefined} data-testid={`strip-controller-${id}`}>{s.controller_callsign ?? tr("Non contrôlé")}</div>
             </div>
           </div>
@@ -134,11 +134,11 @@ function StripCard({ s, selected, onSelect }: { s: Strip; selected: boolean; onS
           </div>
           <div className="flex min-w-0 flex-col border-l border-border text-center">
             <div className="flex-1 px-0.5 py-1.5">
-              <div className="whitespace-nowrap text-[9px] tracking-tighter font-semibold text-muted-foreground">{tr("PISTE DEP")}</div>
+              <div className="whitespace-nowrap text-[10px] tracking-tighter font-semibold text-muted-foreground">{tr("PISTE DEP")}</div>
               <div className="text-[13px] font-bold leading-tight" data-testid={`strip-dep-rwy-${id}`}>{s.dep_rwy ?? "-"}</div>
             </div>
             <div className="flex-1 border-t border-border px-0.5 py-1.5">
-              <div className="whitespace-nowrap text-[9px] tracking-tighter font-semibold text-muted-foreground">{tr("PISTE ARR")}</div>
+              <div className="whitespace-nowrap text-[10px] tracking-tighter font-semibold text-muted-foreground">{tr("PISTE ARR")}</div>
               <div className="text-[13px] font-bold leading-tight" data-testid={`strip-arr-rwy-${id}`}>{s.arr_rwy ?? "-"}</div>
             </div>
           </div>
@@ -247,7 +247,7 @@ export default function StripBoard({ selectedId, onSelect, mine }: { selectedId?
   const sector = !ap && mine?.type === "CTR";
   const [everything, setEverything] = useState(false); // centre: its sector first, or every flight
   const query = ap.length === 4 ? `?icao=${ap}` : sector && !everything ? "?sector=true" : "";
-  const q = useQuery<Strip[]>({ queryKey: ["strips", query], queryFn: () => apiGet<Strip[]>(`/strips${query}`), refetchInterval: 3000, placeholderData: (prev) => prev });
+  const q = useQuery<Strip[]>({ queryKey: ["strips", query], queryFn: () => apiGet<Strip[]>(`/strips${query}`), refetchInterval: 3000, gcTime: 30 * 60_000 }); // never the strips of another filter: they have no section here, the board looked empty
   const all = q.data ?? [];
   const place = ap.length === 4 ? ap : mine?.callsign ?? "";
   const sections = [
@@ -304,7 +304,7 @@ export default function StripBoard({ selectedId, onSelect, mine }: { selectedId?
       )}
       {q.isLoading && <p className="text-xs text-muted-foreground">{tr("Chargement des strips…")}</p>}
       {q.isError && <p className="text-xs text-red-300">{errMsg(q.error)}</p>}
-      {query
+      {!q.data ? null : query
         ? sections.filter((x) => show === "all" || show === x.k).map((x) => section(x.title, all.filter((s) => s.side === x.k), x.id, HOLDER[x.k]))
         : section(tr("Tous les vols actifs"), all, "all")}
     </div>

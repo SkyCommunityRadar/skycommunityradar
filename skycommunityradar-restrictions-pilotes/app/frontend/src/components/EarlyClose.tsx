@@ -22,7 +22,7 @@ export const useEarlyCheck = () => useMutation({ mutationFn: () => apiGet<Early[
 export function EarlyCloseDialog({ e, busy, logout = false, onStay, onClose }: { e: Early; busy: boolean; logout?: boolean; onStay: () => void; onClose: () => void }) {
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onStay()}>
-      <DialogContent showCloseButton={false} className="max-h-[calc(100dvh-2rem)] gap-4 overflow-y-auto p-5 sm:max-w-md" data-testid="early-close">
+      <DialogContent showCloseButton={false} className="gap-4 p-5 sm:max-w-md" data-testid="early-close">
         <DialogHeader className="flex-row items-center gap-3 text-left">
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-amber-400/50 bg-amber-400/15 text-amber-300"><TriangleAlert className="h-5 w-5" /></span>
           <div className="min-w-0 space-y-0.5">
@@ -48,7 +48,7 @@ export function EarlyCloseDialog({ e, busy, logout = false, onStay, onClose }: {
             : tr("Si vous fermez maintenant, un signalement sera envoyé automatiquement au Responsable ATC.")}
           {e.traffic.length > 0 && ` ${tr("Cette session ne sera pas payée.")}`}
         </p>
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <Button className="h-10" onClick={onStay} disabled={busy} data-testid="early-close-stay">{tr("Rester ouvert encore {0}", [duration(e.required - e.minutes)])}</Button>
           <Button className="h-10" variant="destructive" onClick={onClose} disabled={busy} data-testid="early-close-confirm">{logout ? tr("Me déconnecter quand même") : tr("Fermer quand même")}</Button>
         </div>

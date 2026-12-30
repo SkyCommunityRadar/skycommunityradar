@@ -19,7 +19,7 @@ export default function InstallBar() {
   if (closed || installed || !(evt || isIos || isMacSafari)) return null;
   const close = () => { localStorage.setItem(KEY, String(Date.now())); setClosed(true); };
   return (
-    <div className="flex min-h-11 shrink-0 items-center gap-3 border-b border-border bg-[color:var(--sc-panel)] pl-3 sm:pl-4" data-testid="install-bar">
+    <div className="flex min-h-11 shrink-0 items-center gap-3 border-b border-border bg-[color:var(--sc-panel)] side:hidden pl-[max(0.75rem,env(safe-area-inset-left))] pr-[env(safe-area-inset-right)] sm:pl-[max(1rem,env(safe-area-inset-left))]" data-testid="install-bar">
       <img src="/logo.png" alt="" className="h-7 w-7 shrink-0 rounded-full" />
       <p className="min-w-0 flex-1 truncate text-sm font-semibold">
         {tr("L'application SkyRadar")}<span className="font-normal text-muted-foreground max-md:hidden"> · {tr("Le radar dans sa propre fenêtre, gratuit et sans store.")}</span>
@@ -29,7 +29,7 @@ export default function InstallBar() {
         <X className="h-4 w-4" />
       </button>
       <Dialog open={help} onOpenChange={setHelp}>
-        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md" data-testid="install-bar-help">
+        <DialogContent className="sm:max-w-md" data-testid="install-bar-help">
           <DialogTitle>{tr("Installer l'appli SkyRadar")}</DialogTitle>
           <DialogDescription className="sr-only">{tr("Où cliquer, selon votre appareil.")}</DialogDescription>
           <div className="space-y-3 text-sm leading-relaxed"><InstallSteps only /></div>

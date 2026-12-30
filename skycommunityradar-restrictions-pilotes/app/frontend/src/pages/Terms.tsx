@@ -38,7 +38,7 @@ export default function Terms() {
           <div className="space-y-3 text-sm leading-relaxed" data-testid="terms-site">
             <p>{tr("SkyRadar est tenu par des bénévoles, à titre non professionnel. Rien n'y est vendu en euros.")}</p>
             <dl className="divide-y divide-border/60 rounded-xl border border-border bg-card px-4 text-sm" data-testid="terms-notice">
-              {SITE.map(([k, l]) => q.data!.site[k] && <div key={k} className="grid gap-x-4 py-2.5 sm:grid-cols-[13rem_1fr]"><dt className="text-muted-foreground">{tr(l)}</dt><dd className="break-words font-medium">{q.data!.site[k]}</dd></div>)}
+              {SITE.map(([k, l]) => q.data!.site[k] && <div key={k} className="grid grid-cols-1 gap-x-4 py-2.5 sm:grid-cols-[13rem_minmax(0,1fr)]"><dt className="text-muted-foreground">{tr(l)}</dt><dd className="break-words font-medium">{q.data!.site[k]}</dd></div>)}
             </dl>
           </div>
         ) : <p className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">{q.isError ? tr("Cette page ne s'affiche pas pour le moment. Réessayez dans un instant.") : tr("Chargement…")}</p>)}
@@ -46,7 +46,7 @@ export default function Terms() {
         {s && <>
         <S n={1} title={tr("Qui vend ?")}>
             <dl className="divide-y divide-border/60 rounded-xl border border-border bg-card px-4 text-sm" data-testid="terms-seller">
-              {WHO.map(([k, l]) => s[k] && <div key={k} className="grid gap-x-4 py-2.5 sm:grid-cols-[13rem_1fr]"><dt className="text-muted-foreground">{tr(l)}</dt><dd className="break-words font-medium">{s[k]}</dd></div>)}
+              {WHO.map(([k, l]) => s[k] && <div key={k} className="grid grid-cols-1 gap-x-4 py-2.5 sm:grid-cols-[13rem_minmax(0,1fr)]"><dt className="text-muted-foreground">{tr(l)}</dt><dd className="break-words font-medium">{s[k]}</dd></div>)}
             </dl>
         </S>
 

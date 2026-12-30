@@ -3,7 +3,7 @@ import type { LucideIcon } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   MoveRight, MoveUp,
-  ChevronLeft, ChevronRight, CircleX, Clock, Flag, Hand, Headset, Info, MoveDown, Navigation, Pause, PlaneLanding,
+  ChevronLeft, ChevronRight, CircleX, Clock, Flag, Gauge, Hand, Headset, Info, MoveDown, Navigation, Pause, PlaneLanding,
   Plane, PlaneTakeoff, Play, Redo2, Route, ShieldCheck, SquareParking, Undo2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -51,13 +51,14 @@ function given(f: FlightDetail, code: string): string | null {
     const d = DIRS.find((x) => x?.[0] === f.push_plan!.dir);
     return d ? tr("Nez vers {0}", [toward(tr(d[1]))]) : null;
   }
-  if (code === "roulage" && f.holding_point) return tr("Vers le point d'attente {0}", [f.holding_point.ref]);
-  if (code === "roulage_arrivee" && f.arr_gate) return tr("Vers le poste {0}", [f.arr_gate.ref]);
+  if (code === "roulage") return [f.holding_point && tr("Vers le point d'attente {0}", [f.holding_point.ref]), tr("20 nœuds maximum")].filter(Boolean).join(" · ");
+  if (code === "roulage_arrivee") return [f.arr_gate && tr("Vers le poste {0}", [f.arr_gate.ref]), tr("20 nœuds maximum")].filter(Boolean).join(" · ");
   if (["alignement", "remonter_piste", "decollage"].includes(code) && f.runway_plan) return runwayText(f.runway_plan, f.phase === "alignement");
   return null;
 }
 // actions that end or interrupt the flight: kept apart, in red, never next to the normal progression
 const DANGER = new Set(["annuler", "suspendre"]);
+const TAXIING = new Set(["roulage", "roulage_arrivee", "retour_parking"]);
 // given by the controller, nothing to choose: the pilot confirms in one click
 const RUNWAY = new Set(["alignement", "remonter_piste", "decollage"]);
 const ONE_CLICK = new Set(["repoussage", "roulage", "alignement", "remonter_piste", "decollage", "roulage_arrivee"]);
@@ -232,7 +233,7 @@ export default function FlightActions({ flight, ed, part }: { flight: FlightDeta
   const waitRunway = flight.phase === "point_attente" && flight.controlled && flight.is_owner && !flight.is_controller && !flight.runway_plan && progress.length === 0;
   const consulting = !flight.is_owner && (flight.controlled ? !flight.is_controller : locked); // already told by a notice
   const nothing = over
-    || (!consulting && progress.length === 0 && !flight.can_stop_taxi && !flight.can_give_push && !flight.can_give_runway && !waitRunway && !["alignement"].includes(flight.phase) && !(canStep && (flight.step_prev || flight.step_next)));
+    || (!consulting && progress.length === 0 && !flight.can_stop_taxi && !flight.can_give_push && !flight.can_give_taxi && !flight.can_give_runway && !waitRunway && !["alignement"].includes(flight.phase) && !(canStep && (flight.step_prev || flight.step_next)));
 
   const action = (code: string, label: string, extra: Record<string, string | boolean> = {}) => (circ?: Circuit) =>
     m.mutate({ fn: () => apiPost<FlightDetail>(`/flights/${flight.id}/actions`, { action: code, version: flight.version, ...extra, ...(circ ? { circuit: circ } : {}) }), success: label });
@@ -450,6 +451,20 @@ export default function FlightActions({ flight, ed, part }: { flight: FlightDeta
                 data-testid="give-pushback">
                 <MoveDown className="h-5 w-5" /> {flight.push_plan ? tr("Modifier le repoussage donné") : tr("Donner le repoussage")}
               </button>
+            )}
+            {flight.can_give_taxi && (
+              <button type="button" disabled={m.isPending} onClick={() => m.mutate({
+                fn: () => apiPut<FlightDetail>(`/flights/${flight.id}/taxi-plan`, { ok: !flight.taxi_ok, version: flight.version }),
+                success: flight.taxi_ok ? tr("Autorisation annulée") : tr("Roulage autorisé : le pilote est prévenu"),
+              })}
+                className={cn("flex min-h-12 w-full items-center justify-center gap-2 rounded-xl px-3 text-sm font-semibold transition-colors disabled:opacity-50",
+                  flight.taxi_ok ? "border border-border bg-background/40 text-foreground hover:bg-secondary" : "bg-[color:var(--sc-primary)] text-white hover:bg-[color:var(--sc-primary-hover)]")}
+                data-testid="give-taxi">
+                <Route className="h-5 w-5 shrink-0" /> {flight.taxi_ok ? tr("Annuler l'autorisation de roulage") : tr("Autoriser le début du roulage")}
+              </button>
+            )}
+            {flight.is_owner && TAXIING.has(flight.phase) && (
+              <Notice tone="info" icon={Gauge} testId="taxi-speed">{tr("Au roulage, respectez 20 nœuds maximum dans votre simulateur.")}</Notice>
             )}
             {flight.can_give_runway && (
               <RunwayChoice flight={flight} disabled={m.isPending} onGive={(p) => m.mutate({

@@ -57,7 +57,7 @@ function UtcClock() {
   }, []);
   const online = q.isSuccess;
   return (
-    <div className="sc-chip ml-auto flex shrink-0 items-center gap-1.5 px-2 font-mono text-xs min-[430px]:gap-2 min-[430px]:px-3 sm:px-3.5 sm:text-sm" data-testid="utc-clock" title="UTC">
+    <div className="sc-chip ml-auto flex shrink-0 items-center gap-1.5 px-2 max-[309px]:hidden font-mono text-xs min-[430px]:gap-2 min-[430px]:px-3 sm:px-3.5 sm:text-sm" data-testid="utc-clock" title="UTC">
       <span className={cn("h-2 w-2 rounded-full sync-dot", online ? "bg-emerald-400" : "bg-red-400")} data-testid="sync-status" data-online={online} title={online ? tr("Synchronisé") : tr("Hors ligne - reconnexion…")} />
       <span className="tabular-nums tracking-wider" data-testid="server-time">
         {new Date(now + offset).toISOString().slice(11, 16)}
@@ -467,7 +467,7 @@ function TopBar({ user }: { user: User | undefined }) {
   const logo = useLogoSrc();
   return (
     <header className="sc-topbar sticky top-0 z-[70] flex shrink-0 items-center gap-1 min-[400px]:gap-1.5 border-b border-border pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] pt-[var(--sc-safe-top)] sm:gap-2" data-testid="top-bar">
-      <Link to="/" className="group flex h-13 shrink-0 items-center gap-2.5 sm:h-16" data-testid="brand-link">
+      <Link to="/" className="group flex h-13 shrink-0 items-center gap-2.5 max-[309px]:mr-auto sm:h-16" data-testid="brand-link">
         <span className="relative inline-flex transition-transform duration-300 ease-out group-hover:scale-105">
           <ThemeHat />
           <img src={logo} alt={tr("SkyCommunity")} className="relative z-[1] h-9 w-9 rounded-full bg-white ring-2 ring-[color:var(--sc-accent)]/40" data-testid="logo-slot" />
@@ -643,7 +643,7 @@ function Sidebar({ user, mode }: { user: User; mode: UiMode }) {
             <span className={cn("whitespace-nowrap transition-opacity duration-150", collapsed ? "opacity-0" : "opacity-100")}>{label}</span>
             {id === "planning" && pending > 0 && (
               <span
-                className={cn("rounded bg-amber-500 px-1.5 font-mono text-[11px] font-bold text-black", collapsed ? "absolute right-1.5 top-1.5" : "ml-auto")}
+                className={cn("rounded bg-amber-500 px-1.5 font-mono text-[11px] font-bold text-black", collapsed ? "absolute right-0.5 top-0.5 px-1 text-[10px]" : "ml-auto")}
                 title={tr(pending > 1 ? "{0} demandes de modification à valider" : "{0} demande de modification à valider", [pending])}
                 data-testid="nav-planning-badge"
               >
@@ -652,7 +652,7 @@ function Sidebar({ user, mode }: { user: User; mode: UiMode }) {
             )}
             {id === "suivi" && suivi > 0 && (
               <span
-                className={cn("rounded bg-amber-500 px-1.5 font-mono text-[11px] font-bold text-black", collapsed ? "absolute right-1.5 top-1.5" : "ml-auto")}
+                className={cn("rounded bg-amber-500 px-1.5 font-mono text-[11px] font-bold text-black", collapsed ? "absolute right-0.5 top-0.5 px-1 text-[10px]" : "ml-auto")}
                 title={tr(suivi > 1 ? "{0} demandes de réactivation" : "{0} demande de réactivation", [suivi])}
                 data-testid="nav-suivi-badge"
               >
@@ -692,7 +692,7 @@ function MobileNav({ user, mode }: { user: User; mode: UiMode }) {
   // a trainer has both « Nouveau vol » and « Historique »: the second one goes under « Plus »
   const both = items.some((i) => i.id === "new-flight") && items.some((i) => i.id === "history");
   const first = items.filter((i) => FIRST.has(i.id) && !(both && i.id === "history")), more = items.filter((i) => !first.includes(i));
-  const tab = (on: boolean) => cn("relative flex min-w-0 flex-1 flex-col items-center gap-0.5 py-2 text-[10px] leading-tight tracking-tight", on ? "text-[color:var(--sc-accent)]" : "text-muted-foreground");
+  const tab = (on: boolean) => cn("relative flex min-w-0 flex-auto min-[375px]:flex-1 flex-col items-center gap-0.5 py-2 text-[10px] leading-tight tracking-tight", on ? "text-[color:var(--sc-accent)]" : "text-muted-foreground");
   const waiting = more.reduce((n, i) => n + (pending[i.id] ?? 0), 0);
   const dot = (n: number, cls: string) => n > 0 && <span className={cn("rounded bg-amber-500 px-1 font-mono text-[10px] font-bold text-black", cls)}>{n}</span>;
   return (
@@ -703,7 +703,7 @@ function MobileNav({ user, mode }: { user: User; mode: UiMode }) {
           <nav className="absolute inset-x-0 bottom-full grid max-h-[60dvh] grid-cols-2 gap-2 overflow-y-auto border-t border-border bg-[color:var(--sc-sidebar)] p-3" data-testid="mobile-more">
             {more.map(({ to, label, icon: Icon, id }) => (
               <NavLink key={to} to={to} onClick={() => setOpen(false)} data-testid={`mobile-nav-${id}`}
-                className={({ isActive }) => cn("flex min-h-12 items-center gap-2.5 rounded-lg border px-3 text-sm font-semibold", isActive ? "border-[color:var(--sc-accent)] bg-[color:var(--sc-primary)]/20 text-[color:var(--sc-accent)]" : "border-border bg-card")}>
+                className={({ isActive }) => cn("flex min-h-12 items-center gap-2.5 rounded-lg border px-3 text-sm font-semibold max-[319px]:gap-2 max-[319px]:px-2 max-[319px]:text-xs", isActive ? "border-[color:var(--sc-accent)] bg-[color:var(--sc-primary)]/20 text-[color:var(--sc-accent)]" : "border-border bg-card")}>
                 <Icon className="h-5 w-5 shrink-0" /><span className="min-w-0 leading-tight">{label}</span>{dot(pending[id] ?? 0, "ml-auto")}
               </NavLink>
             ))}
@@ -755,7 +755,11 @@ export default function AppShell({ children }: { children: (user: User, mode: Ui
         <motion.main key={loc.pathname} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18 }} className="isolate min-h-0 min-w-0 flex-1 overflow-y-auto">{/* isolate: nothing on a page (map search, banners) can cover the top bar and its menus */}
           {me.data && !training && <InactivityBanner user={me.data} mode={mode} />}
           {me.data ? (
-            children(me.data, mode)
+            <>
+              {children(me.data, mode)}
+              {/* room for the alert at the bottom of the screen: the end of the page can still be read (the radar makes its own) */}
+              {loc.pathname !== "/" && <div className="h-[var(--sc-alert-h,0px)]" aria-hidden />}
+            </>
           ) : (
             <div className="p-8 font-mono text-sm text-muted-foreground" data-testid="shell-loading">
               {me.isError ? tr("Serveur injoignable - nouvelle tentative automatique…") : tr("Chargement de la session…")}

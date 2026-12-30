@@ -143,10 +143,21 @@ def clean_ground_name(raw: str | None) -> str:
     return name
 
 
+# Names that OpenStreetMap still carries but that the official charts dropped: {airport: {old: name on the chart}}.
+# LFPG: « BD20 » (charts of the 2000s) is only the curve that joins QB7 to B.
+RENAMED: dict[str, dict[str, str]] = {"LFPG": {"BD20": "QB7"}}
+
+
 def _clean_doc(doc: dict) -> dict:
     """Appliqué à la lecture : les aéroports déjà en cache sont corrigés sans nouveau téléchargement."""
-    lines = [l if l.get("kind") == "runway" else {**l, "name": clean_ground_name(l.get("name"))} for l in doc.get("lines", [])]
-    edges = [e if e[3] == "runway" else [e[0], e[1], clean_ground_name(e[2]), e[3]] for e in doc.get("edges", [])]
+    renamed = RENAMED.get(str(doc.get("icao") or "").upper(), {})
+
+    def named(raw: str | None) -> str:
+        n = clean_ground_name(raw)
+        return renamed.get(n, n)
+
+    lines = [l if l.get("kind") == "runway" else {**l, "name": named(l.get("name"))} for l in doc.get("lines", [])]
+    edges = [e if e[3] == "runway" else [e[0], e[1], named(e[2]), e[3]] for e in doc.get("edges", [])]
     holds = [{**h, "ref": clean_ground_name(h.get("ref"))} for h in doc.get("holdings", [])]
     return {**doc, "lines": lines, "edges": edges, "holdings": holds}
 
@@ -402,6 +413,9 @@ CROSSED_M = 40.0  # shorter than this on a taxiway that goes on: only crossed
 BESIDE_M = 22.0  # a curve without a name follows a taxiway while it is this close to its line
 PROLONGED_M = 80.0  # a taxiway goes on without its name on the map: given only when followed at least this far
 NEAR_CELL_M = 60.0
+LINK_NEAR_M = 25.0  # the curves at both ends of a connector stay this close to its line
+LINK_REACH_M = 60.0  # a connector stops at most this far from the taxiways it joins
+APART_M = 40.0  # two taxiways further apart than this do not meet: something joins them
 EXIT_M = 400.0  # a stand is joined to a taxiway at most this far
 WALL_COST = 8.0  # one metre through a building counts as much as this many metres outside
 
@@ -513,6 +527,46 @@ class Graph:
                 for pa, pb, vx, vy, name in self._near[0].get((cx + i, cy + j), ()):
                     if abs(ux * vx + uy * vy) > 0.9 and (d := _seg_dist((x, y), pa, pb)) < best:  # 25 degrees
                         best, out = d, name
+        return out
+
+    def connector(self, way: list[tuple[float, float]], left: str, joined: str) -> str:
+        """Short taxiway followed between two others that do not meet (LFPG: QB7 between B and Q). Its own line is often
+        cut to a few metres by the curves without a name at both ends, `way` (flat metres): it is recognised by its place."""
+        mx, my = sum(p[0] for p in way) / len(way), sum(p[1] for p in way) / len(way)
+        reach = max(math.dist(p, (mx, my)) for p in way) + 120.0
+        near: dict[str, list[tuple]] = {}
+        for a, b, name, kind in self.segs:
+            if name:
+                pa, pb = _xy(self.lat0, self.coords[a]), _xy(self.lat0, self.coords[b])
+                if _seg_dist((mx, my), pa, pb) <= reach:
+                    near.setdefault(name, []).append((pa, pb, kind))
+
+        def gap(p: list[tuple], q: list[tuple]) -> float:
+            return min((min(_seg_dist(u[0], v[0], v[1]), _seg_dist(u[1], v[0], v[1]), _seg_dist(v[0], u[0], u[1]),
+                            _seg_dist(v[1], u[0], u[1])) for u in p for v in q), default=math.inf)
+
+        x, y = near.get(left, []), near.get(joined, [])
+        if not x or not y or gap(x, y) <= APART_M:
+            return ""
+        # metres made ALONG the connector: one that is only crossed gives nothing
+        best, out = max(20.0, 0.25 * sum(math.dist(p, q) for p, q in zip(way, way[1:]))), ""
+        for name, segs in near.items():
+            if name in (left, joined) or segs[0][2] == "runway":
+                continue
+            beside = 0.0
+            for p, q in zip(way, way[1:]):
+                d = math.dist(p, q)
+                if d < 0.1:
+                    continue
+                n = max(1, math.ceil(d / 4))
+                for k in range(n):
+                    t = (k + 0.5) / n
+                    at = (p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t)
+                    off, u, v = min((_seg_dist(at, u, v), u, v) for u, v, _ in segs if u != v) if any(u != v for u, v, _ in segs) else (math.inf, p, q)
+                    if off <= LINK_NEAR_M:
+                        beside += abs((q[0] - p[0]) * (v[0] - u[0]) + (q[1] - p[1]) * (v[1] - u[1])) / math.dist(u, v) / n
+            if beside > best and gap(segs, x) <= LINK_REACH_M and gap(segs, y) <= LINK_REACH_M:
+                best, out = beside, name
         return out
 
     def snap(self, lat: float, lon: float) -> tuple[int, int, str, str, float, float, float]:
@@ -763,6 +817,15 @@ class _Stops:
                 break
             runs[min(weak, key=lambda k: runs[k][1])][0] = ""
             merge()
+        k = 1
+        while k < len(runs) - 1:  # from one taxiway to another that it does not meet: the connector used is given too
+            left, joined = runs[k - 1], runs[k + 1]
+            if not runs[k][0] and not runs[k][3] and left[0] and joined[0] and left[0] != joined[0]:
+                parts = sorted({i for i, _ in runs[k][2]})
+                if parts:
+                    way = [_xy(lat0, self.at(n)) for n in seq[parts[0]:parts[-1] + 2]]
+                    runs[k][0] = self.g.connector(way, left[0], joined[0])
+            k += 1
         names: list[str] = []
         for r in runs:
             if r[0] and (not names or names[-1] != r[0]):

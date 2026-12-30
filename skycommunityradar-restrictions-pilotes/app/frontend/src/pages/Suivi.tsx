@@ -280,7 +280,7 @@ function Side({ kind, s, user, view, setView }: { kind: Kind; s: ActivitySetting
       <nav className={cn("grid grid-cols-2 gap-1 rounded-lg border border-border bg-card p-1", wallets ? "sm:grid-cols-3 lg:grid-cols-6" : "sm:grid-cols-5")} aria-label={tr("Rubriques")}>
         {([["todo", tr("À traiter"), Inbox], ["members", tr("Membres"), UsersRound], ["absences", tr("Absences"), Palmtree], ["settings", tr("Réglages"), Settings2], ["history", tr("Historique"), HistoryIcon], ...(wallets ? [["credits", tr("Crédits"), Coins] as const] : [])] as const).map(([id, label, Icon]) => (
           <button key={id} type="button" aria-current={shown === id ? "page" : undefined} onClick={() => setView(id)} data-testid={`suivi-view-${id}`}
-            className={cn("flex h-10 items-center justify-center gap-2 rounded-md px-2 text-sm font-semibold transition-colors duration-150", !wallets && "first:col-span-2 sm:first:col-span-1", shown === id ? "bg-[color:var(--sc-primary)] text-white" : "text-muted-foreground hover:bg-secondary hover:text-foreground")}>
+            className={cn("flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-md px-2 text-sm font-semibold max-[374px]:gap-1.5 max-[374px]:px-1 sm:max-md:gap-1.5 sm:max-md:px-1 transition-colors duration-150", !wallets && "first:col-span-2 sm:first:col-span-1", shown === id ? "bg-[color:var(--sc-primary)] text-white" : "text-muted-foreground hover:bg-secondary hover:text-foreground")}>
             <Icon className="h-4 w-4 shrink-0" />{label}
             {id === "todo" && todo > 0 && <span className="rounded bg-amber-400 px-1.5 text-xs font-bold text-black" data-testid="suivi-todo-count">{todo}</span>}
           </button>

@@ -66,6 +66,7 @@ export function Checkout({ product: p, onClose, children }: { product: EuroProdu
     return () => window.removeEventListener("pageshow", back);
   }, []);
   const busy = pay.isPending || leaving;
+  const top = useRef<HTMLDivElement>(null); // opens on its title: the first box to tick is lower, it scrolled past the title on a small phone
   const box = (on: boolean, set: (v: boolean) => void, id: string, text: ReactNode) => (
     <label className="flex cursor-pointer items-start gap-2.5 text-[13px] leading-snug">
       <input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-[color:var(--sc-accent)]" data-testid={id} />
@@ -74,7 +75,7 @@ export function Checkout({ product: p, onClose, children }: { product: EuroProdu
   );
   return (
     <Dialog open={!!p} onOpenChange={(o) => { if (!o && !busy) { setTerms(false); setAdult(false); onClose(); } }}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-5 sm:max-w-md" data-testid="euro-checkout">
+      <DialogContent ref={top} initialFocus={top} className="p-5 sm:max-w-md" data-testid="euro-checkout">
         {p && (
           <>
             <DialogHeader>

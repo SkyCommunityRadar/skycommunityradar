@@ -124,7 +124,7 @@ export function LevelSettings() {
       <p className="text-xs text-muted-foreground">{tr("Une session compte quand la fréquence reste ouverte au moins 1 heure, avec au moins un avion d'un autre pilote. La note compte à partir de 3 avis.")}</p>
       <p className="text-xs text-muted-foreground" data-testid="atc-level-drop">{tr("Sans session pendant {0} jours, un contrôleur descend d'un niveau. Après {1} jours, il redevient Débutant. Il remonte d'un niveau toutes les 3 sessions. Un niveau fixé à la main ne baisse pas.", [s.drop_days, s.drop_all_days])}</p>
       {edit && (
-        <div className="grid gap-2 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
           {NEEDS.map(([level, fields]) => (
             <fieldset key={level} className="min-w-0 space-y-2 rounded-lg border border-border p-3">
               <LevelMark level={level} />

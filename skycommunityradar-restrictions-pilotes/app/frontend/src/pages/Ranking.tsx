@@ -28,21 +28,21 @@ function Podium({ rows, kind, me }: { rows: LeaderEntry[]; kind: Kind; me: strin
   return (
     <ol className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:items-start" data-testid={`leader-${kind}-podium`}>
       {rows.map((r, i) => (
-        <li key={r.user_id ?? r.name} className={PODIUM_ORDER[i]}>
+        <li key={r.user_id ?? r.name} className={cn(PODIUM_ORDER[i], rows.length === 1 && "sm:col-start-2")}>
           <Link
             to={`/pilotes/${r.user_id}`}
-            className={cn("group flex items-center gap-3 rounded-xl border bg-card p-4 transition-transform duration-150 hover:-translate-y-0.5 sm:flex-col sm:gap-2 sm:text-center", r.user_id === me ? "border-[color:var(--sc-accent)]" : "border-border")}
+            className={cn("group flex items-center gap-3 rounded-xl border bg-card p-4 max-[374px]:flex-wrap transition-transform duration-150 hover:-translate-y-0.5 sm:flex-col sm:gap-2 sm:text-center", r.user_id === me ? "border-[color:var(--sc-accent)]" : "border-border")}
             style={{ borderTop: `3px solid ${MEDAL[i]}` }}
             data-testid={`leader-${kind}-row-${r.rank}`}
           >
             <span className="font-mono text-2xl font-bold" style={{ color: MEDAL[i] }}>{r.rank}</span>
             <Avatar url={r.avatar_url} name={r.name} look={r.style} className="h-12 w-12 sm:h-16 sm:w-16" />
-            <span className="min-w-0 flex-1 sm:w-full">
+            <span className="min-w-0 flex-1 sm:w-full sm:[&>:first-child]:justify-center">
               <MemberName name={r.name} look={r.style} className="font-semibold group-hover:text-[color:var(--sc-accent)]" />
               <span className="block text-xs text-muted-foreground">{r.level && tr(r.level)}</span>
               <Rating value={r.rating} count={r.reviews} className="mt-1 text-xs sm:justify-center" starClass="h-3.5 w-3.5" testId={`leader-rating-${r.rank}`} />
             </span>
-            <span className="shrink-0 text-right font-mono text-xs text-muted-foreground sm:w-full sm:text-center">
+            <span className="shrink-0 text-right font-mono text-xs text-muted-foreground max-[374px]:flex max-[374px]:w-full max-[374px]:items-baseline max-[374px]:justify-between sm:w-full sm:text-center">
               <span className="block text-lg font-bold text-foreground">{tr("{0} pts", [num(r.score)])}</span>
               <span className="block">{hm(r.hours)}{kind === "pilots" && ` · ${flightsText(r.flights)}`}</span>
             </span>
@@ -158,7 +158,7 @@ function Bonus({ kind, rank }: { kind: Kind; rank?: number | null }) {
         {rows.map(([name, n], i) => (
           <div key={name} className={cn("bg-card px-3 py-2.5", i === at && "bg-[color:color-mix(in_srgb,var(--sc-primary)_22%,var(--card))]")} data-mine={i === at}>
             <dt className="text-xs text-muted-foreground">{name}</dt>
-            <dd className="mt-0.5 text-sm"><Money n={n} /><span className="block text-xs text-muted-foreground">{tr("par jour")}</span></dd>
+            <dd className="mt-0.5 text-sm"><Money n={n} bare /><span className="block text-xs text-muted-foreground">{tr("crédits par jour")}</span></dd>
           </div>
         ))}
       </dl>

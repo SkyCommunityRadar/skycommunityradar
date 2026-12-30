@@ -16,6 +16,7 @@ from lib.control import AIRBORNE, ON_GROUND, by_radar
 
 AIR = ("en_route", "approche")
 ARRIVAL = ("approche", "atterrissage", "roulage_arrivee")
+FLOWN = ("decollage", "en_route", "approche", "atterrissage", "roulage_arrivee", "parking")  # from the take-off on
 KEYS = ("callsign", "type", "airport", "lat", "lon", "tracon_id", "fir_id")
 
 
@@ -58,6 +59,17 @@ def advance(f: dict, holder: dict | None, now: datetime) -> dict | None:
     if done == f.get("atc_done") and parts == (f.get("atc_parts") or []):
         return None
     return {"atc_done": done, "atc_parts": parts}
+
+
+def may_review(f: dict, uid: str) -> bool:
+    """Flight still going on, frequency of this controller closed: do they and the pilot give their opinion now? They
+    had the aircraft at least until its take-off (`atc_air`); as the arrival, once it is at its stand. The others
+    (delivery, ground before the take-off) are asked when the flight ends."""
+    if f.get("returned_to_stand") or uid == f["pilot_id"]:
+        return False
+    if any(p["uid"] == uid and p.get("arr") for p in f.get("atc_parts") or []) and not at_stand(f):
+        return False
+    return uid in (f.get("atc_air") or []) or uid in (f.get("atc_done") or [])
 
 
 def counted(user_id: str) -> dict:

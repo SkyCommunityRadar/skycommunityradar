@@ -34,17 +34,17 @@ export default function RecalForm({ recal, pending, onOk, onMove }: { recal: Rec
       <Button type="button" size="lg" className="h-11 w-full text-[15px] font-bold" disabled={pending} onClick={onOk} data-testid="recal-ok"><Check className="h-5 w-5" /> {tr("C'est bon, je suis bien là")}</Button>
       <form className="space-y-1.5" onSubmit={(e) => { e.preventDefault(); go(); }}>
         <p className="text-xs text-muted-foreground">{tr("Sinon, indiquez la distance lue dans votre simulateur :")}</p>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 max-[374px]:flex-wrap">
           <input value={typed} onChange={(e) => setTyped(e.target.value)} inputMode="decimal" placeholder="NM" aria-label={tr("Distance en NM")} data-testid="recal-nm"
             className="h-10 w-16 rounded-md border border-border bg-background px-2 text-center font-mono text-base outline-none focus:border-[color:var(--sc-accent)]" />
-          <div className="flex overflow-hidden rounded-md border border-border text-xs font-semibold" role="radiogroup" aria-label={tr("Avant ou après le point")}>
+          <div className="flex shrink-0 overflow-hidden rounded-md border border-border text-xs font-semibold" role="radiogroup" aria-label={tr("Avant ou après le point")}>
             {([false, true] as const).map((a) => (
               <button key={String(a)} type="button" role="radio" aria-checked={after === a} onClick={() => setAfter(a)} data-testid={`recal-${a ? "after" : "before"}`}
                 className={cn("h-10 px-2.5", after === a ? "bg-[color:var(--sc-primary)] text-white" : "text-muted-foreground hover:bg-secondary")}>{a ? tr("après") : tr("avant")}</button>
             ))}
           </div>
           <span className="min-w-0 truncate font-mono text-sm font-semibold">{p[1]}</span>
-          <Button type="submit" variant="outline" className="ml-auto h-10" disabled={!ok || pending} data-testid="recal-go"><Crosshair className="h-4 w-4" /> {tr("Recaler")}</Button>
+          <Button type="submit" variant="outline" className="ml-auto h-10 max-[374px]:w-full" disabled={!ok || pending} data-testid="recal-go"><Crosshair className="h-4 w-4" /> {tr("Recaler")}</Button>
         </div>
       </form>
     </div>

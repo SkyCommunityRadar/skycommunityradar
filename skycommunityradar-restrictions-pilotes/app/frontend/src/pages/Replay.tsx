@@ -297,7 +297,7 @@ function ReplayView({ id }: { id: string }) {
           </p>
         ) : (
           <div className="shrink-0 space-y-2 border-t border-border bg-card px-3 py-2.5 sm:px-4" data-testid="replay-controls">
-            <dl className="grid grid-cols-[1.4fr_1fr_1fr_1fr] gap-2 sm:max-w-xl">
+            <dl className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] gap-2 sm:max-w-xl">
               {figure(tr("Phase"), PHASE_LABELS[cur.phase] ?? cur.phase, PHASE_COLORS[cur.phase] ?? "#94A3B8", "replay-phase")}
               {figure(tr("Altitude"), cur.ground ? tr("SOL") : fmtAlt(cur.alt))}
               {figure(tr("Cap"), `${String(Math.round(cur.hdg) % 360 || 360).padStart(3, "0")}°`)}

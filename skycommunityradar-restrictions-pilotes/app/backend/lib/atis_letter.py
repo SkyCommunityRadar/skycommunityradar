@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 import time
@@ -148,6 +149,22 @@ async def atis_letter(icao: str | None) -> str | None:
             upsert=True,
         )
     return _ATIS_LETTERS[int(letter_index) % 26]
+
+
+_updating: dict[str, asyncio.Task] = {}
+
+
+async def atis_letters_now(codes: set[str]) -> dict[str, str]:
+    """Letters already known, without ever waiting for the weather service: the strips are asked every 3 s, and one slow
+    or silent answer used to leave the whole board empty. The weather is asked behind, for the next time."""
+    codes = {c.upper().strip()[:4] for c in codes if c and len(c.strip()) >= 4}
+    for c in codes:
+        cached = _metar_cache.get(c)
+        if c not in _updating and not (cached and time.monotonic() - cached[0] < 600):
+            _updating[c] = t = asyncio.create_task(atis_letter(c))
+            t.add_done_callback(lambda t, c=c: (_updating.pop(c, None), t.cancelled() or t.exception()))
+    known = {d["icao"]: d.get("letter_index") async for d in db.atis_letters.find({"icao": {"$in": list(codes)}}, {"_id": 0, "icao": 1, "letter_index": 1})}
+    return {c: _ATIS_LETTERS[int(i if (i := known.get(c)) is not None else sum(ord(x) for x in c)) % 26] for c in codes}
 
 
 def metar_summary(metar: dict) -> dict:

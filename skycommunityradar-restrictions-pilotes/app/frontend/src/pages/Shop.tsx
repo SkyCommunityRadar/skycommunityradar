@@ -129,7 +129,7 @@ function View({ user }: { user: User }) {
           {c.group === "prestige" && c.open && !all && <span className="font-mono text-lg font-bold" data-testid={`shop-euro-${c.key}`}>{euros(d!.euro.products.find((p) => p.key === c.key)?.cents ?? 0)}</span>}
           {c.open && (rest > 0 || (c.group === "prestige" && !all)) && own.length < 3 && <Button size="sm" variant={set?.key === c.key ? "default" : "outline"} disabled={busy} onClick={() => setPicked(set?.key === c.key ? null : { set: c.key })} data-testid={`shop-try-${c.key}`}>{tr("Essayer l'ensemble")}</Button>}
         </div>
-        <div className="grid grid-cols-3 gap-2 sm:gap-3 lg:grid-cols-[1.9fr_repeat(3,1fr)]">
+        <div className="grid grid-cols-3 gap-2 sm:gap-3 lg:grid-cols-[minmax(0,1.9fr)_repeat(3,minmax(0,1fr))]">
           {banner && tile(banner, false, "col-span-3 lg:col-span-1")}
           {others.map((i) => tile(i, false))}
         </div>
@@ -164,18 +164,19 @@ function View({ user }: { user: User }) {
           )}
           <div className="space-y-6">{/* the preview follows the articles, not the history below */}
             <section className={cn(PANEL, "sticky top-2 z-10 overflow-hidden shadow-xl")} data-testid="shop-preview">
-              <Banner banner={look.banner} className="h-20 sm:h-32" />
-              <div className="flex flex-wrap items-end gap-x-4 gap-y-3 px-4 pb-3 sm:pb-4">
-                <Avatar url={user.avatar_url} name={user.display_name} className="relative -mt-8 h-16 w-16 text-2xl ring-4 ring-[color:var(--card)]" look={look} moving />
-                <div className="min-w-32 flex-1 pt-2 text-xl font-bold"><MemberName name={user.display_name} look={look} crestClass="h-6" /></div>
+              {/* phone held sideways: the banner goes behind the name, otherwise the preview would hide the articles */}
+              <Banner banner={look.banner} className="h-20 sm:h-32 short:absolute! short:inset-0 short:h-full" />
+              <div className="flex flex-wrap items-end gap-x-4 gap-y-3 px-4 pb-3 sm:pb-4 short:relative short:items-center short:gap-y-1 short:bg-gradient-to-r short:from-card short:via-card/85 short:to-card/60 short:py-2">
+                <Avatar url={user.avatar_url} name={user.display_name} className="relative -mt-8 h-16 w-16 text-2xl ring-4 ring-[color:var(--card)] short:mt-0 short:h-10 short:w-10 short:text-base short:ring-0" look={look} moving />
+                <div className="min-w-32 flex-1 pt-2 text-xl font-bold short:pt-0"><MemberName name={user.display_name} look={look} crestClass="h-6" /></div>
                 {missing.length > 0 ? (
-                  <span className="flex w-full items-center gap-2 sm:w-auto">
+                  <span className="flex w-full flex-wrap items-center gap-2 short:w-auto sm:w-auto">
                     {product ? <Button className="flex-1 sm:flex-none" onClick={() => setPaying(true)} data-testid="shop-buy-euro">{tr("Acheter · {0}", [euros(product.cents)])}</Button> : <Button className="flex-1 sm:flex-none" disabled={busy || !!level || d.wallet < price} onClick={() => buy.mutate({ ...(trying ? { item: trying.key } : { collection: set!.key }), price, name: trying?.name ?? set!.name })} data-testid="shop-buy">
                       {level ? <><Lock className="h-4 w-4" />{tr("Niveau requis")}</> : tr("Acheter · {0}", [credits(price)])}</Button>}
                     <Button variant="ghost" onClick={() => setPicked(null)}>{tr("Annuler")}</Button>
                   </span>
                 ) : <span className="hidden text-xs text-muted-foreground sm:block">{tr("Touchez un article pour l'essayer.")}</span>}
-                {product ? <p className="w-full text-xs text-muted-foreground" data-testid="shop-short">{tr("{0} : les quatre pièces, à vous pour toujours. Paiement par carte, remboursable 24 heures.", [name])}</p> : missing.length > 0 && <p className={cn("w-full text-xs", level || d.wallet < price ? "text-amber-300" : "text-muted-foreground")} data-testid="shop-short">{level ? tr("{0} : il faut être {1} ({2} h de vol) ou ATC {3}.", [name, trServer(level.pilot), level.hours, tr(level.atc)]) + (d.level.hours > 0 ? ` ${tr("Vous avez {0} de vol.", [hours(d.level.hours)])}` : "") : d.wallet < price ? tr("{0} : il vous manque {1}.", [name, credits(price - d.wallet)]) : tr("{0} : il vous restera {1}.", [name, credits(d.wallet - price)])}</p>}
+                {product ? <p className="w-full text-xs text-muted-foreground short:truncate" data-testid="shop-short">{tr("{0} : les quatre pièces, à vous pour toujours. Paiement par carte, remboursable 24 heures.", [name])}</p> : missing.length > 0 && <p className={cn("w-full text-xs short:truncate", level || d.wallet < price ? "text-amber-300" : "text-muted-foreground")} data-testid="shop-short">{level ? tr("{0} : il faut être {1} ({2} h de vol) ou ATC {3}.", [name, trServer(level.pilot), level.hours, tr(level.atc)]) + (d.level.hours > 0 ? ` ${tr("Vous avez {0} de vol.", [hours(d.level.hours)])}` : "") : d.wallet < price ? tr("{0} : il vous manque {1}.", [name, credits(price - d.wallet)]) : tr("{0} : il vous restera {1}.", [name, credits(d.wallet - price)])}</p>}
               </div>
             </section>
             <Checkout product={paying ? product ?? null : null} onClose={() => setPaying(false)}>

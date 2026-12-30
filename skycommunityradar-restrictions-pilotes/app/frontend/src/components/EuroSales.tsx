@@ -106,16 +106,16 @@ function Form({ d, onClose }: { d: Sales; onClose: () => void }) {
       <div className={BLOCK}>
         <h3 className="font-semibold">{tr("Affiché sur le site")}</h3>
         <p className="text-xs text-muted-foreground">{tr("Tant que la vente est fermée, la page publique ne montre que ces trois informations. Une case vide n'est pas affichée.")}{" "}<Link to="/conditions-de-vente" target="_blank" className="underline hover:text-foreground">{tr("Voir la page")}</Link></p>
-        <div className="grid gap-3 sm:grid-cols-2">{d.fields.filter((f) => f.public).map(field)}</div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{d.fields.filter((f) => f.public).map(field)}</div>
         <button type="button" aria-expanded={more} onClick={() => setMore(!more)} className="flex w-full items-center justify-between gap-3 rounded-lg border border-border px-3 py-2.5 text-left text-sm font-semibold hover:border-[color:var(--sc-accent)]" data-testid="euro-seller-more">{tr("Seulement pour vendre en euros")}<ChevronDown className={cn("h-4 w-4 shrink-0 transition-transform duration-150", more && "rotate-180")} /></button>
         {more && (
           <>
             <p className="text-xs text-muted-foreground">{tr("Cachées pour le moment. La loi demande de les afficher à ceux qui paient : elles deviennent publiques quand tout est prêt pour ouvrir la vente.")}</p>
-            <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label={tr("Statut")}>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" role="radiogroup" aria-label={tr("Statut")}>
               {KINDS.map((k) => <button key={k.status} type="button" role="radio" aria-checked={k === who} onClick={() => setSeller({ ...seller, status: k.status })} className={cn("rounded-lg border p-3 text-left", k === who ? "border-[color:var(--sc-accent)] bg-[color:var(--sc-accent)]/10" : "border-border hover:border-[color:var(--sc-accent)]")} data-testid={`euro-kind-${k.status.slice(0, 5).toLowerCase()}`}><span className="block text-sm font-semibold">{tr(k.status)}</span><span className="text-xs text-muted-foreground">{tr(k.text)}</span></button>)}
             </div>
             <p className="text-xs text-muted-foreground">{tr("Pas besoin de société ni de locaux : une adresse où recevoir du courrier et un numéro réservé au site suffisent.")}</p>
-            <div className="grid gap-3 sm:grid-cols-2">{d.fields.filter((f) => !f.public && (f.key !== "status" || (seller.status && !who))).map(field)}</div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{d.fields.filter((f) => !f.public && (f.key !== "status" || (seller.status && !who))).map(field)}</div>
           </>
         )}
       </div>

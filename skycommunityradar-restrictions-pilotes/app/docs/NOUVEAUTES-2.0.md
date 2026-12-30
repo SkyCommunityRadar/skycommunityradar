@@ -440,3 +440,31 @@ Le site reste en « Version 2.0 ».
 ## Boutique : phrase retirée (30 décembre 2026)
 
 - La petite phrase sous les packs est retirée de la boutique et de la page des compagnies.
+
+## Audit de l'affichage sur tous les écrans (30 décembre 2026)
+
+- **Ce qui a été vérifié** : environ 95 pages et fenêtres du site sur 47 tailles d'écran (iPhone SE au 17 Pro Max, téléphones Android de 280 à 440 px, téléphones pliants, téléphones couchés, iPad seuls ou en écran partagé, tablettes, ordinateurs de 900 à 3440 px), avec les trois types de compte et des noms très longs. Un programme cherche sur chaque écran ce qui dépasse, ce qui est coupé, ce qui est caché et ce qui passe sous l'encoche.
+- **Plus aucune page ne glisse sur le côté** : c'était le cas du planning, des absences, de la page d'un événement et des aéroports quand un nom était long.
+- **Téléphone couché** : sur le radar, la carte est à gauche et le panneau à droite (avant, la carte ne faisait que 110 px de haut). Boutique : l'aperçu ne cache plus les articles. Bandeaux et boutons de langue hors de l'encoche.
+- **Carte** : toute la France est visible à l'ouverture sur les petits ordinateurs. Sur la carte des pilotes, les étiquettes des avions ne s'écrivent plus l'une sur l'autre : elles prennent plus de places possibles et, sans place, attendent un zoom. Les contrôleurs les gardent toutes, sauf en vue très éloignée.
+- **Alertes en bas de l'écran** : on peut descendre jusqu'au bout de la page, l'alerte ne cache plus la fin. Téléphone couché, elle tient sur une seule ligne.
+- **Fenêtres** (achat, création d'un événement, fermeture anticipée, aide à l'installation) : elles passent au-dessus de la barre du haut et du menu du bas, et s'ouvrent sur leur titre.
+- **Classement** : montants de la prime en entier, premier du podium centré, points sous le nom sur les petits téléphones.
+- **Compagnies** : solde, caisse et noms en entier, lignes de l'onglet Argent sur deux lignes sur téléphone, lien de retour décollé de la carte.
+- **Textes en entier** : nom du membre sur son profil, noms dans l'administration, les avis et les absences, motif et réponse de ses propres absences.
+- **Au doigt** : les petits boutons passent à 32 px de haut sur téléphone et tablette. Petits titres des strips un peu plus grands.
+- **Très petits écrans (280 à 360 px)** : barre du haut, menu Plus, onglets, choix du vol, réglages des crédits et bas de la page de connexion revus.
+- **Technique** : `desk`, `short` et `side` dans `index.css` ; colonnes `1fr` écrites `minmax(0,1fr)` pour qu'un texte long n'élargisse jamais la page.
+
+## Retours du 30 décembre (contrôle à LFPG)
+
+- **Avis des deux côtés à la fermeture** : quand un contrôleur ferme sa fréquence, il peut donner son avis sur les pilotes qu'il a gardés au moins jusqu'au décollage, ou jusqu'au poste à l'arrivée, même s'ils volent encore. Ces pilotes reçoivent en même temps la demande d'avis sur lui. Un bouton permet de tout garder pour plus tard.
+- **Roulage à 20 nœuds** : les avions roulent à 20 nœuds sur le radar. Le pilote voit « 20 nœuds maximum » quand il commence à rouler, puis pendant tout le roulage.
+- **Début du roulage autorisé par le contrôleur** : sur un vol contrôlé, le contrôleur clique sur « Autoriser le début du roulage ». Le pilote est alors prévenu et confirme. Avant, il ne peut pas partir. Sans contrôleur, rien ne change.
+- **Strips qui disparaissaient** : la liste attendait la météo de chaque aéroport, et affichait « aucun vol » pendant ce temps. Elle s'affiche maintenant tout de suite.
+- **Noms des taxiways** : ils suivent la carte pendant les déplacements et sont écrits plus souvent quand on zoome. Chaque aéroport est dessiné à part, pour éviter les blocages.
+- **Fond de carte** : le message orange et la carte de secours n'apparaissent plus pour quelques images manquées, seulement si le fond ne répond vraiment plus. Ils disparaissent tout seuls quand il revient.
+- **Bretelles dans le texte du roulage** : les petites voies entre deux taxiways sont écrites (B > QB7 > Q à LFPG), sur tous les aéroports.
+- **BD20 à LFPG** : cet ancien nom venait d'OpenStreetMap. La courbe porte maintenant le nom de sa bretelle, QB7.
+- **Recharger le site chez tout le monde** : nouveau bouton du Créateur dans Administration, à utiliser après une mise à jour du serveur. Toutes les pages ouvertes se rechargent en une à deux minutes.
+- **Boutique** : les phrases sous le titre « Packs de crédits » sont retirées.

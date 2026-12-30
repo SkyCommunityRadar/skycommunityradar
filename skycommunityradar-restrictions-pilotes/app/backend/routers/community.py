@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from pymongo.errors import DuplicateKeyError
 
 from lib import atc_levels, atc_pay, atc_week, badges, companies, meetings, planning_order, rank_bonus, review_watch, shop
+from lib.atc_credit import may_review
 from lib.auth import is_creator, require
 from lib.db import db, set_world, world
 from lib.discord_roles import access_of, held_roles
@@ -54,8 +55,7 @@ async def _interactions(user: dict) -> list[Interaction]:
                                        at=aware(f["updated_at"])))
     # as a pilot, flight still going on: the controllers who have closed their frequency since (no position left), at once
     async for f in db.flights.find({"pilot_id": user["id"], "phase": {"$nin": CLOSED}}, {"_id": 0}):
-        names = await _controllers_of(f)
-        names.pop(user["id"], None)
+        names = {c: n for c, n in (await _controllers_of(f)).items() if may_review(f, c)}
         if not names:
             continue
         online = set(await db.atc_positions.distinct("user_id", {"user_id": {"$in": list(names)}}))
@@ -64,6 +64,14 @@ async def _interactions(user: dict) -> list[Interaction]:
             out.append(Interaction(flight_id=f["id"], callsign=f["callsign"], departure=f["departure"], arrival=f["arrival"],
                                    target_id=u["id"], target_name=names[u["id"]], target_role="atc",
                                    at=aware(u["atc_last_active"]), in_flight=True))
+    # as a controller, my frequencies closed: the pilots I had until their take-off, or to their stand, at once too
+    closed_at = aware(user.get("atc_last_active"))
+    if closed_at and closed_at >= since and not await db.atc_positions.find_one({"user_id": user["id"]}, {"_id": 1}):
+        async for f in db.flights.find({"$or": [{"atc_air": user["id"]}, {"atc_done": user["id"]}], "phase": {"$nin": CLOSED}}, {"_id": 0}):
+            if may_review(f, user["id"]):
+                out.append(Interaction(flight_id=f["id"], callsign=f["callsign"], departure=f["departure"], arrival=f["arrival"],
+                                       target_id=f["pilot_id"], target_name=f["pilot_name"], target_role="pilote",
+                                       at=closed_at, in_flight=True))
     # as a controller: pilots of the finished flights I acted on, or was responsible for (arrival included)
     ids = await db.events.distinct("flight_id", {"actor_id": user["id"], "actor_role": "atc",
                                                  "at": {"$gte": since - timedelta(days=2)}})  # long flights included

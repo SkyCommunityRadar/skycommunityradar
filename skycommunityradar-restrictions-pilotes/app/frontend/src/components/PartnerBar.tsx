@@ -12,7 +12,7 @@ export default function PartnerBar() {
   const [closed, setClosed] = useState(() => sessionStorage.getItem(KEY) === "1");
   if (closed) return null;
   return (
-    <div className="flex shrink-0 items-stretch border-b border-border bg-gradient-to-r from-[color:var(--sc-topbar)] via-[color:var(--sc-glow)] to-[color:var(--sc-topbar)] text-xs" data-testid="partner-bar">
+    <div className="flex shrink-0 items-stretch pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] border-b border-border bg-gradient-to-r from-[color:var(--sc-topbar)] via-[color:var(--sc-glow)] to-[color:var(--sc-topbar)] text-xs" data-testid="partner-bar">
       <a href={PARTNER.url} target="_blank" rel="noopener sponsored" className="group flex min-h-8 min-w-0 flex-1 items-center justify-center gap-2 px-3 text-slate-200 hover:text-white" data-testid="partner-link">
         <Server className="h-3.5 w-3.5 shrink-0 text-[color:var(--sc-accent)]" />
         <span className="hidden rounded border border-[color:var(--sc-accent)]/40 px-1.5 text-[10px] font-semibold uppercase tracking-wide text-[color:var(--sc-accent-softer)] sm:inline">{tr("Partenaire")}</span>

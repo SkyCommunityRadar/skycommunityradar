@@ -82,7 +82,7 @@ export default function Login() {
     <div className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-[color:var(--sc-deep)] px-4 pb-10 pt-[calc(3.5rem+var(--sc-safe-top))] max-sm:justify-start max-sm:pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pt-[calc(2.5rem+var(--sc-safe-top))]">
       <RadarBackdrop />
       {christmas && <Suspense fallback={null}><Fireworks /></Suspense>}
-      <div className="absolute right-4 top-[calc(0.5rem+var(--sc-safe-top))] z-20 flex items-center gap-2 max-sm:left-4 max-sm:justify-between sm:top-[calc(1rem+var(--sc-safe-top))]">
+      <div className="absolute right-[max(1rem,env(safe-area-inset-right))] top-[calc(0.5rem+var(--sc-safe-top))] z-20 flex items-center gap-2 max-sm:left-4 max-sm:justify-between sm:top-[calc(1rem+var(--sc-safe-top))]">
         <a
           href={DONATE_URL}
           target="_blank"
@@ -160,7 +160,7 @@ export default function Login() {
       </motion.main>
       {/* bottom of the page: one strip, as wide as the three cards above; under 700 px, two lines of two boxes */}
       <footer
-        className="relative z-10 mt-3 grid w-full max-w-3xl grid-cols-[auto_1fr] overflow-hidden rounded-xl border border-white/8 bg-[color:var(--sc-sidebar)]/80 text-left backdrop-blur-sm min-[700px]:grid-cols-[auto_1fr_auto_auto]"
+        className="relative z-10 mt-3 grid w-full max-w-3xl grid-cols-2 overflow-hidden min-[350px]:grid-cols-[auto_minmax(0,1fr)] max-[319px]:[&>*]:px-2.5 rounded-xl border border-white/8 bg-[color:var(--sc-sidebar)]/80 text-left backdrop-blur-sm min-[700px]:grid-cols-[auto_minmax(0,1fr)_auto_auto]"
         data-testid="login-footer"
       >
         <div className="flex items-center gap-2.5 px-4 py-3">

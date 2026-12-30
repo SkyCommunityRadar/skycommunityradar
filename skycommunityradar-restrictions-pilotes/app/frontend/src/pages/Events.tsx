@@ -152,11 +152,11 @@ function EventForm({ e, onDone, onClose }: { e?: EventPage; onDone: (p: EventPag
   const field = "w-full rounded-md border border-border bg-background px-3 py-2 font-mono text-sm outline-none focus:border-[color:var(--sc-accent)]";
   return (
     <Dialog open onOpenChange={(o) => !o && !save.isPending && onClose()}>
-      <DialogContent className="max-h-[calc(100dvh-9.5rem)] overflow-y-auto sm:max-w-xl" data-testid="event-form">
+      <DialogContent className="sm:max-w-xl" data-testid="event-form">
         <DialogHeader><DialogTitle>{e ? tr("Modifier l'événement") : tr("Créer un événement")}</DialogTitle><DialogDescription>{tr("Tous les membres le verront et pourront s'inscrire.")}</DialogDescription></DialogHeader>
         <form className="space-y-4" onSubmit={(x) => { x.preventDefault(); if (good && !save.isPending) save.mutate(); }}>
           <div className="space-y-1.5"><Label htmlFor="ev-title">{tr("Titre")}</Label><Input id="ev-title" value={title} maxLength={80} onChange={(x) => setTitle(x.target.value)} placeholder={tr("ex. Soirée Marseille - Toulouse")} data-testid="event-title" /></div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-[1.4fr_1fr_1fr]">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)]">
             <div className="col-span-2 space-y-1.5 sm:col-span-1"><Label htmlFor="ev-date">{tr("Date")}</Label><input id="ev-date" type="date" value={date} min={new Date().toISOString().slice(0, 10)} onChange={(x) => setDate(x.target.value)} required className={field} data-testid="event-date" /></div>
             <div className="space-y-1.5"><Label htmlFor="ev-from">{tr("Début (UTC)")}</Label><input id="ev-from" type="time" value={from} onChange={(x) => setFrom(x.target.value)} required className={field} data-testid="event-from" /></div>
             <div className="space-y-1.5"><Label htmlFor="ev-to">{tr("Fin (UTC)")}</Label><input id="ev-to" type="time" value={to} onChange={(x) => setTo(x.target.value)} required className={field} data-testid="event-to" /></div>
@@ -289,7 +289,7 @@ function Detail({ id, me }: { id: string; me: string }) {
           )}
         </div>
       </section>
-      <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-[1.4fr_1fr]">
+      <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <section className={cn(PANEL, "p-5")} data-testid="event-posts">
           <h2 className="font-semibold">{tr("Contrôleurs")}</h2>
           {byAirport.map((a) => (

@@ -11,8 +11,8 @@ const TRACK_LABEL: Record<string, string> = labels({ air: "En vol", taxi_out: "R
 
 function Cell({ label, value, testId, accent }: { label: string; value: React.ReactNode; testId: string; accent?: boolean }) {
   return (
-    <div className="min-w-0 rounded-lg bg-background/50 px-2.5 py-1.5">
-      <div className="truncate text-[11px] leading-4 text-muted-foreground">{label}</div>
+    <div className="flex min-w-0 flex-col justify-between rounded-lg bg-background/50 px-2.5 py-1.5 max-[374px]:px-2 side:px-2">
+      <div className="text-[11px] leading-4 max-[374px]:leading-3.5 text-muted-foreground">{label}</div>
       <div className={`truncate font-mono text-sm ${accent ? "text-amber-200" : "text-foreground"}`} data-testid={testId}>
         {value}
       </div>

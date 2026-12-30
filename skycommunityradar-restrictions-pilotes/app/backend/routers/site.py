@@ -47,7 +47,8 @@ async def get_theme():
     """Public: the login page wears the theme too."""
     d = await db.settings.find_one({"_id": "theme"}) or {}
     theme = d.get("theme") if d.get("theme") in THEMES else "standard"
-    return {"theme": theme, "by": d.get("by"), "at": aware(d.get("at"))}
+    r = await db.settings.find_one({"_id": "reload"}) or {}
+    return {"theme": theme, "by": d.get("by"), "at": aware(d.get("at")), "reload": aware(r.get("at"))}
 
 
 _live: dict = {"at": 0.0, "flights": 0, "controllers": 0}
@@ -64,6 +65,16 @@ async def live():
         _live["flights"] = await db.flights.count_documents({"phase": {"$in": list(ACTIVE)}})
         _live["controllers"] = len(await db.atc_positions.distinct("user_id", {"last_seen": {"$gte": since}}))
     return {"flights": _live["flights"], "controllers": _live["controllers"]}
+
+
+@router.post("/reload")
+async def reload_everyone(user: dict = Depends(current_user)):
+    """Every open page reloads by itself within a minute (SiteReload.tsx): after an update, nobody stays on the old version."""
+    _creator_only(user)
+    now = utcnow()
+    await db.settings.update_one({"_id": "reload"}, {"$set": {"by": user["display_name"], "at": now}}, upsert=True)
+    await log_event("admin", "Site rechargé chez tout le monde", user, None, None)
+    return {"reload": now}
 
 
 @router.put("/theme")

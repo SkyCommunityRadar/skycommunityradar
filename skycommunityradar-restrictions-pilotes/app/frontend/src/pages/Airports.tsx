@@ -68,7 +68,7 @@ function AirportsView({ user }: { user: User }) {
   return (
     <div className="mx-auto max-w-6xl space-y-5 p-4 sm:p-6">
       <PageHead icon={MapPinned} title={tr("Aéroports")} text={tr("Les postes, les voies de roulage et les pistes de chaque aéroport.")} />
-      <div className="grid gap-4 lg:grid-cols-[22rem_1fr]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[22rem_minmax(0,1fr)]">
         <div className="space-y-4">
           <section className={cn(card, "space-y-2")}>
             <div className="relative">

@@ -106,7 +106,7 @@ export function MyAbsences({ user }: { user: User }) {
             <li key={x.id} className="flex flex-wrap items-center gap-2 rounded bg-background/50 px-2.5 py-1.5" data-testid={`my-absence-${x.id}`}>
               <span className="font-mono">{fr(x.start)} → {fr(x.end)}</span>
               <StatusChip a={x} />
-              <span className="min-w-0 flex-1 truncate text-muted-foreground">{x.reason}{x.comment ? tr(" - réponse : {0}", [x.comment]) : ""}</span>
+              <span className="min-w-0 flex-1 basis-48 text-muted-foreground [overflow-wrap:anywhere]">{x.reason}{x.comment ? tr(" - réponse : {0}", [x.comment]) : ""}</span>
               {x.can_end && (
                 <Button size="xs" variant="outline" onClick={() => stop.mutate(x.id)} disabled={stop.isPending} data-testid={`my-absence-end-${x.id}`}>
                   {x.ongoing ? tr("Je suis de retour") : tr("Annuler")}
@@ -138,9 +138,9 @@ function LeadRow({ a }: { a: Absence }) {
   return (
     <li className={cn("space-y-1.5 rounded-lg border bg-card p-3 text-sm", a.status === "en_attente" ? "border-amber-500/50" : "border-border")} data-testid={`absence-${a.id}`}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Link to={`/pilotes/${a.user_id}`} className="flex items-center gap-2 font-semibold hover:text-[color:var(--sc-accent)]">
-          {a.avatar_url && <img src={a.avatar_url} alt="" className="h-6 w-6 rounded-full" />}
-          {a.display_name}
+        <Link to={`/pilotes/${a.user_id}`} className="flex min-w-0 items-center gap-2 font-semibold hover:text-[color:var(--sc-accent)]">
+          {a.avatar_url && <img src={a.avatar_url} alt="" className="h-6 w-6 shrink-0 rounded-full" />}
+          <span className="min-w-0 [overflow-wrap:anywhere]">{a.display_name}</span>
         </Link>
         <StatusChip a={a} />
         {a.frequent && (

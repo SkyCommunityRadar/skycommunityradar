@@ -62,7 +62,7 @@ export function ProfileCard({ p }: { p: PublicProfile }) {
         <div className="flex flex-col gap-x-5 gap-y-3 px-5 pb-5 sm:flex-row">
           <Avatar url={p.avatar_url} name={p.display_name} className="relative -mt-10 h-24 w-24 text-3xl ring-4 ring-[color:var(--card)]" look={p.style} moving testId="profile-avatar" />
           <div className="min-w-0 flex-1 sm:pt-3">
-            <h1 className="text-2xl font-bold tracking-tight" data-testid="profile-name"><MemberName name={p.display_name} look={p.style} crestClass="h-7" /></h1>
+            <h1 className="text-2xl font-bold tracking-tight" data-testid="profile-name"><MemberName name={p.display_name} look={p.style} crestClass="h-7" whole /></h1>
             <p className="text-sm text-muted-foreground" data-testid="profile-discord">
               {p.discord_username && `@${p.discord_username} · `}{tr("Membre depuis le {0}", [new Date(p.member_since).toLocaleDateString(locale(), { day: "numeric", month: "long", year: "numeric" })])}
             </p>
@@ -78,7 +78,7 @@ export function ProfileCard({ p }: { p: PublicProfile }) {
           <CompanyLogo c={p.company} className="h-12 w-12" />
           <span className="min-w-40 flex-1">
             <span className="block text-xs text-muted-foreground">{p.company.ceo ? tr("CEO de la compagnie") : tr("Pilote de la compagnie")}</span>
-            <span className="block truncate text-lg font-bold">{p.company.name}</span>
+            <span className="line-clamp-2 break-words text-lg font-bold leading-tight">{p.company.name}</span>
           </span>
           <span className="text-sm text-muted-foreground">
             <span className="block font-mono font-semibold text-foreground">{hm(p.company.hours)} · {tr(p.company.flights > 1 ? "{0} vols" : "{0} vol", [p.company.flights])}</span>
@@ -105,12 +105,12 @@ export function ProfileCard({ p }: { p: PublicProfile }) {
             {p.reviews.map((r) => (
               <li key={r.id} className="py-3 first:pt-0 last:pb-0" data-testid={`profile-review-${r.id}`}>
                 <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                  <span>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">
                     <b>{r.author_name}</b> <span className="text-muted-foreground">{tr("· vol")}{" "}{r.callsign}{" "}{tr("· en tant que")}{" "}{r.target_role === "atc" ? tr("contrôleur") : tr("pilote")}</span>
                   </span>
                   <Stars value={r.rating} />
                 </div>
-                {r.comment && <p className="mt-1.5 text-sm">{r.comment}</p>}
+                {r.comment && <p className="mt-1.5 text-sm [overflow-wrap:anywhere]">{r.comment}</p>}
                 <p className="mt-1 text-xs text-muted-foreground">{fmtDateTime(r.created_at)}</p>
               </li>
             ))}
@@ -157,7 +157,7 @@ function View({ user }: { user: User }) {
   const nav = useNavigate();
   return (
     <div className="mx-auto max-w-4xl space-y-4 p-4 sm:p-6">
-      <Link to="/classement" className="text-sm text-muted-foreground hover:text-foreground" data-testid="profile-back">{tr("← Classement")}</Link>
+      <Link to="/classement" className="block w-fit text-sm text-muted-foreground hover:text-foreground" data-testid="profile-back">{tr("← Classement")}</Link>
       {q.isLoading && <p className="text-muted-foreground">{tr("Chargement…")}</p>}
       {q.isError && <p className="text-red-300">{errMsg(q.error)}</p>}
       {q.data && <ProfileCard p={q.data} />}

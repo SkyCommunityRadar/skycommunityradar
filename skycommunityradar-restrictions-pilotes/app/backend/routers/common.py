@@ -17,7 +17,7 @@ from lib.control import Ctx, ctx_for, pilot_entry, transfer_options
 from lib.engine import abandon_at, REJECT_WINDOW_S, ACTIONS, ACTIVE, step_for, TAXI_PHASES, aware, holding_info, vector_info, route_speed_kt, VECTOR_PHASES, allowed_actions, compute_position, procedures, rebase, snap_distance, utcnow
 from lib.runways import change_runways, find as find_runway, runway_idents
 from routers.moves import pending_view
-from lib.engine import RUNWAY_STEPS, direct_limit, backtrack_useful, runway_step, resume_point, PILOT_CONFIRMS, pilot_may, pilot_fix_info, confirm_block, controller_may_confirm_at, pilot_moves_left
+from lib.engine import RUNWAY_STEPS, direct_limit, backtrack_useful, runway_step, resume_point, PILOT_CONFIRMS, pilot_may, pilot_fix_info, confirm_block, taxi_waits, track_length, controller_may_confirm_at, pilot_moves_left
 from lib.hours import skipped
 from models.schemas import Access, FlightDetail, FlightSummary, Position, TaxiRoute, UserOut
 
@@ -183,7 +183,7 @@ def apply_runway_change(f: dict, dep_rwy: str | None, arr_rwy: str | None, now: 
         meta["dep_rwy"] = dep_rwy
         meta["atc_changed"] = ",".join(sorted(set(filter(None, str(meta.get("atc_changed") or "").split(","))) | {"dep_rwy"}))
         strip.pop("dep_rwy", None)
-        f["runway_plan"] = None  # given for the other runway
+        f["runway_plan"] = f["taxi_ok"] = None  # given for the other runway
         if f.get("taxi_out") and phase in ("preparation", "repoussage"):
             f["taxi_out"], f["holding_point"] = None, None
             notes.append("roulage de départ effacé : à refaire vers la nouvelle piste")
@@ -256,6 +256,8 @@ def flight_actions(f: dict, user: dict, owner: bool, may_act: bool, r: dict | No
             if a["code"] in PILOT_CONFIRMS:
                 if a["code"] == "repoussage" and not f.get("push_plan"):
                     continue  # « Donner le repoussage » is shown instead
+                if taxi_waits(f, a["code"]):
+                    continue  # « Autoriser le roulage » is shown instead
                 if _runway_hidden(f, a["code"]):
                     continue  # same thing: the choice of the controller is shown instead
                 a["for_pilot"] = True
@@ -331,6 +333,8 @@ def detail(f: dict, user: dict, now: datetime, ctx: Ctx) -> FlightDetail:
         runway_plan=f.get("runway_plan") if r and f["phase"] in ("point_attente", "alignement") else None,
         can_give_runway=active and wait_pilot and (f["phase"] == "point_attente" or (f["phase"] == "alignement" and not f.get("takeoff_cleared"))),
         can_backtrack=f["phase"] == "point_attente" and backtrack_useful(f),
+        can_give_taxi=active and wait_pilot and (f["phase"] == "repoussage" or (f["phase"] == "preparation" and not f.get("push_plan")))
+        and track_length(f, "taxi_out") > 0, taxi_ok=bool(f.get("taxi_ok")),
         can_give_push=active and wait_pilot and f["phase"] == "preparation", can_nudge=active and may_act,
         pilot_fix=pilot_fix_info(f, now) if owner and r and user["role"] in ("pilote", "formation_pilote")
         and f["phase"] in ("en_route", "approche") else None,

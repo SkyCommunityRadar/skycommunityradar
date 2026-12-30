@@ -82,7 +82,7 @@ export default function ShopReleases({ user }: { user: Pick<User, "avatar_url" |
       {([["saison", "Saisons"], ["limite", "Éditions limitées"]] as const).map(([g, title]) => (
         <div key={g} className="space-y-2">
           <h3 className="text-xs font-semibold text-muted-foreground">{tr(title)}</h3>
-          <ul className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">{q.data.filter((c) => c.group === g).map((c) => <Row key={c.key} c={c} user={user} />)}</ul>
+          <ul className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">{q.data.filter((c) => c.group === g).map((c) => <Row key={c.key} c={c} user={user} />)}</ul>
         </div>
       ))}
     </div>

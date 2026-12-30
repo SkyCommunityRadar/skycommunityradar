@@ -68,7 +68,7 @@ function DecisionForm({ r, decision, onDone }: { r: Report; decision: Decision; 
         className="w-full rounded-md border border-border bg-background px-2.5 py-2 text-sm outline-none focus:border-[color:var(--sc-accent)]"
         data-testid="report-close-note"
       />
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button size="sm" variant={no ? "destructive" : "default"} disabled={m.isPending || (no && reason.trim().length < 3)} onClick={() => m.mutate()} data-testid="report-close-confirm">{no ? tr("Refuser le signalement") : tr("Accepter le signalement")}</Button>
         <Button size="sm" variant="ghost" onClick={onDone}>{tr("Annuler")}</Button>
       </div>
@@ -119,7 +119,7 @@ function ReportCard({ r, me }: { r: Report; me: User }) {
         </span>
       </header>
       <div className="space-y-3 p-4 text-sm">
-        <div className="grid grid-cols-1 items-center gap-3 sm:grid-cols-[1fr_auto_1fr]">
+        <div className="grid grid-cols-1 items-center gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
           {r.author_id ? <Person name={r.author_name} id={r.author_id} me={me} note={tr("Signalé par")} /> : (
             <span className="flex min-w-0 items-center gap-2.5">
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border bg-background/60 text-[color:var(--sc-accent)]"><Bot className="h-4 w-4" /></span>

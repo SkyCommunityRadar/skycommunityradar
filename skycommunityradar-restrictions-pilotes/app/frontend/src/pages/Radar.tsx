@@ -27,15 +27,17 @@ const SHEET_H: Record<Sheet, string> = { min: "5.75rem", half: "54%", tall: "cal
 const SHEET_MIN_PX = 92;
 const PANEL_KEY = "sc.panel.collapsed";
 
-function useIsDesktop(): boolean {
-  const q = "(min-width: 1024px)";
+/** Phone held sideways: the map on the left, the panel on the right (same condition as `side:` in index.css). */
+const SIDE = "(max-height: 30rem) and (min-width: 33rem) and (max-width: 1023px)";
+
+function useScreen(q: string): boolean {
   const [on, setOn] = useState(() => window.matchMedia(q).matches);
   useEffect(() => {
     const m = window.matchMedia(q);
     const h = () => setOn(m.matches);
     m.addEventListener("change", h);
     return () => m.removeEventListener("change", h);
-  }, []);
+  }, [q]);
   return on;
 }
 
@@ -48,7 +50,8 @@ function RadarView({ user, mode }: { user: User; mode: UiMode }) {
     localStorage.setItem(PANEL_KEY, fold ? "1" : "0");
     setPanelOpen(!fold);
   };
-  const desktop = useIsDesktop();
+  const desktop = useScreen("(min-width: 1024px)");
+  const side = useScreen(SIDE);
   const [sheet, setSheet] = useState<Sheet>("half"); // phone: height of the bottom panel
   const [dragH, setDragH] = useState<number | null>(null);
   const drag = useRef<{ y: number; h: number; moved: boolean } | null>(null);
@@ -148,8 +151,9 @@ function RadarView({ user, mode }: { user: User; mode: UiMode }) {
   useEffect(() => {
     const root = document.documentElement;
     if (desktop) root.style.setProperty("--sc-panel-w", panelOpen ? "26.0625rem" : "4rem");
+    if (side) root.style.setProperty("--sc-panel-w", "18.5rem");
     return () => { root.style.removeProperty("--sc-panel-w"); };
-  }, [desktop, panelOpen]);
+  }, [desktop, side, panelOpen]);
   // phone: the radar opens on the aircraft instead of a map where they are all pushed against an edge. Once only.
   const opened = useRef(false);
   useEffect(() => {
@@ -242,7 +246,7 @@ function RadarView({ user, mode }: { user: User; mode: UiMode }) {
   const activeTab = tab === "vol" && !selected ? (isAtc ? "strips" : "vols") : tab;
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden lg:flex-row">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden side:flex-row lg:flex-row">
       <section className="relative min-h-[16dvh] flex-1 bg-radar">
         <RadarMap
           flights={selected && !list.some((x) => x.id === selected.id) ? [...list, selected] : list}
@@ -309,13 +313,13 @@ function RadarView({ user, mode }: { user: User; mode: UiMode }) {
       </section>
       <motion.aside
         ref={asideRef}
-        style={desktop ? undefined : { height: dragH ?? SHEET_H[sheet] }}
+        style={desktop || side ? undefined : { height: dragH ?? SHEET_H[sheet] }}
         initial={false}
-        animate={{ width: !desktop ? "auto" : panelOpen ? "26.0625rem" : "4rem" }}
+        animate={{ width: side ? "18.5rem" : !desktop ? "auto" : panelOpen ? "26.0625rem" : "4rem" }}
         transition={{ duration: 0.22, ease: [0.4, 0, 0.2, 1] }}
         className={cn(
-          "flex shrink-0 flex-col overflow-hidden border-t border-border bg-card lg:border-l lg:border-t-0",
-          !desktop && dragH === null && "transition-[height] duration-300 ease-out",
+          "flex shrink-0 flex-col overflow-hidden border-t border-border bg-card side:border-l side:border-t-0 lg:border-l lg:border-t-0",
+          !desktop && !side && dragH === null && "transition-[height] duration-300 ease-out",
         )}
         data-testid="radar-right-panel"
         data-collapsed={desktop && !panelOpen}
@@ -359,7 +363,7 @@ function RadarView({ user, mode }: { user: User; mode: UiMode }) {
         <div
           role="button"
           tabIndex={0}
-          className="flex h-6 w-full shrink-0 cursor-grab touch-none select-none items-center justify-center active:cursor-grabbing lg:hidden"
+          className="flex h-6 w-full shrink-0 cursor-grab touch-none select-none items-center justify-center active:cursor-grabbing side:hidden lg:hidden"
           aria-label={tr("Faire glisser pour agrandir ou réduire le panneau")}
           onPointerDown={(e) => {
             const el = asideRef.current;
@@ -398,7 +402,7 @@ function RadarView({ user, mode }: { user: User; mode: UiMode }) {
               aria-selected={activeTab === k}
               onClick={() => { landed.current = true; setTab(k); setSheet((s) => (s === "min" ? "half" : s)); }}
               className={cn(
-                "flex-1 whitespace-nowrap border-b-2 px-2.5 py-2.5 text-[13px] font-medium transition-[color,border-color] duration-150 sm:px-3 sm:py-3 sm:text-sm",
+                "flex-1 whitespace-nowrap border-b-2 px-2.5 py-2.5 text-[13px] font-medium transition-[color,border-color] duration-150 sm:px-3 sm:py-3 sm:text-sm side:px-1.5! side:py-2.5! side:text-[13px]!",
                 activeTab === k ? "border-[color:var(--sc-accent)] text-[color:var(--sc-accent)]" : "border-transparent text-muted-foreground hover:text-foreground",
               )}
               data-testid={`radar-tab-${k}`}

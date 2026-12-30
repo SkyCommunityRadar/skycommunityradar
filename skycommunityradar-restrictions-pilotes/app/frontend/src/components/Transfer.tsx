@@ -152,7 +152,7 @@ export function TransferAlert() {
   if (!list.length) return null;
   return (
     <div ref={box} role="alert" data-testid="transfer-alert"
-      className={cn("fixed inset-x-2 lg:left-[calc(var(--sc-menu-w,0px)+0.5rem)] lg:right-[calc(var(--sc-panel-w,0px)+0.5rem)] bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-[690] mx-auto max-h-[60vh] max-w-md overflow-y-auto rounded-xl border-2 border-amber-400 bg-[color:var(--sc-panel)] shadow-2xl md:bottom-5")}>
+      className={cn("fixed inset-x-2 short:left-[calc(env(safe-area-inset-left)+var(--sc-menu-w,0px)+0.5rem)] short:right-[calc(env(safe-area-inset-right)+var(--sc-panel-w,0px)+0.5rem)] lg:left-[calc(var(--sc-menu-w,0px)+0.5rem)] lg:right-[calc(var(--sc-panel-w,0px)+0.5rem)] bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-[690] mx-auto max-h-[60vh] max-w-md overflow-y-auto rounded-xl border-2 border-amber-400 bg-[color:var(--sc-panel)] shadow-2xl md:bottom-5")}>
       <ul className="divide-y divide-border">{list.slice(0, 3).map((f) => <Row key={f.id} f={f} h={f.handoff!} />)}</ul>
       {list.length > 3 && <p className="border-t border-border px-3 py-1.5 text-center text-xs text-muted-foreground">{tr("+ {0} autres", [list.length - 3])}</p>}
     </div>

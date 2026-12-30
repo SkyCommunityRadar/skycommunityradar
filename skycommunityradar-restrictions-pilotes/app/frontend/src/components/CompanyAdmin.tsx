@@ -107,7 +107,7 @@ function LogoPick({ c, busy, onPick, onRemove }: { c: Parameters<typeof CompanyL
 function IdentityFields({ v, set }: { v: Identity; set: (p: Partial<Identity>) => void }) {
   return (
     <>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_9rem]">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1fr)_9rem]">
         <div className="space-y-1.5"><Label htmlFor="co-name">{tr("Nom")}</Label><Input id="co-name" value={v.name} maxLength={40} onChange={(e) => set({ name: e.target.value })} placeholder={tr("ex. easyJet")} data-testid="company-name" /></div>
         <div className="space-y-1.5"><Label htmlFor="co-code">{tr("Code de vol")}</Label><Input id="co-code" value={v.code} maxLength={3} onChange={(e) => set({ code: e.target.value.replace(/[^a-z]/gi, "").toUpperCase() })} placeholder="EZY" className="font-mono uppercase" data-testid="company-code" /></div>
       </div>
@@ -253,8 +253,7 @@ export function CompaniesAdmin() {
             <Link to={`/compagnie/${c.id}`} className={cn(PANEL, "block space-y-3 p-4 transition-colors duration-150 hover:border-[color:var(--sc-accent)]/50")} style={{ borderLeft: `4px solid ${c.color}` }} data-testid={`company-row-${c.code}`}>
               <span className="flex items-center gap-3">
                 <CompanyLogo c={c} className="h-12 w-12" />
-                <span className="min-w-0 flex-1"><span className="block truncate font-semibold">{c.name}</span><span className="block font-mono text-xs text-muted-foreground">{c.code}</span></span>
-                {c.admin && <span className="font-mono text-sm font-semibold">{credits(c.admin.cash)}</span>}
+                <span className="min-w-0 flex-1"><span className="line-clamp-2 break-words font-semibold leading-tight">{c.name}</span><span className="mt-0.5 flex flex-wrap items-baseline justify-between gap-x-3"><span className="font-mono text-xs text-muted-foreground">{c.code}</span>{c.admin && <span className="font-mono text-sm font-semibold">{credits(c.admin.cash)}</span>}</span></span>
               </span>
               <span className={cn("flex items-center gap-2 text-sm", !c.ceo_name && "text-amber-200")}>
                 {c.ceo_name ? <Avatar url={c.admin?.ceo_avatar ?? null} name={c.ceo_name} className="h-6 w-6 text-[10px]" /> : <UserRound className="h-4 w-4" />}

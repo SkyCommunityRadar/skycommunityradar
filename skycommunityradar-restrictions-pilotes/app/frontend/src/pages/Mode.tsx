@@ -182,8 +182,8 @@ export default function Mode() {
   ];
 
   return (
-    <div className="relative flex min-h-dvh items-center justify-center bg-[radial-gradient(circle_at_30%_20%,var(--sc-glow)_0%,var(--sc-topbar)_55%)] p-6 pt-[calc(1.5rem+var(--sc-safe-top))] max-sm:px-4 max-sm:pt-[calc(0.5rem+var(--sc-safe-top))]">
-      <LangSwitch className="absolute right-4 top-[calc(0.5rem+var(--sc-safe-top))] sm:top-[calc(1rem+var(--sc-safe-top))]" />
+    <div className="relative flex min-h-dvh items-center justify-center bg-[radial-gradient(circle_at_30%_20%,var(--sc-glow)_0%,var(--sc-topbar)_55%)] p-6 pl-[max(1.5rem,calc(env(safe-area-inset-left)+0.5rem))] pr-[max(1.5rem,calc(env(safe-area-inset-right)+0.5rem))] pt-[calc(1.5rem+var(--sc-safe-top))] max-sm:pl-4 max-sm:pr-4 max-sm:pt-[calc(0.5rem+var(--sc-safe-top))]">
+      <LangSwitch className="absolute right-[max(1rem,env(safe-area-inset-right))] top-[calc(0.5rem+var(--sc-safe-top))] sm:top-[calc(1rem+var(--sc-safe-top))]" />
       <div className="w-full max-w-3xl space-y-6 pt-11 sm:space-y-7 sm:pt-0">
         <div className="flex items-center gap-4">
           <img src={logo} alt={tr("SkyCommunity")} className="h-14 w-14 shrink-0 rounded-full bg-white ring-2 ring-[color:var(--sc-accent)]/40" />

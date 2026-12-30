@@ -69,7 +69,7 @@ function Form({ onClose }: { onClose: () => void }) {
       <span className="block">
         <span className="flex items-center gap-1.5">
           <Input inputMode="numeric" aria-label={label} aria-invalid={!text} value={text ? show(Number(text)) : ""} onChange={(e) => put(part, key, e.target.value.replace(/\D/g, "").replace(/^0+(?=\d)/, "").slice(0, 8))}
-            className={cn("text-right font-mono sm:w-28", part === "grades" || part === "pay" ? "w-20" : part === "shop" ? "w-full sm:w-full" : "w-24", id in edits && "border-amber-400 dark:bg-amber-400/10")} data-testid={`economy-${part}-${key}`} />
+            className={cn("text-right font-mono sm:w-28", part === "grades" || part === "pay" ? "w-20" : part === "shop" ? "w-full sm:w-full" : "w-24 max-[374px]:w-[4.75rem] max-[374px]:px-1.5 max-[319px]:w-15 max-[319px]:px-1 max-[319px]:text-xs", id in edits && "border-amber-400 dark:bg-amber-400/10")} data-testid={`economy-${part}-${key}`} />
           {unit && <span className="text-xs text-muted-foreground">{unit}</span>}
         </span>
         {!!text && Number(text) !== first && <span className="mt-1 block text-[11px] text-muted-foreground">{tr("Au départ : {0}", [show(first)])}</span>}
@@ -82,22 +82,22 @@ function Form({ onClose }: { onClose: () => void }) {
       {input}
     </li>
   );
-  const LIST = "grid gap-x-8 divide-y divide-border/50 lg:grid-cols-2 lg:divide-y-0";
+  const LIST = "grid grid-cols-1 gap-x-8 divide-y divide-border/50 lg:grid-cols-2 lg:divide-y-0";
 
   const income = num("income", "moyen") * 2, pay = Math.min(num("pay", "commandant") * 2, Math.floor((income * num("rules", "pay_share")) / 100));
   return (
-    <form className="space-y-4 rounded-lg border border-border bg-card p-3 sm:p-4" onSubmit={(e) => { e.preventDefault(); if (changes && !empty) save.mutate(all()); }} data-testid="economy-form">
+    <form className="space-y-4 rounded-lg border border-border bg-card p-3 max-[374px]:p-2 sm:p-4" onSubmit={(e) => { e.preventDefault(); if (changes && !empty) save.mutate(all()); }} data-testid="economy-form">
       <div className="grid grid-cols-2 gap-1 rounded-lg border border-border bg-background/40 p-1 sm:inline-flex sm:flex-wrap" role="group">
         {TABS.map(([id, label]) => (
           <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)} data-testid={`economy-tab-${id}`}
-            className={cn("h-9 whitespace-nowrap rounded-md px-2 text-sm font-semibold transition-colors duration-150 sm:px-4", tab === id ? "bg-[color:var(--sc-primary)] text-white" : "text-muted-foreground hover:bg-secondary hover:text-foreground")}>{tr(label)}</button>
+            className={cn("h-9 whitespace-nowrap rounded-md px-2 text-sm font-semibold max-[374px]:whitespace-normal max-[374px]:px-1 max-[374px]:text-xs max-[374px]:leading-tight max-[319px]:px-0.5 transition-colors duration-150 sm:px-4", tab === id ? "bg-[color:var(--sc-primary)] text-white" : "text-muted-foreground hover:bg-secondary hover:text-foreground")}>{tr(label)}</button>
         ))}
       </div>
 
       {tab === "planes" && (
         <>
           <table className="w-full max-w-2xl text-sm">
-            <thead><tr className={cn(TITLE, "text-left align-bottom")}><th className="pb-1 font-semibold">{tr("Avion")}</th><th className="w-28 pb-1 pr-3 font-semibold sm:w-44">{tr("Gain par heure contrôlée")}</th><th className="w-24 pb-1 font-semibold sm:w-32">{tr("Prix d'achat")}</th></tr></thead>
+            <thead><tr className={cn(TITLE, "text-left align-bottom")}><th className="pb-1 font-semibold">{tr("Avion")}</th><th className="w-28 pb-1 pr-3 font-semibold max-[374px]:w-[5.25rem] max-[374px]:pr-2 max-[319px]:w-17 sm:w-44">{tr("Gain par heure contrôlée")}</th><th className="w-24 pb-1 max-[374px]:w-[4.75rem] max-[319px]:w-15 font-semibold sm:w-32">{tr("Prix d'achat")}</th></tr></thead>
             <tbody>
               {SIZES.map(([k, name, ex]) => (
                 <tr key={k} className="border-t border-border/50 align-top">
@@ -172,7 +172,7 @@ function Form({ onClose }: { onClose: () => void }) {
         <div key={group} className="space-y-1">
           <h3 className={TITLE}>{tr(title)}</h3>
           <ul className="divide-y divide-border/50">{d.collections.filter((c) => c.group === group).map((c) => (
-            <li key={c.key} className="grid grid-cols-2 gap-x-3 gap-y-2 py-2.5 sm:grid-cols-[1fr_repeat(4,5.75rem)]">
+            <li key={c.key} className="grid grid-cols-2 gap-x-3 gap-y-2 py-2.5 sm:grid-cols-[minmax(0,1fr)_repeat(4,5.75rem)]">
               <span className="col-span-2 min-w-0 text-sm font-medium sm:col-span-1">
                 <span className="mb-1 block">{trServer(c.name)}</span>
                 <NativeSelect aria-label={`${tr("Niveau requis")} · ${trServer(c.name)}`} value={typed("shop_level", c.key)} onChange={(e) => put("shop_level", c.key, e.target.value)}

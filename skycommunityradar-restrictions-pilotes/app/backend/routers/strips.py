@@ -16,7 +16,7 @@ from routers.common import PLAN_FIELDS, apply_runway_change, load_flight, plan_i
 
 router = APIRouter(prefix="/strips", tags=["strips"])
 
-from lib.atis_letter import atis_letter as _atis_letter
+from lib.atis_letter import atis_letters_now
 
 
 FIELDS = ("squawk", "initial_alt", "initial_alt_unit", "cruise_fl", "approach_alt", "approach_alt_unit", "remarks",
@@ -61,11 +61,8 @@ async def list_strips(icao: str | None = Query(None, pattern="^[A-Za-z0-9]{4}$")
     now = utcnow()
     ctx = await ctx_for(user, now)
     side = _sides(ctx, icao.upper() if icao else None, sector)
-    out = []
-    for f in docs:
-        letter = await _atis_letter(f.get("departure"))
-        out.append(_strip(f, ctx, atis_letter=letter).model_copy(update={"side": side(f, now)}))
-    return out
+    letters = await atis_letters_now({f["departure"] for f in docs})
+    return [_strip(f, ctx, atis_letter=letters.get(f["departure"])).model_copy(update={"side": side(f, now)}) for f in docs]
 
 
 def _sides(ctx: Ctx, icao: str | None, sector: bool):
@@ -129,5 +126,4 @@ async def update_strip(flight_id: str, body: StripIn, user: dict = Depends(requi
     if changes:
         await log_event("strip", "Strip ATC mis à jour", user, f, " · ".join(changes))
     f["strip"] = strip
-    letter = await _atis_letter(f.get("departure"))
-    return _strip(f, ctx, atis_letter=letter)
+    return _strip(f, ctx, atis_letter=(await atis_letters_now({f["departure"]})).get(f["departure"]))

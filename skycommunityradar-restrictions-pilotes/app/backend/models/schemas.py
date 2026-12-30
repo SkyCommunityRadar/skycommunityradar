@@ -297,6 +297,8 @@ class FlightDetail(FlightSummary):
     pushback_to: dict | None = None
     push_plan: dict | None = None  # pushback given by the controller, started by the pilot
     can_give_push: bool = False
+    can_give_taxi: bool = False
+    taxi_ok: bool = False  # start of the taxi authorised by the controller, started by the pilot
     runway_plan: dict | None = None  # line-up / take-off chosen by the controller, started by the pilot
     can_give_runway: bool = False
     can_backtrack: bool = False
@@ -383,6 +385,11 @@ class PushPlanIn(BaseModel):
     version: int
     pushback_dir: Literal["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
     pushback_to: LatLon
+
+
+class TaxiPlanIn(BaseModel):
+    version: int
+    ok: bool = True  # False: taken back
 
 
 class RunwayPlanIn(BaseModel):
@@ -728,7 +735,7 @@ class Interaction(BaseModel):
     at: datetime
     snoozed: bool = False  # reminder paused (« plus tard »): the opinion can still be given
     deadline: datetime | None = None  # last moment to give it
-    in_flight: bool = False  # the controller closed the frequency, the flight goes on
+    in_flight: bool = False  # the controller closed the frequency, the flight goes on (both sides)
 
 
 class ReviewDecisionIn(BaseModel):

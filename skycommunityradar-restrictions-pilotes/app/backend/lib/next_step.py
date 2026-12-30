@@ -7,7 +7,7 @@ simulator, which the site cannot know: the pilot is only reminded."""
 
 from datetime import datetime, timedelta
 
-from lib.engine import PUSH_S, RUNWAY_STEPS, PUSH_SPEED, allowed_actions, aware, lined_up_since, push_distance_m
+from lib.engine import PUSH_S, RUNWAY_STEPS, PUSH_SPEED, allowed_actions, aware, lined_up_since, push_distance_m, taxi_waits
 
 ROLLOUT_S = 30  # the pilot is still braking
 STEPS = {
@@ -43,6 +43,8 @@ def next_step(f: dict, controlled: bool, now: datetime) -> dict | None:
         if not controlled:
             return None  # leaves whenever they want
         ready = {c: ready[c] for c in ("repoussage", "roulage") if c in ready and (c == "repoussage" or not f.get("push_plan"))}
+    if controlled:
+        ready = {c: t for c, t in ready.items() if not taxi_waits(f, c)}  # nothing to do until the controller authorises it
     if not ready:
         return None
     code, since = next(iter(ready.items()))
@@ -50,12 +52,11 @@ def next_step(f: dict, controlled: bool, now: datetime) -> dict | None:
     if phase in ("point_attente", "alignement"):
         out["runway"] = f.get("runway_plan")
     elif code == "roulage":
-        given = aware((f.get("taxi_out") or {}).get("set_at"))
         pushed = aware(f.get("pushback_at")) if phase == "repoussage" else None
         to = f.get("pushback_to")
         if pushed and (now - pushed).total_seconds() < (push_distance_m(f, to["lat"], to["lon"]) / PUSH_SPEED if to else PUSH_S):
             return None  # still being pushed
-        if not (controlled and pushed and given and given > pushed):  # otherwise the controller has just given it
+        if not controlled:  # otherwise the controller has just authorised it
             tone = "when"
         out["to"] = (f.get("holding_point") or {}).get("ref")
     elif code == "roulage_arrivee":

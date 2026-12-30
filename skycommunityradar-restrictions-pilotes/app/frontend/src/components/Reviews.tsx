@@ -152,7 +152,7 @@ export function ReviewModeration() {
             <span className="ml-auto text-xs text-muted-foreground">{fmtDateTime(r.created_at)}</span>
           </header>
           <div className="space-y-3 p-4">
-            <p className="flex flex-wrap items-center gap-2"><b>{r.author_name}</b><ArrowRight className="h-4 w-4 text-muted-foreground" /><b>{r.target_name}</b><span className="text-xs text-muted-foreground">{r.target_role === "atc" ? tr("Contrôleur") : tr("Pilote")}</span></p>
+            <p className="flex flex-wrap items-center gap-2 [overflow-wrap:anywhere]"><b className="min-w-0">{r.author_name}</b><ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground" /><b className="min-w-0">{r.target_name}</b><span className="text-xs text-muted-foreground">{r.target_role === "atc" ? tr("Contrôleur") : tr("Pilote")}</span></p>
             <p className={cn("whitespace-pre-line break-words rounded-lg bg-background/60 px-3 py-2.5", !r.comment && "italic text-muted-foreground")}>{r.comment || tr("Sans commentaire")}</p>
             {r.decided_by && <p className="text-xs text-muted-foreground">{tr("Traité par {0}", [r.decided_by])}</p>}
             {status === "pending" && mine(r) && <p className="text-xs text-muted-foreground" data-testid="review-mine">{tr("Un autre administrateur doit traiter cet avis : il vous concerne ou vient de vous.")}</p>}
@@ -204,15 +204,28 @@ export function ReviewPrompt() {
     window.addEventListener("sc-open-review", h);
     return () => window.removeEventListener("sc-open-review", h);
   }, []);
+  const allLater = useMutation({
+    mutationFn: (all: Interaction[]) => Promise.all(all.map((it) => apiPost("/reviews/snooze", { flight_id: it.flight_id, target_id: it.target_id }))),
+    onSuccess: () => toast.info(tr("Avis reportés : retrouvez-les dans la cloche des notifications.")),
+    onError: (e) => toast.error(errMsg(e)),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["interactions"] }),
+  });
   const items = (q.data ?? []).filter((it) => !it.snoozed || reviewKey(it) === forced);
   if (items.length === 0) return null;
   const flying = items.every((it) => it.in_flight);
+  const controlled = items.every((it) => it.target_role === "pilote"); // I closed my frequency: my pilots
+  const later = items.length > 1 && items.every((it) => (it.in_flight || it.target_role === "pilote") && !it.snoozed);
   return (
     <div className="fixed inset-0 z-[800] flex items-center justify-center bg-black/60 p-4" data-testid="end-flight-reviews">
       <div className="max-h-[85vh] w-full max-w-lg space-y-3 overflow-y-auto rounded-xl border border-border bg-[color:var(--sc-panel)] p-4 shadow-2xl">
-        <h2 className="text-lg font-semibold">{flying ? tr("Votre contrôleur a fermé sa fréquence") : tr("Avis de fin de vol")}</h2>
-        <p className="text-sm text-muted-foreground">{flying ? tr("Votre vol continue. Donnez votre avis sur l'échange, ou gardez-le pour plus tard.") : tr("Le vol est terminé : donnez votre avis sur l'échange, ou choisissez de ne pas en laisser.")}</p>
+        <h2 className="text-lg font-semibold">{!flying ? tr("Avis de fin de vol") : controlled ? tr("Avis sur vos vols contrôlés") : tr("Votre contrôleur a fermé sa fréquence")}</h2>
+        <p className="text-sm text-muted-foreground">{flying && controlled ? tr("Votre fréquence est fermée. Donnez votre avis sur les pilotes que vous avez contrôlés, ou gardez-le pour plus tard.") : flying ? tr("Votre vol continue. Donnez votre avis sur l'échange, ou gardez-le pour plus tard.") : tr("Le vol est terminé : donnez votre avis sur l'échange, ou choisissez de ne pas en laisser.")}</p>
         {items.map((it) => <ReviewForm key={reviewKey(it)} it={it} onDone={() => setForced(null)} />)}
+        {later && (
+          <Button variant="outline" className="w-full" disabled={allLater.isPending} onClick={() => allLater.mutate(items)} data-testid="reviews-all-later">
+            {tr("Tout garder pour plus tard")}
+          </Button>
+        )}
       </div>
     </div>
   );

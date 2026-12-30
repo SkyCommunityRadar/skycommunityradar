@@ -249,7 +249,7 @@ function RequestsPanel({ lead }: { lead: boolean }) {
               <b className="font-mono text-[color:var(--sc-accent-soft)]">{r.callsign}</b>
               <span className="rounded-md bg-amber-500/20 px-2 py-0.5 text-[11px] font-semibold text-amber-300">{tr("En attente")}</span>
             </div>
-            <div className="text-[11px] text-muted-foreground">{tr("Demandée par")}{" "}<b className="text-foreground">{r.requested_by}</b>{" "}{tr("le")}{" "}{fmtDateTime(r.requested_at)}
+            <div className="text-[11px] text-muted-foreground [overflow-wrap:anywhere]">{tr("Demandée par")}{" "}<b className="text-foreground">{r.requested_by}</b>{" "}{tr("le")}{" "}{fmtDateTime(r.requested_at)}
             </div>
             <Diff r={r} />
             {r.reason && <p className="text-xs italic text-muted-foreground">« {r.reason} »</p>}
@@ -520,7 +520,7 @@ function PlanningView({ user }: { user: User }) {
       {rule.data && <WeekRule rule={rule.data} />}
 
       {/* pilots have nothing to publish: the week takes the whole width */}
-      <div className={cn("grid items-start gap-4", canPublish && "grid-cols-1 xl:grid-cols-[20rem_1fr]")}>
+      <div className={cn("grid grid-cols-1 items-start gap-4", canPublish && "xl:grid-cols-[20rem_minmax(0,1fr)]")}>
         {canPublish && (
           <div className="space-y-4">
             <section className="space-y-3 rounded-xl border border-[color:var(--sc-primary)]/40 bg-gradient-to-b from-[color:var(--sc-glow)] to-card p-4" data-testid="planning-create">

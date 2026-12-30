@@ -7,6 +7,9 @@
 @custom-variant dark (&:is(.dark *));
 /* two columns side by side: wide enough, and tall enough (not a phone held sideways) */
 @custom-variant desk (@media (min-width: 48rem) and (min-height: 32rem));
+/* phone held sideways: very little height */
+@custom-variant short (@media (max-height: 30rem));
+@custom-variant side (@media (max-height: 30rem) and (min-width: 33rem) and (max-width: 1023px));
 
 @theme inline {
     --font-heading: var(--font-sans);

@@ -18,7 +18,7 @@ from lib.events import log_event
 from lib.geo import bearing_deg as bearing, haversine_nm
 from lib.osm import on_airport, build_taxi_path, gate_ref, get_graph, get_ground
 from models.schemas import (LatLon, PositionAnswerIn, PositionForceIn, NavIn, ProfileMarkerIn, TaxiStopIn, RunwaysIn, ActionIn, HoldingIn, ControlIn, FlightDetail, FlightEvent, FlightsResponse, ForcePhaseIn, GatesIn,
-                            NoteIn, NudgeIn, PushPlanIn, RunwayPlanIn, StepIn, TaxiIn)
+                            NoteIn, NudgeIn, PushPlanIn, RunwayPlanIn, TaxiPlanIn, StepIn, TaxiIn)
 from routers.atc import heartbeat as atc_heartbeat
 from lib import ceilings, money, pilot_notice, recal, transfer
 from lib.next_step import STEPS, next_step
@@ -354,6 +354,25 @@ async def give_pushback(flight_id: str, body: PushPlanIn, user: dict = Depends(r
     f["ready_at"] = {k: v for k, v in (f.get("ready_at") or {}).items() if k != "preparation:repoussage"}  # new instruction: the delay starts again
     await save(f, body.version)
     await log_event("controle", "Repoussage donné", user, f, f"nez vers {DIR_FR[body.pushback_dir]}, au pilote de confirmer")
+    return detail(f, user, now, ctx)
+
+
+@router.put("/{flight_id}/taxi-plan", response_model=FlightDetail)
+async def give_taxi(flight_id: str, body: TaxiPlanIn, user: dict = Depends(require("flight:control"))):
+    """Controlled flight: the controller authorises the start of the taxi (or takes it back), the pilot starts it."""
+    f = await load_flight(flight_id)
+    check_version(f, body.version)
+    now = utcnow()
+    ensure_control(f, user, ctx := await ctx_for(user, now))
+    if f["phase"] not in ("preparation", "repoussage"):
+        raise HTTPException(409, "Le roulage s'autorise avant que l'avion ne roule.")
+    if body.ok and taxi_block(f, "roulage", False):
+        raise HTTPException(409, "Tracez d'abord le roulage : l'itinéraire n'est pas encore connu.")
+    f["taxi_ok"] = now if body.ok else None
+    f["ready_at"] = {k: v for k, v in (f.get("ready_at") or {}).items() if not k.endswith(":roulage")}  # the delay starts now
+    await save(f, body.version)
+    await log_event("controle", "Roulage autorisé" if body.ok else "Autorisation de roulage reprise", user, f,
+                    "au pilote de confirmer" if body.ok else None)
     return detail(f, user, now, ctx)
 
 
@@ -911,7 +930,7 @@ async def set_gates(flight_id: str, body: GatesIn, user: dict = Depends(require(
         if user["role"] in ("atc", "instructeur") and not ctx.can_gate(f, "dep"):
             raise HTTPException(403, f"{f['departure']} ne relève d'aucune de vos positions : poste en lecture seule.")
         f["dep_gate"] = gate_ref(await get_graph(f["departure"]), body.dep_gate)
-        f["taxi_out"], f["holding_point"], f["push_plan"] = None, None, None  # belonged to the old stand: to be chosen again
+        f["taxi_out"], f["holding_point"], f["push_plan"], f["taxi_ok"] = None, None, None, None  # belonged to the old stand: to be chosen again
         changes.append(f"départ {body.dep_gate or '-'}")
     if body.arr_gate != (f.get("arr_gate") or {}).get("ref"):
         if user["role"] in ("pilote", "formation_pilote") and f.get("arr_gate_by") == "atc":

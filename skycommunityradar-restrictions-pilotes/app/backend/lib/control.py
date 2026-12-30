@@ -403,6 +403,8 @@ async def record_controllers(now: datetime) -> None:
             await db.atc_positions.update_one({"id": r["id"]}, {"$addToSet": {"traffic": {"id": f["id"], "callsign": f["callsign"]}}})
         if r["user_id"] not in (f.get("controllers") or []):
             await db.flights.update_one({"id": f["id"]}, {"$addToSet": {"controllers": r["user_id"]}})
+        if f["phase"] in atc_credit.FLOWN and r["user_id"] != f["pilot_id"] and r["user_id"] not in (f.get("atc_air") or []):
+            await db.flights.update_one({"id": f["id"]}, {"$addToSet": {"atc_air": r["user_id"]}})  # opinions: routers/community
         if not step or r["user_id"] == f["pilot_id"]:
             continue
         more = 0.0

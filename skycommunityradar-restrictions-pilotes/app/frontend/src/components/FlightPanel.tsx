@@ -124,7 +124,7 @@ export default function FlightPanel({
               aria-selected={active === k}
               onClick={() => setTab(k)}
               className={cn(
-                "relative flex-1 px-2 py-2.5 text-sm font-medium transition-colors",
+                "relative flex-1 px-2 py-2.5 text-sm font-medium transition-colors max-[319px]:px-1 max-[319px]:text-xs",
                 active === k ? "text-[color:var(--sc-accent-soft)]" : "text-muted-foreground hover:text-foreground",
               )}
               data-testid={`tab-${k === "details" ? "details" : k === "taxi" ? "taxi" : k}`}

@@ -245,7 +245,7 @@ function Finances({ c, f }: { c: CompanyT; f: CompanyFinances }) {
   return (
     <div className="space-y-4" data-testid="company-finances">
       <section className={cn(PANEL, "p-5")}>
-        <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2"><h2 className="font-semibold">{tr("Caisse de la compagnie")}</h2><Money n={f.cash} className="text-2xl" testId="company-cash" /></div>
+        <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2"><h2 className="font-semibold">{tr("Caisse de la compagnie")}</h2><Money n={f.cash} className="max-w-full text-xl min-[400px]:text-2xl max-[359px]:text-lg" testId="company-cash" /></div>
         <dl className="grid grid-cols-2 gap-4 border-t border-border pt-4 sm:grid-cols-4">
           <Figure label={tr("Vols ce mois-ci")} value={signed(f.month.income)} />
           <Figure label={tr("Salaires")} value={signed(f.month.salaries)} />
@@ -273,13 +273,13 @@ function Finances({ c, f }: { c: CompanyT; f: CompanyFinances }) {
       <section className={cn(PANEL, "p-5")}>
         <h2 className="mb-2 font-semibold">{tr("Derniers mouvements")}</h2>
         {!f.rows.length ? <p className="text-sm text-muted-foreground">{tr("Rien pour le moment. Chaque vol terminé pour la compagnie remplit la caisse.")}</p> : (
-          <ul className="divide-y divide-border/60 text-sm" data-testid="company-moves">
+          <ul className="@container divide-y divide-border/60 text-sm" data-testid="company-moves">
             {f.rows.map((r) => (
               <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-2">
                 <span className="w-14 font-semibold">{tr(MOVE[r.kind])}</span>
-                <span className="min-w-0 flex-1 truncate text-muted-foreground">{[r.user_name, r.kind === "badge" || r.kind === "pack" ? trServer(r.detail ?? "") : r.detail].filter(Boolean).join(" · ")}</span>
+                <span className="line-clamp-2 min-w-0 break-words text-muted-foreground @max-4xl:order-last @max-4xl:basis-full @4xl:flex-1">{[r.user_name, r.kind === "badge" || r.kind === "pack" ? trServer(r.detail ?? "") : r.detail].filter(Boolean).join(" · ")}</span>
                 {r.kind === "vol" && <span className={cn("text-xs text-muted-foreground", r.income ? "hidden md:block" : "block")}>{r.income ? tr("{0} min contrôlées · {1} moins {2} de salaire", [r.minutes ?? 0, credits(r.income), credits(r.pay ?? 0)]) : r.short ? tr("Vol trop court") : tr("Sans contrôleur")}</span>}
-                <span className={cn("font-mono font-semibold", r.cash > 0 ? "text-emerald-300" : r.cash < 0 ? "text-red-300" : "text-muted-foreground")}>{signed(r.cash)}</span>
+                <span className={cn("ml-auto font-mono font-semibold", r.cash > 0 ? "text-emerald-300" : r.cash < 0 ? "text-red-300" : "text-muted-foreground")}>{signed(r.cash)}</span>
                 <span className="hidden font-mono text-xs text-muted-foreground sm:block">{fmtDateTime(r.at)}</span>
               </li>
             ))}
@@ -304,9 +304,9 @@ function CompanyView({ id, user, money = false }: { id: string; user: User; mone
     <div className="space-y-4" data-testid="company-view">
       <section className={cn(PANEL, "overflow-hidden")} style={{ borderTop: `4px solid ${c.color}` }}>
         <div className="flex flex-wrap items-center gap-4 p-5">
-          <CompanyLogo c={c} className="h-16 w-16 text-lg" />
+          <CompanyLogo c={c} className="h-16 w-16 text-lg max-[374px]:h-12 max-[374px]:w-12 max-[374px]:text-base" />
           <div className="min-w-0 flex-1 basis-40">
-            <h2 className="break-words text-2xl font-bold tracking-tight" data-testid="company-title">{c.name}</h2>
+            <h2 className="break-words text-2xl font-bold tracking-tight max-[374px]:text-xl" data-testid="company-title">{c.name}</h2>
             <p className="text-sm text-muted-foreground"><span className="font-mono font-semibold text-foreground">{c.code}</span>{" · "}{c.ceo_name ? tr("Dirigée par {0}", [c.ceo_name]) : tr("Sans CEO pour le moment")}</p>
           </div>
           {me && !c.is_ceo && <ConfirmButton label={tr("Quitter la compagnie")} confirmLabel={tr("Confirmer")} disabled={leave.isPending} onConfirm={() => leave.mutate()} testId="company-leave" />}
@@ -331,7 +331,7 @@ function CompanyView({ id, user, money = false }: { id: string; user: User; mone
             <div className="mt-4 flex flex-wrap items-end gap-x-8 gap-y-3 border-t border-border pt-4">
               <Figure label={tr("Mon grade")} value={trServer(c.mine.grade)} sub={c.mine.next_grade ? tr("{0} à {1} h", [trServer(c.mine.next_grade.name), c.mine.next_grade.hours]) : tr("Dernier grade atteint")} />
               <Figure label={tr("Mon salaire")} value={tr("{0} / heure contrôlée", [credits(c.mine.salary)])} sub={tr("Déjà gagné ici : {0}", [credits(c.mine.earned)])} />
-              <Link to="/boutique" className="inline-flex items-center gap-3 rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-sm font-semibold transition-colors duration-150 hover:bg-amber-400/20 sm:ml-auto" data-testid="company-shop"><span className="inline-flex items-center gap-1.5"><ShoppingBag className="h-4 w-4 text-amber-300" />{tr("Boutique")}</span><Money n={c.mine.wallet} /></Link>
+              <Link to="/boutique" className="inline-flex max-w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-sm font-semibold transition-colors duration-150 hover:bg-amber-400/20 sm:ml-auto" data-testid="company-shop"><span className="inline-flex items-center gap-1.5"><ShoppingBag className="h-4 w-4 text-amber-300" />{tr("Boutique")}</span><Money n={c.mine.wallet} /></Link>
             </div>
           )}
         </section>
@@ -366,10 +366,10 @@ function Directory() {
           <>
             <CompanyLogo c={c} className="h-12 w-12" />
             <span className="min-w-0 flex-1">
-              <span className="block truncate font-semibold">{c.name}</span>
-              <span className="block truncate text-xs text-muted-foreground">{c.ceo_name ? tr("Dirigée par {0}", [c.ceo_name]) : tr("Sans CEO pour le moment")}</span>
+              <span className="line-clamp-2 break-words font-semibold leading-tight">{c.name}</span>
+              <span className="mt-0.5 block truncate text-xs text-muted-foreground">{c.ceo_name ? tr("Dirigée par {0}", [c.ceo_name]) : tr("Sans CEO pour le moment")}</span>
             </span>
-            <span className="text-right text-xs text-muted-foreground"><span className="block font-mono text-sm font-semibold text-foreground">{c.code}</span>{tr(c.pilots > 1 ? "{0} pilotes" : "{0} pilote", [c.pilots])}</span>
+            <span className="shrink-0 text-right text-xs text-muted-foreground"><span className="block font-mono text-sm font-semibold text-foreground">{c.code}</span>{tr(c.pilots > 1 ? "{0} pilotes" : "{0} pilote", [c.pilots])}</span>
           </>
         );
         return <li key={c.id} className={cn(PANEL, "flex items-center gap-3 p-4")} style={{ borderLeft: `4px solid ${c.color}` }}>{inside}</li>;
@@ -391,7 +391,7 @@ function View({ user }: { user: User }) {
       <PageHead icon={Building2} title={tr("Compagnies virtuelles")} text={tr("Les pilotes, la flotte et les heures de chaque compagnie.")}>
         {m?.company && !id && <Segmented value={all ? "all" : "mine"} onChange={(v) => setAll(v === "all")} testId="company-scope" options={[{ id: "mine", label: tr("Ma compagnie") }, { id: "all", label: tr("Toutes") }]} />}
       </PageHead>
-      {id ? <><Link to="/compagnie" className="text-sm text-muted-foreground hover:text-foreground">{tr("← Toutes les compagnies")}</Link><CompanyView id={id} user={user} /></>
+      {id ? <><Link to="/compagnie" className="block w-fit text-sm text-muted-foreground hover:text-foreground">{tr("← Toutes les compagnies")}</Link><CompanyView id={id} user={user} /></>
         : !m ? <p className="text-muted-foreground">{my.isError ? errMsg(my.error) : tr("Chargement…")}</p>
         : !m.available ? <Empty>{tr("Les compagnies n'existent pas en formation.")}</Empty>
         : m.company && !all ? <CompanyView id={m.company.id} user={user} money={bought} />
