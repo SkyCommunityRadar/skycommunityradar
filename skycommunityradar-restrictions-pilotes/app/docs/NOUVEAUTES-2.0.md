@@ -386,3 +386,4 @@ Le site reste en « Version 2.0 ».
 - **Protections** : accord d'un parent pour les moins de 18 ans, 50 € au plus par membre sur 30 jours (réglable), prix en euros affiché à côté des prix en crédits.
 - **Page publique** `/conditions-de-vente` : conditions de vente et mentions légales. Page Confidentialité complétée.
 - **Créateur** : Administration → Créateur → « Vente en euros ». Prix, contenu des packs, plafond, informations du vendeur, ventes. La vente est fermée au départ et ne s'ouvre que si tout est rempli. Avec une clé d'essai de Stripe, seul le Créateur voit les achats.
+- **Boutique plus lisible** : bannières affichées comme de vraies images, plus de fond derrière les écussons, les noms et les cadres, niveau requis écrit sur chaque collection concernée, même pour ceux qui l'ont déjà.

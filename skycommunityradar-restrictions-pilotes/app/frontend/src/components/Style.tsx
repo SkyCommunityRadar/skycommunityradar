@@ -135,6 +135,8 @@ const BANNERS: Record<string, [string, string, string]> = {
 /** A light slides over the banners sold in euros. */
 const SHEEN = "linear-gradient(105deg,transparent 40%,rgba(255,255,255,.2) 50%,transparent 60%) 220% 0/220% 100% no-repeat";
 const PLAIN = "linear-gradient(110deg,var(--sc-primary),var(--sc-glow) 60%,transparent)";
+/** The picture itself, for an <img>: shown whatever the browser makes of a background. */
+export const bannerImage = (key: string, small = false): string | undefined => BANNERS[key]?.[small ? 2 : 1];
 export const bannerStyle = (look?: Look | null, small = false): CSSProperties => {
   const b = look?.banner ? BANNERS[look.banner] : undefined;
   const pic = b && `url(${b[small ? 2 : 1]}) center/cover ${b[0]}`;

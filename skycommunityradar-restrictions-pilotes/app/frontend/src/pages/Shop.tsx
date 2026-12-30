@@ -8,7 +8,7 @@ import { PayRules, useAtcPay } from "@/components/AtcPay";
 import Crest from "@/components/Crest";
 import CreditHistory from "@/components/CreditHistory";
 import { Checkout, EuroNote, Packs, Purchases, euros, useEuroReturn, worth } from "@/components/Euros";
-import { MemberName, Money, bannerStyle, credits, moves, nameStyle, type Look } from "@/components/Style";
+import { MemberName, Money, bannerImage, bannerStyle, credits, moves, nameStyle, type Look } from "@/components/Style";
 import { Button } from "@/components/ui/button";
 import { apiGet, apiPost } from "@/lib/api";
 import { errMsg } from "@/lib/hooks";
@@ -35,9 +35,9 @@ export const levelName = (n: ShopLevel) => tr("{0} ou ATC {1}", [trServer(n.pilo
 
 /** The piece itself, on the member who looks at it. */
 export function Piece({ item, user }: { item: Pick<ShopItem, "key" | "kind">; user: Pick<User, "avatar_url" | "display_name"> }) {
-  if (item.kind === "banner") return <span className="block h-full min-h-20 w-full rounded-md" style={bannerStyle({ banner: item.key }, true)} />;
+  if (item.kind === "banner") return <img src={bannerImage(item.key, true)} alt="" className="block h-20 w-full rounded-md object-cover" />;
   return (
-    <span className="flex h-20 items-center justify-center rounded-md bg-background/50 px-2">
+    <span className="flex h-20 items-center justify-center px-2">
       {item.kind === "frame" ? <Avatar url={user.avatar_url} name={user.display_name} className="h-12 w-12 text-lg" look={{ frame: item.key }} moving />
         : item.kind === "crest" ? <Crest crest={item.key} className="h-11" />
           : <span className="max-w-full truncate text-sm font-bold sm:text-base" style={nameStyle({ name: item.key })}>{user.display_name}</span>}
@@ -120,6 +120,7 @@ function View({ user }: { user: User }) {
             <h3 className="flex flex-wrap items-center gap-x-2.5 font-semibold">{trServer(c.name)}{all && <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-300"><Check className="h-3.5 w-3.5" />{tr("Collection complète")}</span>}</h3>
             <p className="text-xs text-muted-foreground">{trServer(c.text)}</p>
           </div>
+          {c.needs && <span className={cn("inline-flex items-center gap-1.5 text-xs font-semibold", c.locked ? "text-amber-300" : "text-emerald-300")} data-testid={`shop-level-${c.key}`}>{c.locked ? <Lock className="h-3.5 w-3.5" /> : <Check className="h-3.5 w-3.5" />}{tr("Niveau requis")} : {levelName(c.needs)}</span>}
           {c.open && c.until && <Until day={c.until} />}
           {!c.open && <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><Lock className="h-3.5 w-3.5" />{tr("Plus en vente, ce que vous avez reste à vous")}</span>}
           {own.length > 0 && !own.every(isWorn) && own.length > 1 && <Button size="sm" variant="outline" disabled={busy} onClick={() => wear.mutate({ collection: c.key })} data-testid={`shop-wear-${c.key}`}>{tr("Tout porter")}</Button>}
