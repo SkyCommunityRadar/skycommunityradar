@@ -445,12 +445,16 @@ html[data-theme="paques"] [data-testid="sidebar"] a[aria-current="page"]::before
 .sb-stage { position: absolute; left: 50%; top: 50%; width: 100%; height: 100%; width: max(100cqw, 500cqh); height: max(20cqw, 100cqh); transform: translate(-50%, -50%); }
 .sb-stage img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; }
 .sb-stage .sb-spin { inset: auto; left: 37.3%; top: -13.5%; width: 25.4%; height: 127%; }
-.sb-a, .sb-b, .sb-storm, .sb-shoot { opacity: 0; }
+.sb-stage .sb-sweep { inset: auto; left: -7%; top: -215%; width: 108%; height: 540%; } /* round the centre of the radar: 47 % and 55 % */
+.sb-a, .sb-b, .sb-tick, .sb-tock, .sb-storm, .sb-shoot { opacity: 0; }
 @media (prefers-reduced-motion: no-preference) {
   .sb-a { animation: sb-a var(--sb-t, 10s) linear infinite; }
   .sb-b { animation: sb-b var(--sb-t, 10s) linear infinite; }
   .sb-storm { animation: sb-storm 9s linear infinite; }
   .sb-spin { animation: sf-spin 9s linear infinite; }
+  .sb-sweep { animation: sf-spin 7s linear infinite; }
+  .sb-tick { animation: sb-tick 21s linear infinite; }
+  .sb-tock { animation: sb-tock 21s linear infinite; }
   .sb-pulse { animation: sb-pulse 5s ease-in-out infinite alternate; }
   .sb-twinkle { animation: sb-pulse 1.9s ease-in-out infinite alternate; }
   .sb-rise { animation: sb-rise var(--sb-t, 14s) linear infinite; }
@@ -458,19 +462,23 @@ html[data-theme="paques"] [data-testid="sidebar"] a[aria-current="page"]::before
   .sb-candle { animation: sb-candle 4.6s ease-in-out infinite; }
   .sb-drift { animation: sb-drift 34s ease-in-out infinite alternate; }
   .sb-snow { animation: sb-snow 24s linear infinite; }
-  .sb-fly { animation: sb-fly 7s ease-in-out infinite alternate; }
-  .sb-fly.sb-flame { animation: sb-fly 7s ease-in-out infinite alternate, sb-flame 0.9s ease-in-out infinite alternate; }
+  .sb-cross { animation: sb-cross 15s linear -5s infinite; }
+  .sb-cross.sb-flame { animation: sb-cross 15s linear -5s infinite, sb-flame 0.9s ease-in-out infinite alternate; }
   .sb-shoot { animation: sb-shoot 11s linear infinite; }
 }
 @keyframes sb-a { 0% { opacity: 0; } 33% { opacity: 1; } 66.6% { opacity: 1; } 66.7%, 100% { opacity: 0; } }
 @keyframes sb-b { 0%, 33% { opacity: 0; } 66% { opacity: 1; } 100% { opacity: 0; } }
+/* radar: the aircraft move on once a turn, three turns and back */
+@keyframes sb-tick { 0%, 33% { opacity: 0; } 34%, 67.4% { opacity: 1; } 67.5%, 100% { opacity: 0; } }
+@keyframes sb-tock { 0%, 66.4% { opacity: 0; } 67.4%, 99% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes sb-storm { 0%, 46% { opacity: 1; } 47% { opacity: 0.1; } 50% { opacity: 0.75; } 52% { opacity: 0; } 62%, 100% { opacity: 1; } }
 @keyframes sb-pulse { from { opacity: 0.15; } to { opacity: 1; } }
 @keyframes sb-rise { 0% { opacity: 0; transform: translateY(9%); } 22%, 72% { opacity: 1; } 100% { opacity: 0; transform: translateY(-16%); } }
 @keyframes sb-candle { 0%, 100% { opacity: 0.55; } 18% { opacity: 0.9; } 31% { opacity: 0.45; } 47% { opacity: 1; } 63% { opacity: 0.6; } 82% { opacity: 0.95; } }
 @keyframes sb-drift { from { transform: translate(-7%, 5%); } to { transform: translate(9%, -4%); } }
 @keyframes sb-snow { 0% { opacity: 0; transform: translate(3%, -9%); } 20%, 78% { opacity: 1; } 100% { opacity: 0; transform: translate(-3%, 11%); } }
-@keyframes sb-fly { from { transform: translate(-1.6%, 5%); } to { transform: translate(1.6%, -4%); } }
+/* an aircraft in the middle of its layer crosses what is visible of the banner, whatever its width, straight and level */
+@keyframes sb-cross { from { transform: translateX(calc(-50cqw - 7%)); } to { transform: translateX(calc(50cqw + 16%)); } }
 @keyframes sb-flame { from { opacity: 0.55; } to { opacity: 1; } }
 @keyframes sb-shoot { 0%, 58% { opacity: 0; transform: translate(-3%, -17%); } 60% { opacity: 1; } 66% { opacity: 0; transform: translate(9%, 9.8%); } 100% { opacity: 0; } }
 @keyframes sc-name { to { background-position: -300% 0; } }

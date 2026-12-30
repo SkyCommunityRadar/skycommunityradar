@@ -36,8 +36,6 @@ const mix = (cs: string[], t: number) => { const n = cs.length, x = (((t % 1) + 
 const Wheel = ({ cs, r = 50, w = 6, n = 60 }: { cs: string[]; r?: number; w?: number; n?: number }) => <>{around(n, (d, i) => <path key={i} d={arc(d, d + 360 / n + 0.8, r)} fill="none" stroke={mix(cs, i / n)} strokeWidth={w} />)}</>;
 
 const ROSE: Stops = [[0, "#FFE9DC"], [0.22, "#E8A586"], [0.45, "#8E4630"], [0.58, "#FFD9C4"], [0.8, "#C9775A"], [1, "#6B2F1F"]];
-/** Cut stone seen from above, radius 5. */
-const Stone = ({ light = 0 }: { light?: number }) => <><circle r="5" fill="#DCEBFF" />{around(8, (d, i) => <path key={i} d={`M0 0L${P(d, 5)}L${P(d + 45, 5)}Z`} fill={["#FFFFFF", "#A9CBF5", "#F4F9FF", "#7FA9DE", "#FFFFFF", "#D9C8FF", "#BFE0FF", "#8DB4E6"][(i + light) % 8]} />)}<path d={`M${around(8, (d) => P(d + 22.5, 2.7)).join("L")}Z`} fill="#F7FBFF" stroke="#9DBDE6" strokeWidth=".3" /><circle r="5" fill="none" stroke="#5B79A8" strokeWidth=".45" /></>;
 
 /** Turned metal: dark edge, metal, line of light. The base of most frames. */
 const Metal = ({ c, r = 51, w = 7, edge = "rgba(3,7,18,.75)", hi = "rgba(255,255,255,.7)" }: { c: string; r?: number; w?: number; edge?: string; hi?: string }) => (
@@ -64,6 +62,8 @@ const FRAMES: Record<string, Draw> = {
   cadre_radar: () => (
     <><Ring w={8} c="#05261E" /><Ring r={54} w={1.4} c="#34D399" /><Ring r={46.4} w={1} c="#0F766E" />
       {around(36, (d, i) => <path key={i} d={`M${P(d, 53)}L${P(d, i % 3 ? 50.6 : 48)}`} stroke={i % 3 ? "#34D399" : "#A7F3D0"} strokeWidth={i % 9 ? 0.9 : 1.8} />)}
+      <g className="sf-spin sf-quick">{Array.from({ length: 30 }, (_, i) => <path key={i} d={arc(-3.4 - i * 3, 0.4 - i * 3, 50)} fill="none" stroke="#6EE7B7" strokeWidth="7" opacity={0.72 * (1 - i / 30) ** 1.6} />)}<path d={`M${P(0.4, 46)}L${P(0.4, 57.5)}`} stroke="#EFFFF8" strokeWidth="1.6" strokeLinecap="round" /></g>
+      {[38, 127, 214, 301].map((d, i) => <rect key={d} className={`sf-twinkle sf-d${i % 3}`} x={at(d, 50)[0] - 1.3} y={at(d, 50)[1] - 1.3} width="2.6" height="2.6" fill="#EFFFF8" />)}
       <path d="M0-62L4.6-54H-4.6Z" fill="#6EE7B7" /></>
   ),
   cadre_nuit: (u) => (
@@ -86,6 +86,15 @@ const FRAMES: Record<string, Draw> = {
     <><defs>{grad(u, ["#3A3B74", "#15163A", "#5559A8", "#0D0E26"])}</defs><Metal c={url(u)} w={7} hi="rgba(199,210,254,.45)" />
       {([[-64, 38, 3], [58, 148, 11], [166, 262, 23]] as const).map(([a, b, k], i) => <g key={k} className={`sf-twinkle sf-d${i}`} fill="none" strokeLinejoin="round" strokeLinecap="round"><path d={wander(a, b, 53, 5.5, k)} stroke="#6D76F2" strokeWidth="4.6" opacity=".35" /><path d={wander(a, b, 53, 5.5, k)} stroke="#AEB8FF" strokeWidth="2" opacity=".8" /><path d={wander(a, b, 53, 5.5, k)} stroke="#FFFFFF" strokeWidth=".8" /><path d={wander(a + 22, a + 48, 56.5, 6.5, k + 4)} stroke="#C7D0FF" strokeWidth=".7" /></g>)}
       <path className="sf-flash" d={wander(-30, 330, 52, 7, 41)} fill="none" stroke="#FFFFFF" strokeWidth="1" strokeLinejoin="round" /></>
+  ),
+  cadre_canyon: (u) => ( // layers of rock; around them the sun goes round, and the night after it
+    <><defs>{grad(u, ["#F0A062", "#B8431E", "#6B1E14", "#D9682F", "#4A130F"])}</defs>
+      <g className="sf-spin"><Wheel cs={["#FFD08A", "#FF8A4C", "#D9482B", "#7A2F6E", "#2B2A66", "#141A45", "#2B2A66", "#7A2F6E", "#D9482B", "#FF8A4C"]} r={58.4} w={4.4} />
+        <circle cx="0" cy="-58.4" r="8.4" fill="#FFC36B" opacity=".34" /><circle cx="0" cy="-58.4" r="4.1" fill="#FFF3D6" />
+        {[128, 146, 163, 181, 197, 214, 233].map((d, i) => <circle key={d} className={`sf-twinkle sf-d${i % 3}`} cx={at(d, 58.4 + ((i * 5) % 3) - 1)[0]} cy={at(d, 58.4 + ((i * 5) % 3) - 1)[1]} r={i % 2 ? 0.7 : 1.05} fill="#FFFFFF" />)}</g>
+      <Ring r={50.8} w={11} c="#26090A" /><Ring r={50.8} w={9.8} c={url(u)} />
+      {([[47.2, "#F6C79A", 1], [49.1, "#5A1710", 0.9], [51, "#F0AE78", 0.7], [53, "#7A2415", 1.2], [54.8, "#FFD9AE", 0.6]] as const).map(([r, c, w], i) => <path key={r} d={strand(r, 0.34, 5 + i * 2, i * 1.3)} fill="none" stroke={c} strokeWidth={w} opacity=".85" />)}
+      {around(30, (d, i) => <path key={i} d={`M${P(d + ((i * 7) % 5), 46.4)}L${P(d + ((i * 7) % 5) + 0.7, 46.4 + 3 + ((i * 5) % 6))}`} stroke="#2E0B0A" strokeWidth={i % 3 ? 0.5 : 0.9} opacity=".55" />)}</>
   ),
   cadre_aurore: () => (
     <><g className="sf-spin"><Wheel cs={["#34F5B0", "#22D3EE", "#8B5CF6", "#F472B6", "#8B5CF6", "#22D3EE"]} w={7} />
@@ -265,14 +274,6 @@ const FRAMES: Record<string, Draw> = {
       <path d={arc(104, 256, 53.8)} fill="none" stroke="#FFC48A" strokeWidth="2" strokeLinecap="round" /><circle className="sf-glow" cx="0" cy="53.8" r="13" fill={url(`${u}s`)} />
       <g className="sf-spin sf-quick">{Array.from({ length: 26 }, (_, i) => <path key={i} d={arc(-8 - i * 3, -4.6 - i * 3, 58)} fill="none" stroke={i < 6 ? "#FFE2BD" : i < 13 ? "#FF9A5C" : "#8FA8FF"} strokeWidth={3 - i * 0.09} opacity={0.95 - i * 0.034} />)}
         <Put d={0} r={58} turn={90} s={0.92}><path d="M0-11.5L1.5-5.4L2-1.8L8.6 5.8L2 5L1.4 7.4H-1.4L-2 5L-8.6 5.8L-2-1.8L-1.5-5.4Z" fill="#F8FAFF" stroke="#1B2C5C" strokeWidth=".9" strokeLinejoin="round" /><path d="M0-10V6" stroke="#8FA3CF" strokeWidth=".7" /></Put></g></>
-  ),
-  cadre_diamant: (u) => (
-    <><defs>{grad(u, SILVER)}{grad(`${u}b`, SILVER, 210)}</defs>
-      <Ring r={52} w={11.6} c="#0C1322" /><Ring r={58} w={1.5} c={url(u)} /><Ring r={46.4} w={1.4} c={url(`${u}b`)} />
-      {around(28, (d, i) => (i === 14 ? null : <Put key={i} d={d} r={52.2} turn={d + i * 13} s={0.98}><Stone light={i * 3} /></Put>))}
-      {[24, 77, 128, 231, 283, 334].map((d, i) => <Put key={d} d={d} r={51.5 + (i % 3)} s={1.25 - (i % 2) * 0.35}><path className={`sf-twinkle sf-d${i % 3}`} d={STAR} fill="#FFFFFF" /></Put>)}
-      <g className="sf-spin sf-quick"><path d={arc(-13, 13, 52)} fill="none" stroke="#FFFFFF" strokeWidth="11" opacity=".3" strokeLinecap="round" /></g>
-      <g transform="translate(0 53)"><circle r="10.6" fill="#0C1322" stroke={url(u)} strokeWidth="1.5" /><g transform="scale(1.72)"><Stone /></g><path className="sf-twinkle" d={STAR} fill="#FFFFFF" transform="translate(4 -4.6) scale(1.35)" /></g></>
   ),
 };
 

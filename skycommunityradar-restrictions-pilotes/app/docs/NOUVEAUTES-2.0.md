@@ -379,7 +379,7 @@ Le site reste en « Version 2.0 ».
 ## Vente en euros et nouveaux dessins (30 décembre 2026)
 
 - **Un seul style pour toute la boutique** : écussons en métal gravé d'une seule teinte, cadres en métal, bannières réalistes. Citrouille, cœurs, gâteau, sapin et palmier de dessin animé sont remplacés. Les articles déjà achetés reçoivent la nouvelle version.
-- **Trois collections Prestige, vendues en euros** : Obsidienne 2,99 €, Supersonique 3,99 €, Diamant 5,99 €. Quatre pièces chacune, sans niveau à atteindre, jamais vendues en crédits.
+- **Trois collections Prestige, vendues en euros** : Obsidienne 2,99 €, Supersonique 3,99 €, Aurore boréale 5,99 € (à la place de Diamant, retirée avant toute vente). Quatre pièces chacune, sans niveau à atteindre, jamais vendues en crédits.
 - **Packs de crédits pour les membres** : 9 500 (1,99 €), 25 000 (4,99 €), 70 000 (9,99 €), 110 000 (14,99 €). **Pour la caisse d'une compagnie**, achetés par son CEO dans Compagnies, onglet Argent : 60 000 (4,99 €), 140 000 (9,99 €), 320 000 (14,99 €). Les niveaux de la boutique restent demandés, rien ne compte pour le classement.
 - **Paiement chez Stripe** : le site ne reçoit jamais la carte. L'achat est donné une seule fois, après vérification auprès de Stripe, et rendu après une remise à zéro du site ou un compte supprimé puis recréé.
 - **Remboursement depuis la boutique** : 24 heures pour une collection (l'acheteur renonce au délai légal en cochant la case), 14 jours pour un pack tant que ses crédits ne sont pas dépensés.
@@ -410,3 +410,17 @@ Le site reste en « Version 2.0 ».
 - **Qui peut regarder** : les administrateurs et les responsables voient l'historique de tout le monde. Les administrateurs voient aussi la caisse des compagnies, sans pouvoir y toucher.
 - **Bannières vides dans Safari** : la vraie cause est trouvée et corrigée. Safari ne donnait pas toute la largeur au contenu des boutons, la bannière avait donc une largeur de zéro, et les écussons, noms et cadres étaient collés à gauche. Corrigé pour tous les boutons du site, vérifié dans le moteur de Safari.
 - **Mentions légales simplifiées** : tant que la vente en euros est fermée, la page publique n'affiche que le nom (SkyCommunity), l'e-mail de contact et l'hébergeur. Une case vide n'est pas montrée. Numéro RNA, adresse, téléphone, TVA et médiateur sont cachés et rangés à part dans le formulaire du Créateur (« Seulement pour vendre en euros »). La vente ne peut toujours pas s'ouvrir sans eux.
+
+## Boutique : packs en haut, bannières corrigées (30 décembre 2026)
+
+- **Packs de crédits tout en haut** de la boutique, premier bloc de la page. Une image par pack, l'avion monte avec le prix : Décollage, Montée, Croisière, Stratosphère. Chaque carte montre les crédits, le nombre de crédits pour 1 €, le bonus par rapport au premier pack (+5 %, +47 %, +54 %, calculé sur les vrais prix) et le pack le plus avantageux. Pour les compagnies : des dérives aux couleurs de SkyCommunity, une, trois, puis toute la flotte. Prix et contenus inchangés.
+- **Aurore boréale devient une collection Prestige** (5,99 €) à la place de Diamant, supprimée. Un membre qui aurait payé une pièce d'Aurore en crédits la garde, même après un remboursement en euros.
+- **Nouvelle collection Canyon** à l'ancienne place d'Aurore boréale, aux mêmes prix en crédits et au même niveau : falaises au coucher du soleil, puis crépuscule, puis nuit étoilée.
+- **Tour de contrôle et Radar échangent leurs places** : la Tour passe à 4 000 crédits les quatre pièces, sans niveau ; le Radar à 20 700 crédits, niveau Pilote confirmé ou ATC Confirmé.
+- **Radar animé** : le balayage tourne, les avions avancent à chaque série de tours. Le cadre et le nom bougent aussi.
+- **Avion redessiné partout** (Ciel clair, Orage, Première classe, Éclipse, Volcan, packs) : silhouette simple en 2D, deux ailes vers l'arrière, queue affinée comme sur un avion de ligne. Avant, une seule aile se voyait et elle partait vers l'avant.
+- **Orage** : plus de lumières inexpliquées dans le ciel. **Ciel clair** : l'ancien avion et ses traînées sont revenus, sans la petite boule. **Première classe** : l'avion doré est revenu.
+- **Concorde** : il traverse la bannière tout droit, de gauche à droite.
+- **Aube en croisière** : poste de pilotage refait, vitres réalistes, écrans et bas du tableau de bord visibles en entier.
+- **Côté hublot** : logo SkyCommunity sur le winglet.
+- **Technique** : dessins dans `tools/bannieres` (`packs.js`, `canyon.js`, `cockpit.js`), images des packs dans `src/assets/packs`.

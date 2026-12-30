@@ -52,7 +52,7 @@ DEFAULTS = {"prices": {k: p["cents"] for k, p in PRODUCTS.items()}, "credits": {
             "cap": 5_000}  # cap: spent at most by a member in 30 days, in cents
 # The first figures. Settings saved at that time (without `changes_only`) hold every price, even those nobody had touched:
 # these follow the new ones.
-_FIRST = {"prices": {"obsidienne": 399, "supersonique": 499, "diamant": 799, "pack_4": 1_999, "flotte_3": 1_999},
+_FIRST = {"prices": {"obsidienne": 399, "supersonique": 499, "pack_4": 1_999, "flotte_3": 1_999},
           "credits": {"pack_1": 6_000, "pack_2": 17_000, "pack_3": 38_000, "pack_4": 85_000}}
 # What the law asks to show about who sells (pages/Terms.tsx): key, label, needed
 SELLER = [("name", "Nom et prénom, ou nom de l'association", True), ("status", "Statut", True), ("siren", "SIREN, SIRET ou numéro RNA", True),
@@ -277,7 +277,8 @@ async def _take_back(o: dict, only_unspent: bool = False) -> bool:
     change: dict = {"$pull": {"paid_orders": o["id"]}}
     if o["kind"] == "set":
         if not await real_db.euro_orders.find_one({"user_id": o["user_id"], "product": o["product"], "status": "paid", "id": {"$ne": o["id"]}}, {"_id": 1}):
-            change["$pull"]["items"] = {"$in": [i[0] for i in shop.pieces(o["product"])]}
+            earned = await real_db.company_money.distinct("detail", {"user_id": o["user_id"], "kind": "achat"})  # a piece once paid in credits stays
+            change["$pull"]["items"] = {"$in": [i[0] for i in shop.pieces(o["product"]) if i[2] not in earned]}
     else:
         change["$inc"] = {purse: -o["credits"]}
         if only_unspent:

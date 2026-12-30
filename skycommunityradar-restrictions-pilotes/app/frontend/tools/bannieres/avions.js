@@ -31,14 +31,20 @@ Object.assign(SH,{
 fond_hublot:WING+CAMERA+CLOUDS+SKY5+`vec3 sd=normalize(vec3(.835,.075,.55)),sc=vec3(3.6,1.75,.85);
 vec3 env(vec3 d){float s=max(0.,dot(d,sd));vec3 c=mix(vec3(.72,.36,.22),vec3(.045,.10,.29),smoothstep(-.02,.40,d.y));c=mix(c,vec3(.33,.24,.30),smoothstep(0.,-.10,d.y));return c+vec3(1.3,.60,.24)*pow(s,8.)*.9+vec3(4.,2.6,1.4)*pow(s,260.);}
 vec3 amb(vec3 n){return mix(vec3(.24,.17,.17),vec3(.155,.175,.255),.5+.5*n.y)+vec3(.20,.10,.05)*max(0.,dot(n,vec3(.8,0.,.5)));}
-`+SKIN+`void main(){vec2 u=(gl_FragCoord.xy-.5*R)/R.y;cam(vec3(2.35,1.30,-8.6),vec3(2.35+.788,1.30-.018,-8.6+.616),1.80);vec3 rd=ray(u);vec2 su=proj(RO+sd*500.);float hz=proj(RO+normalize(vec3(CW.x,0.,CW.z))*500.).y;float d=length((u-su)*vec2(.55,1.));
+`+SKIN+`void main(){vec2 u=(gl_FragCoord.xy-.5*R)/R.y;cam(vec3(2.35,1.30,-8.6),vec3(2.35+.903,1.30+.017,-8.6+.429),2.30);vec3 rd=ray(u);vec2 su=proj(RO+sd*500.);float hz=proj(RO+normalize(vec3(CW.x,0.,CW.z))*500.).y;float d=length((u-su)*vec2(.55,1.));
  vec3 c=mix(vec3(.86,.40,.20),vec3(.22,.24,.44),smoothstep(hz,hz+.22,u.y));c=mix(c,vec3(.020,.060,.20),smoothstep(hz+.08,hz+.62,u.y));c+=vec3(1.2,.55,.20)*exp(-d*3.4)*.7+vec3(2.2,1.6,1.)*exp(-length(u-su)*24.);c+=vec3(.55,.30,.24)*ci(u,11.)*.26*smoothstep(hz+.06,hz+.25,u.y);
  c=sea(c,u,hz,su,vec3(.86,.46,.33),vec3(.62,.42,.42),vec3(.26,.20,.32),vec3(.060,.085,.19),vec3(1.1,.55,.25)*.55);
- float t=fly(RO,rd);if(t>0.)c=skin(RO+rd*t,rd);c+=vec3(.12,1.5,.45)*lamp(u,vec3(16.6,.8,-3.9),.006)*.8;fin(c*.66,u);}`,
+ float t=fly(RO,rd);if(t>0.)c=skin(RO+rd*t,rd);fin(c*.66,u);}`,
 // The routes of the world at night, on the real airports of the site
 fond_routes:`void main(){vec2 u=(gl_FragCoord.xy-.5*R)/R.y;vec3 c=mix(vec3(.0040,.0105,.0260),vec3(.0012,.0030,.0095),smoothstep(0.,2.6,length(u*vec2(1.,1.9))));vec2 g=abs(fract((u+vec2(0.,.03))/.2727+.5)-.5)*.2727;c+=vec3(.010,.028,.055)*smoothstep(.0016,.0004,min(g.x,g.y))*.55;c*=.94+.10*fbm(u*3.);fin(c*1.2,u);}`,
 });
-FINE.push('fond_hublot');OVER.fond_hublot=()=>{};
+FINE.push('fond_hublot');
+// the logo of SkyCommunity, laid on the winglet: a square of the wing is projected with the same camera as above
+OVER.fond_hublot=c=>{const ro=[2.35,1.30,-8.6],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],nr=a=>{const l=Math.hypot(...a);return a.map(v=>v/l)},cr=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+ const w=nr([.903,.017,.429]),r=nr(cr(w,[0,1,0])),u=cr(r,w),P=p=>{const q=p.map((v,i)=>v-ro[i]),z=dot(q,w);return[X(dot(q,r)*2.30/z),Y(dot(q,u)*2.30/z)]};
+ const k=1.10,slope=.088+1.9*k,n=Math.hypot(1,slope),o=[15.4+k,-1.15+.088*(13.9+k)+.95*k*k,-4.30],R=.69,[x,y]=P(o),[ax,ay]=P([o[0],o[1],o[2]+R]),[bx,by]=P([o[0]-R/n,o[1]-R*slope/n,o[2]]);
+ c.save();c.setTransform(ax-x,ay-y,bx-x,by-y,x,y);c.beginPath();c.arc(0,0,1,0,7);c.clip();c.fillStyle='#E9E6EC';c.fillRect(-1,-1,2,2);c.drawImage(LOGO,-1.02,-1.02,2.04,2.04);
+ c.globalCompositeOperation='multiply';const g=c.createLinearGradient(-1,-1,1,1);g.addColorStop(0,'#D9CFD6');g.addColorStop(1,'#A9A6BE');c.fillStyle=g;c.fillRect(-1,-1,2,2);c.restore()};
 // AIRPORTS: [latitude, longitude] of every airport of the site (backend/data/airports_ref.json), given by gen.mjs
 const PM=(la,lo)=>[X((lo-22)*.01515),Y((la-37)*.01515)];
 const CITY={CDG:[49,2.5],JFK:[40.6,-73.8],LAX:[33.9,-118.4],GRU:[-23.4,-46.5],DXB:[25.2,55.4],SIN:[1.4,104],HND:[35.5,139.8],SYD:[-33.9,151.2],JNB:[-26.1,28.2],DEL:[28.6,77.1],ORD:[42,-87.9],MIA:[25.8,-80.3],ANC:[61.2,-150],PEK:[40.1,116.6],LOS:[6.6,3.3],CAI:[30.1,31.4],KEF:[64,-22.6],YYZ:[43.7,-79.6],MEX:[19.4,-99.1],BOG:[4.7,-74.1],DKR:[14.7,-17.1],NBO:[-1.3,36.9],BKK:[13.7,100.7],HKG:[22.3,113.9],MAD:[40.5,-3.6],IST:[41.3,28.7],FDF:[14.6,-61],RUN:[-20.9,55.5],SEA:[47.4,-122.3],OSL:[60.2,11.1],SVO:[56,37.4],PTP:[16.3,-61.5]};

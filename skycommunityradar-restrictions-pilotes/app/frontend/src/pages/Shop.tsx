@@ -155,6 +155,13 @@ function View({ user }: { user: User }) {
       {q.isLoading && <p className="text-muted-foreground">{tr("Chargement…")}</p>}
       {d && (
         <>
+          {d.euro.open && (
+            <div className="space-y-2.5">
+              <Packs euro={d.euro} kind="credits" locked={d.collections.filter((c) => c.locked).map((c) => c.name)} title={tr("Packs de crédits")} text={tr("Pour aller plus vite. Tout ce qui se paie en crédits se gagne aussi en volant et en contrôlant.")} />
+              {d.euro.company && <p className="text-xs text-muted-foreground">{tr("Pour la caisse de {0}, les packs sont dans Compagnies, onglet Argent.", [d.euro.company])}</p>}
+              <EuroNote euro={d.euro} />
+            </div>
+          )}
           <div className="space-y-6">{/* the preview follows the articles, not the history below */}
             <section className={cn(PANEL, "sticky top-2 z-10 overflow-hidden shadow-xl")} data-testid="shop-preview">
               <Banner banner={look.banner} className="h-20 sm:h-32" />
@@ -191,13 +198,6 @@ function View({ user }: { user: User }) {
               </div>
             )}
           </div>
-          {d.euro.open && (
-            <div className="space-y-2">
-              <Packs euro={d.euro} kind="credits" locked={d.collections.filter((c) => c.locked).map((c) => c.name)} title={tr("Packs de crédits")} text={tr("Pour aller plus vite. Tout ce qui se paie en crédits se gagne aussi en volant et en contrôlant.")} />
-              {d.euro.company && <p className="text-xs text-muted-foreground">{tr("Pour la caisse de {0}, les packs sont dans Compagnies, onglet Argent.", [d.euro.company])}</p>}
-              <EuroNote euro={d.euro} />
-            </div>
-          )}
           <Purchases orders={d.euro.orders} />
           {pay.data && (
             <section className={cn(PANEL, "p-5")} data-testid="shop-atc-pay">

@@ -82,11 +82,15 @@ const bat=(c,x,y,s,a=0,f=1)=>{c.save();c.translate(x,y);c.rotate(a);c.scale(s,s*
 function deadTree(c,x,y,a,l,w,dep=0){let px=x,py=y;const S=6;c.strokeStyle='#050306';c.lineCap='round';for(let i=0;i<S;i++){a+=R_(-.22,.22);const nx=px+Math.cos(a)*l/S,ny=py+Math.sin(a)*l/S;c.lineWidth=w*(1-i/S*.5);c.beginPath();c.moveTo(px,py);c.lineTo(nx,ny);c.stroke();px=nx;py=ny;if(dep<4&&i>1&&rnd()<.72)deadTree(c,px,py,a+(rnd()<.5?-1:1)*R_(.35,1),l*R_(.4,.62),w*(1-i/S*.5)*.55,dep+1)}}
 function lantern(c,x,y,s,a,bl){c.save();c.translate(x,y);c.rotate(a);if(bl)c.filter=`blur(${bl}px)`;const g=c.createLinearGradient(0,-s,0,s*.75);g.addColorStop(0,'#C5561B');g.addColorStop(.45,'#F39A3C');g.addColorStop(.85,'#FFE3A0');g.addColorStop(1,'#FFF6D8');c.fillStyle=g;c.beginPath();c.moveTo(-s*.42,s*.72);c.bezierCurveTo(-s*.62,s*.1,-s*.66,-s*.62,-s*.4,-s*.86);c.quadraticCurveTo(0,-s*1.06,s*.4,-s*.86);c.bezierCurveTo(s*.66,-s*.62,s*.62,s*.1,s*.42,s*.72);c.closePath();c.fill();c.strokeStyle='rgba(110,40,10,.55)';c.lineWidth=s*.035;for(const k of[-.24,.24]){c.beginPath();c.moveTo(s*k*1.2,s*.72);c.quadraticCurveTo(s*k*2,-s*.2,s*k*1.3,-s*.92);c.stroke()}c.fillStyle='rgba(90,30,8,.8)';c.beginPath();c.ellipse(0,s*.72,s*.42,s*.07,0,0,7);c.fill();c.fillStyle='#FFFBE8';c.beginPath();c.ellipse(0,s*.6,s*.13,s*.16,0,0,7);c.fill();c.restore();lighter(c,()=>glow(c,x,y+s*.2,s*3,'255,150,60',.2))}
 const JET=new Path2D('M0 0L-9 -1.6L-14 -8L-18 -8L-15.6 -1.8L-22 -1.4L-24 -4.6L-26 -4.6L-25 0L-26 4.6L-24 4.6L-22 1.4L-15.6 1.8L-18 8L-14 8L-9 1.6Z');
+// the aircraft goes round the storm: its outline against the only clear strip of the sky, no light that could be taken for something else
+const STORMY=c=>plane(c,-.30,-.118,66,.03,'#1B1526');
 Object.assign(OVER,{
- fond_or(c){lighter(c,()=>{for(let i=0;i<46;i++)glow(c,X(R_(-2.5,2.5)),Y(R_(-.42,.42)),R_(1.5,4),'255,205,110',R_(.2,.65))});},
+ fond_or(c){lighter(c,()=>{for(let i=0;i<46;i++)glow(c,X(R_(-2.5,2.5)),Y(R_(-.42,.42)),R_(1.5,4),'255,205,110',R_(.2,.65))});
+ const x=.84,y=.215,a=.2,g=c.createLinearGradient(X(-.6),0,X(x-.12),0);g.addColorStop(0,'rgba(255,214,130,0)');g.addColorStop(1,'rgba(255,232,176,.95)');c.strokeStyle=g;c.lineCap='round';for(const o of[-.0065,.0065]){c.lineWidth=1.7;c.beginPath();c.moveTo(X(-.6),Y(-.075+o*.2));c.bezierCurveTo(X(0),Y(-.03+o*.4),X(.45),Y(.1+o),X(x-.075),Y(y-.018+o));c.stroke()}
+ c.save();c.translate(X(x),Y(y));c.rotate(-a);c.scale(-.86,.86);c.translate(-50,0);const m=c.createLinearGradient(0,-19,0,13);m.addColorStop(0,'#FFF3CF');m.addColorStop(.5,'#F3C96A');m.addColorStop(.62,'#8A5714');m.addColorStop(1,'#E9B652');c.shadowColor='rgba(255,190,80,.55)';c.shadowBlur=16;c.fillStyle=m;c.fill(SIDE);c.restore()},
  fond_lune(c){},
- fond_orage(c){seed=41;lighter(c,()=>{c.lineCap='round';bolt(c,X(.72),Y(.16),1.5,205,3.2);bolt(c,X(-.92),Y(.2),1.75,215,2.4);bolt(c,X(1.75),Y(.22),1.4,190,1.5);glow(c,X(.72),Y(.16),120,'170,180,255',.35)});lighter(c,()=>{glow(c,X(-.163),Y(.021),12,'255,250,240',.95);glow(c,X(-.262),Y(.048),7,'255,70,70',.9)})},
- fond_eclipse(c){lighter(c,()=>{glow(c,X(-.36),Y(.054),9,'255,250,240',.9);glow(c,X(-.465),Y(.078),6,'255,70,70',.9)})},
+ fond_orage(c){seed=41;lighter(c,()=>{c.lineCap='round';bolt(c,X(.72),Y(.16),1.5,205,3.2);bolt(c,X(-.92),Y(.2),1.75,215,2.4);bolt(c,X(1.75),Y(.22),1.4,190,1.5);glow(c,X(.72),Y(.16),120,'170,180,255',.35)});STORMY(c)},
+ fond_eclipse(c){plane(c,-.52,.015,62,.05,'#120E1A')},
  fond_orbite(c){}, // the station is a layer: animees.js
  fond_anniversaire(c){shore(c);lanterns(c,d=>d<.12);mirror(c,-.2,.30,1.3)}, // the nearest ones rise: animees.js
 });

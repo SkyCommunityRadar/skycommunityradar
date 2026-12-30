@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 type Def = [string, string, string, string, (m: string, dark: string) => ReactNode];
 const SHIELD = "M16 1.6L29.6 5.4V18C29.6 26.4 24 31.6 16 34.4C8 31.6 2.4 26.4 2.4 18V5.4Z";
 const HEX = "M16 1.2L29.6 9V27L16 34.8L2.4 27V9Z"; // the ones sold in euros have a shape of their own
-const PRESTIGE = new Set(["ecusson_obsidienne", "ecusson_supersonique", "ecusson_diamant"]);
+const PRESTIGE = new Set(["ecusson_obsidienne", "ecusson_supersonique", "ecusson_aurore"]);
 const line = (m: string, w = 1.6) => ({ fill: "none", stroke: m, strokeWidth: w, strokeLinecap: "round", strokeLinejoin: "round" }) as const;
 const turn = (n: number, f: (d: number, i: number) => ReactNode) => Array.from({ length: n }, (_, i) => f((i * 360) / n, i));
 const BLOOM = "M16 18C12.6 15.6 12.2 11.6 14.6 9.2L16 10.6L17.4 9.2C19.8 11.6 19.4 15.6 16 18Z";
@@ -19,6 +19,7 @@ const CRESTS: Record<string, Def> = {
   ecusson_lune: ["#151E2E", "#4A5A72", "#FFFFFF", "#A3B2C8", (m) => <path d="M20.8 9.2A9.2 9.2 0 1 0 24.8 22.2A7.6 7.6 0 0 1 20.8 9.2Z" fill={m} />],
   ecusson_piste: ["#0A101A", "#26344A", "#E9FFF3", "#4CC98F", (m, d) => <><path d="M13.4 8H18.6L24 28.6H8Z" fill={m} /><path d="M16 9.8V12M16 14.4V17.6M16 20.4V25.4" stroke={d} strokeWidth="1.5" /><g fill={m}><circle cx="11" cy="9.8" r=".95" /><circle cx="21" cy="9.8" r=".95" /><circle cx="9.2" cy="15.8" r="1.05" /><circle cx="22.8" cy="15.8" r="1.05" /><circle cx="7.2" cy="22.4" r="1.15" /><circle cx="24.8" cy="22.4" r="1.15" /></g></>],
   ecusson_orage: ["#100E36", "#3C37A8", "#F1F3FF", "#939DF7", (m) => <path d="M19 6.8L9.2 19.8H14.8L12.6 29.6L23.2 15.6H17.2Z" fill={m} />],
+  ecusson_canyon: ["#2A0B12", "#B5451F", "#FFE7C4", "#F2A15C", (m, d) => <><circle cx="19.8" cy="12.6" r="3.9" fill={m} /><path d="M4.4 16.4H11.6L12.4 19.6L14.2 20.2L14.8 24L16.2 25.4L16.6 30.4C10.4 27.6 5.6 24 4.4 17.6ZM27.6 14.8H22.4L21.6 18.6L20 19.4L19.2 24.2L17.8 25.6L17.6 30.4C23.8 27.4 27.8 22.6 27.6 14.8Z" fill={m} /><path d="M5 19.4H12.6M6.8 23H14.8M20.4 21.8H26.4M19 25.4H23.6" stroke={d} strokeWidth=".9" opacity=".6" /></>],
   ecusson_aurore: ["#03212A", "#0D6464", "#D9FFF1", "#7FA6F2", (m) => <><path d="M8.8 21.6V14.4M12.4 23V10.4M16 22V12.4M19.6 23.4V9.6M23.2 21.6V14" {...line(m, 2)} /><path d="M7 26.6L12.4 24.4L16 26.4L20.4 24L25 26.6" {...line(m, 1.2)} opacity=".8" /></>],
   ecusson_or: ["#1C1205", "#5B3A0C", "#FFF3C4", "#C2861F", (m) => <path d="M16 8.4L18.6 14.7L25.4 15.2L20.2 19.5L21.9 26.2L16 22.5L10.1 26.2L11.8 19.5L6.6 15.2L13.4 14.7Z" fill={m} />],
   ecusson_brume: ["#12211F", "#4B6A66", "#F1F7F4", "#9DB8B1", (m) => <><path d="M16 7.2L20.4 13.6H18.4L22.6 19H20.2L24.6 24.4H17.2V27.6H14.8V24.4H7.4L11.8 19H9.4L13.6 13.6H11.6Z" fill={m} /><path d="M6.4 27.2H11.6M20.4 27.2H25.6M10 30H22" {...line(m, 1.2)} opacity=".75" /></>],
@@ -51,7 +52,6 @@ const CRESTS: Record<string, Def> = {
   ecusson_anniversaire: ["#1E1608", "#6A5122", "#FFF8E2", "#D9B565", (m) => <><path d="M16 10.4L17.5 14.4L21.8 14.6L18.4 17.2L19.6 21.4L16 19L12.4 21.4L13.6 17.2L10.2 14.6L14.5 14.4Z" fill={m} /><g fill={m}>{[-1, 1].map((s) => <g key={s} transform={s > 0 ? undefined : "translate(32 0) scale(-1 1)"}>{[[24.9, 13, 8], [25.4, 17, 24], [24.6, 21, 46], [22.4, 24.6, 66], [19.2, 27, 84]].map(([x, y, a]) => <ellipse key={y} cx={x} cy={y} rx="1.15" ry="2.5" transform={`rotate(${a} ${x} ${y})`} />)}</g>)}</g></>],
   ecusson_obsidienne: ["#050507", "#23232B", "#FFE3D3", "#B8674A", (m) => <><path d="M5.4 11.4L11 13.6L13.4 18.4L19.4 17L22.6 21.8L20.8 27.6L23.4 30" {...line(m, 2)} /><path d="M13.4 18.4L11.4 23.4L12.8 31.6M19.4 17L21.4 11.4L18.6 3.6M22.6 21.8L28.6 20.2M11 13.6L12.6 7.6" {...line(m, 1)} /></>],
   ecusson_supersonique: ["#050817", "#2456B8", "#FFFFFF", "#F39A5B", (m, d) => <><path d="M16 4.8L17.5 11.4L18.2 15.2L25 23.4L17.9 22L17.3 24.4H14.7L14.1 22L7 23.4L13.8 15.2L14.5 11.4Z" fill={m} /><path d="M16 6V23.8" stroke={d} strokeWidth=".7" opacity=".6" /><path d="M5.8 28.2Q16 22.6 26.2 28.2" {...line(m, 1.3)} /></>],
-  ecusson_diamant: ["#0A1020", "#33456E", "#FFFFFF", "#9FC3EE", (m, d) => <><path d="M10.4 11.2H21.6L26.2 16.8L16 28.8L5.8 16.8Z" fill={m} /><path d="M5.8 16.8H26.2M12.4 16.8L16 28.8L19.6 16.8M10.4 11.2L12.4 16.8L16 11.2L19.6 16.8L21.6 11.2" fill="none" stroke={d} strokeWidth=".7" strokeLinejoin="round" opacity=".7" /></>],
 };
 const WING = "M29.6 9C35 6.4 41 5.6 49 6.2C46.6 8.6 44.6 9.8 42 10.6C43.8 10.8 45 11.2 46 12C43 14.2 40.4 15.2 37.4 15.6C39 15.8 40 16.2 40.8 17C37 19.6 33.2 20.2 29.4 20Z";
 

@@ -10,12 +10,12 @@ const file = Object.fromEntries(Object.entries(FILES).map(([path, address]) => [
 const GROUND: Record<string, string> = {
   fond_ciel: "#A99EA4", fond_brume: "#8B9493", fond_couchant: "#734343", fond_desert: "#B88461", fond_radar: "#0D2C2A", fond_ocean: "#5C6A74",
   fond_nuit: "#252A40", fond_sommets: "#6B607B", fond_lune: "#4D5D7A", fond_ville: "#3E3A53", fond_piste: "#262328", fond_cockpit: "#41363F",
-  fond_orage: "#4E4D64", fond_turbine: "#263248", fond_aurore: "#27696D", fond_or: "#3A2E1D",
+  fond_orage: "#4E4D64", fond_turbine: "#263248", fond_aurore: "#27696D", fond_canyon: "#7A4A45", fond_or: "#3A2E1D",
   fond_nouvel_an: "#35303D", fond_valentin: "#391F36", fond_printemps: "#8F778B", fond_ete: "#7E6D6B", fond_tricolore: "#836A72",
   fond_automne: "#776153", fond_halloween: "#302E31", fond_noel: "#232A3F", fond_paques: "#706662",
   fond_volcan: "#704028", fond_eclipse: "#60535C", fond_orbite: "#282F41", fond_anniversaire: "#605886", fond_comete: "#4E4D5E", fond_banquise: "#7F7993",
   fond_hublot: "#A49099", fond_escale: "#212328", fond_finale: "#201828", fond_horizon: "#363C48", fond_tour: "#2E2246", fond_routes: "#131B2B",
-  fond_obsidienne: "#211F21", fond_supersonique: "#2D2D3F", fond_diamant: "#171920",
+  fond_obsidienne: "#211F21", fond_supersonique: "#2D2D3F",
 };
 /** Layers, in the order of the files « _1 », « _2 »…: class, then the time of one turn when it is not the usual one. */
 const LAYERS: Record<string, [string, number?][]> = {
@@ -27,6 +27,8 @@ const LAYERS: Record<string, [string, number?][]> = {
   fond_orage: [["sb-storm"]],
   fond_turbine: [["sb-spin"], [""]],
   fond_aurore: [["sb-a", 16], ["sb-b", 16]],
+  fond_radar: [["sb-tick"], ["sb-tock"], ["sb-sweep"]],
+  fond_canyon: [["sb-a", 26], ["sb-b", 26]],
   fond_or: [["sb-a"], ["sb-b"], ["sb-twinkle"]],
   fond_volcan: [["sb-pulse"], ["sb-rise", 14], ["sb-rise sb-half", 14]],
   fond_eclipse: [["sb-a", 13], ["sb-b", 13]],
@@ -38,8 +40,7 @@ const LAYERS: Record<string, [string, number?][]> = {
   fond_tour: [["sb-twinkle"], ["sb-pulse"]],
   fond_routes: [["sb-a", 7], ["sb-b", 7]],
   fond_obsidienne: [["sb-a"], ["sb-b"]],
-  fond_supersonique: [["sb-fly sb-flame"], ["sb-fly"]],
-  fond_diamant: [["sb-a", 8], ["sb-b", 8], ["sb-twinkle"]],
+  fond_supersonique: [["sb-cross sb-flame"], ["sb-cross"]],
 };
 export const movingBanners = Object.keys(LAYERS);
 

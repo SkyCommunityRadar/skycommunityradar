@@ -19,5 +19,5 @@ void main(){vec2 u=(gl_FragCoord.xy-.5*R)/R.y;float hz=.085;vec3 c=mix(vec3(.17,
  fin(c*.95,u);}`.replace('vec2 vor','float px0(){return 1.2/R.y;}\nvec2 vor'),
 });
 Object.assign(OVER,{
- fond_volcan(c){lighter(c,()=>{glow(c,X(.45),Y(.268),150,'255,110,40',.42)});lighter(c,()=>glow(c,X(-.67),Y(.2935),8,'255,245,230',.9))},
+ fond_volcan(c){lighter(c,()=>{glow(c,X(.45),Y(.268),150,'255,110,40',.42)});plane(c,-.72,.245,56,.05,'#120605')},
 });

@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, Lock } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { credits } from "@/components/Style";
+import { Coin, credits } from "@/components/Style";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { apiPost } from "@/lib/api";
@@ -14,6 +14,9 @@ import type { EuroOrder, EuroProduct, Euros } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const PANEL = "rounded-xl border border-border bg-card";
+// the picture of each pack (tools/bannieres/packs.js), under the key of the server (lib/premium)
+const FILES = import.meta.glob<string>("@/assets/packs/*.webp", { eager: true, query: "?url", import: "default" });
+const picture = Object.fromEntries(Object.entries(FILES).map(([path, address]) => [path.slice(path.lastIndexOf("/") + 1, -5), address]));
 
 export const euros = (cents: number) => (cents / 100).toLocaleString(locale(), { style: "currency", currency: "EUR" });
 /** « soit 0,64 € »: what a price in credits is worth, when credits can be bought. */
@@ -98,21 +101,26 @@ export function Packs({ euro, kind, title, text, locked = [] }: { locked?: strin
   const [chosen, setChosen] = useState<EuroProduct | null>(null);
   const rows = euro.products.filter((p) => p.kind === kind);
   if (!rows.length) return null;
-  const base = rows[0].credits / rows[0].cents;
+  const rate = (p: EuroProduct) => p.credits / p.cents, best = rows.reduce((a, p) => (rate(p) > rate(a) ? p : a));
   return (
-    <section className={cn(PANEL, "p-4 sm:p-5")} data-testid={`euro-packs-${kind}`}>
-      <h2 className="font-semibold">{title}</h2>
-      <p className="mb-4 text-sm text-muted-foreground">{text}</p>
+    <section className="space-y-3" data-testid={`euro-packs-${kind}`}>
+      <div><h2 className="text-lg font-bold tracking-tight">{title}</h2><p className="text-sm text-muted-foreground">{text}</p></div>
       <ul className={cn("grid gap-2 sm:gap-3", kind === "company" ? "sm:grid-cols-3" : "grid-cols-2 lg:grid-cols-4")}>
         {rows.map((p) => {
-          const more = Math.round((p.credits / p.cents / base - 1) * 100);
+          const more = Math.round((rate(p) / rate(rows[0]) - 1) * 100), top = p === best && more > 0;
           return (
-            <li key={p.key} className="flex min-w-0 flex-col rounded-lg border border-border bg-background/40 p-3 sm:p-4">
-              <span className="text-xs font-semibold text-muted-foreground">{trServer(p.name)}</span>
-              <span className="mt-1 font-mono text-xl font-bold leading-tight text-amber-200 sm:text-2xl">{p.credits.toLocaleString(locale())}</span>
-              <span className="text-xs text-muted-foreground">{tr("crédits")}</span>
-              <span className="mb-3 mt-1.5 min-h-4 text-xs text-emerald-300">{more > 0 ? tr("{0} % de crédits en plus", [more]) : ""}</span>
-              <Button variant="outline" className="mt-auto w-full font-mono font-bold" onClick={() => setChosen(p)} data-testid={`euro-buy-${p.key}`}>{euros(p.cents)}</Button>
+            <li key={p.key} className={cn("flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card transition-colors duration-150", top ? "border-amber-300/70" : "border-border hover:border-[color:var(--sc-accent)]/60")} data-testid={`euro-pack-${p.key}`}>
+              <div className="relative aspect-[2/1] bg-[#1B2740]">
+                <img src={picture[p.key]} alt="" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
+                <span className="absolute inset-x-0 bottom-0 h-[30%] bg-gradient-to-t from-card to-transparent" />
+                {more > 0 && <span className={cn("absolute right-2 top-2 rounded-md px-1.5 py-0.5 font-mono text-xs font-bold", top ? "bg-amber-300 text-amber-950" : "bg-emerald-300 text-emerald-950")}><span aria-hidden="true">+{more} %</span><span className="sr-only">{tr("{0} % de crédits en plus", [more])}</span></span>}
+              </div>
+              <div className="relative -mt-1 flex flex-1 flex-col px-3 pb-3 sm:px-4 sm:pb-4">
+                <h3 className="text-sm font-bold [text-shadow:0_1px_6px_#000] sm:text-base">{trServer(p.name)}</h3>
+                <p className="mt-2 flex items-center gap-1.5 font-mono text-xl font-bold leading-none text-amber-200 sm:gap-2 sm:text-2xl"><Coin className="h-5 w-5 text-xs sm:h-6 sm:w-6 sm:text-sm" />{p.credits.toLocaleString(locale())}<span className="sr-only">{tr("crédits")}</span></p>
+                <p className="mb-3 mt-2 text-xs text-muted-foreground">{tr("{0} crédits pour 1 €", [Math.round(rate(p) * 100).toLocaleString(locale())])}{top && <span className="block font-semibold text-amber-300">{tr("Le plus avantageux")}</span>}</p>
+                <Button className="mt-auto w-full font-mono text-base font-bold" variant={top ? "default" : "outline"} onClick={() => setChosen(p)} data-testid={`euro-buy-${p.key}`}>{euros(p.cents)}</Button>
+              </div>
             </li>
           );
         })}

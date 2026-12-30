@@ -23,7 +23,7 @@ PARIS = ZoneInfo("Europe/Paris")
 # Level asked to buy: 0 everyone, 1 and 2 as below, as a pilot OR as a controller. (title of the pilot, level of the controller)
 STEPS = [None, ("Pilote confirmé", 2), ("Commandant", 3)]
 # Level to begin with, by collection (the Créateur changes it: lib/economy); the seasons are for everyone.
-STEP = {"sommets": 1, "lune": 1, "ville": 1, "piste": 1, "cockpit": 1, "orage": 1, "finale": 1, "horizon": 1, "tour": 1, "routes": 2, "turbine": 2, "aurore": 2, "or": 2, "volcan": 1, "eclipse": 1, "orbite": 1, "comete": 1, "banquise": 1}
+STEP = {"sommets": 1, "lune": 1, "ville": 1, "piste": 1, "cockpit": 1, "orage": 1, "finale": 1, "horizon": 1, "radar": 1, "routes": 2, "turbine": 2, "canyon": 2, "or": 2, "volcan": 1, "eclipse": 1, "orbite": 1, "comete": 1, "banquise": 1}
 NEWS_DAYS = 7  # how long the bell tells that a collection has arrived
 _SEASON, _LIMITED = (900, 1_200, 1_900, 3_000), (1_800, 2_500, 4_000, 6_500)
 
@@ -37,8 +37,8 @@ _C = [
      ("ecusson_couchant", "Écusson soleil", 400), ("nom_corail", "Corail", 500), ("cadre_corail", "Cadre corail", 800), ("fond_couchant", "Coucher de soleil", 1_200)),
     ("desert", "fixe", "Désert", "Les dunes à perte de vue, sous le soleil.", None,
      ("ecusson_desert", "Écusson dune", 450), ("nom_desert", "Sable", 600), ("cadre_desert", "Cadre sable", 950), ("fond_desert", "Mer de dunes", 1_400)),
-    ("radar", "fixe", "Radar", "L'écran du contrôleur, avec ses avions.", None,
-     ("ecusson_radar", "Écusson radar", 500), ("nom_emeraude", "Émeraude", 700), ("cadre_radar", "Cadre radar", 1_100), ("fond_radar", "Écran radar", 1_700)),
+    ("tour", "fixe", "Tour de contrôle", "La vigie allumée, sa voix porte jusqu'au dernier avion.", None,
+     ("ecusson_tour", "Écusson tour", 500), ("nom_tour", "Vigie", 700), ("cadre_tour", "Cadre vigie", 1_100), ("fond_tour", "Heure bleue à la tour", 1_700)),
     ("hublot", "fixe", "Côté hublot", "L'aile au-dessus des nuages, à la bonne place.", None,
      ("ecusson_hublot", "Écusson hublot", 550), ("nom_hublot", "Aube rosée", 750), ("cadre_hublot", "Cadre hublot", 1_200), ("fond_hublot", "Place fenêtre", 1_900)),
     ("ocean", "fixe", "Grand large", "Rien que l'océan, jusqu'à l'horizon.", None,
@@ -61,16 +61,16 @@ _C = [
      ("ecusson_horizon", "Écusson horizon", 2_150), ("nom_horizon", "Ciel et terre", 2_850), ("cadre_horizon", "Cadre d'inclinaison", 4_600), ("fond_horizon", "Écran de pilotage", 6_800)),
     ("cockpit", "fixe", "Poste de pilotage", "L'aube au-dessus des nuages, vue du cockpit.", None,
      ("ecusson_cockpit", "Écusson horizon", 2_400), ("nom_cockpit", "Instruments", 3_200), ("cadre_cockpit", "Cadre compas", 5_200), ("fond_cockpit", "Aube en croisière", 7_700)),
-    ("tour", "fixe", "Tour de contrôle", "La vigie allumée, sa voix porte jusqu'au dernier avion.", None,
-     ("ecusson_tour", "Écusson tour", 2_700), ("nom_tour", "Vigie", 3_600), ("cadre_tour", "Cadre vigie", 5_800), ("fond_tour", "Heure bleue à la tour", 8_600)),
+    ("radar", "fixe", "Radar", "Le balayage tourne, les avions avancent.", None,
+     ("ecusson_radar", "Écusson radar", 2_700), ("nom_emeraude", "Émeraude", 3_600), ("cadre_radar", "Cadre radar", 5_800), ("fond_radar", "Écran radar", 8_600)),
     ("orage", "fixe", "Orage", "La foudre au loin, l'avion la contourne.", None,
      ("ecusson_orage", "Écusson éclair", 3_000), ("nom_orage", "Foudre", 4_000), ("cadre_orage", "Cadre foudre", 6_500), ("fond_orage", "Ciel d'orage", 9_500)),
     ("turbine", "fixe", "Réacteur", "La soufflante tourne, face à vous.", None,
      ("ecusson_turbine", "Écusson soufflante", 4_000), ("nom_turbine", "Titane", 5_200), ("cadre_turbine", "Cadre soufflante", 8_300), ("fond_turbine", "Soufflante", 12_500)),
     ("routes", "fixe", "Routes du ciel", "Le monde la nuit, dessiné par ses aéroports.", None,
      ("ecusson_routes", "Écusson planisphère", 4_500), ("nom_routes", "Grand cercle", 5_850), ("cadre_routes", "Cadre des routes", 9_400), ("fond_routes", "Carte des routes", 14_250)),
-    ("aurore", "fixe", "Aurore boréale", "Les rideaux de lumière du Grand Nord.", None,
-     ("ecusson_aurore", "Écusson aurore", 5_000), ("nom_aurore", "Aurore", 6_500), ("cadre_aurore", "Cadre aurore", 10_500), ("fond_aurore", "Aurore boréale", 16_000)),
+    ("canyon", "fixe", "Canyon", "Le soleil quitte les falaises, puis la nuit s'allume.", None,
+     ("ecusson_canyon", "Écusson falaise", 5_000), ("nom_canyon", "Terre rouge", 6_500), ("cadre_canyon", "Cadre des falaises", 10_500), ("fond_canyon", "Grand canyon", 16_000)),
     ("or", "fixe", "Première classe", "Tout en or. Le sommet de la boutique.", None,
      ("ecusson_or", "Ailes d'or", 9_000), ("nom_or", "Or", 12_000), ("cadre_or", "Cadre or", 18_000), ("fond_or", "Première classe", 30_000)),
     # seasons, in the order of the year
@@ -121,8 +121,8 @@ _E = [
      ("ecusson_obsidienne", "Écusson fêlure"), ("nom_obsidienne", "Or rose"), ("cadre_obsidienne", "Cadre obsidienne"), ("fond_obsidienne", "Pierre et or rose")),
     ("supersonique", "Supersonique", "Mach 2 au bord de l'espace, postcombustion allumée.",
      ("ecusson_supersonique", "Écusson delta"), ("nom_supersonique", "Mach 2"), ("cadre_supersonique", "Cadre supersonique"), ("fond_supersonique", "Au bord de l'espace")),
-    ("diamant", "Diamant", "Taille brillant, et la lumière qui s'y brise.",
-     ("ecusson_diamant", "Écusson diamant"), ("nom_diamant", "Éclat"), ("cadre_diamant", "Cadre serti"), ("fond_diamant", "Lumière brisée")),
+    ("aurore", "Aurore boréale", "Les rideaux de lumière du Grand Nord.",  # paid in credits until December 2026: whoever has a piece keeps it
+     ("ecusson_aurore", "Écusson aurore"), ("nom_aurore", "Aurore"), ("cadre_aurore", "Cadre aurore"), ("fond_aurore", "Aurore boréale")),
 ]
 PRESTIGE: list[dict] = [{"key": k, "group": "prestige", "name": n, "text": t, "period": None, "shelf": None} for k, n, t, *_ in _E]
 PRESTIGE_ITEMS: list[tuple[str, str, str, int, str]] = [(p[0], kind, p[1], 0, k) for k, _, _, *pieces in _E for kind, p in zip(KINDS, pieces)]
