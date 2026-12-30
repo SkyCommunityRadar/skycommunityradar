@@ -157,7 +157,7 @@ function View({ user }: { user: User }) {
         <>
           {d.euro.open && (
             <div className="space-y-2.5">
-              <Packs euro={d.euro} kind="credits" locked={d.collections.filter((c) => c.locked).map((c) => c.name)} title={tr("Packs de crédits")} text={tr("Pour aller plus vite.")} />
+              <Packs euro={d.euro} kind="credits" locked={d.collections.filter((c) => c.locked).map((c) => c.name)} title={tr("Packs de crédits")} />
               {d.euro.company && <p className="text-xs text-muted-foreground">{tr("Pour la caisse de {0}, les packs sont dans Compagnies, onglet Argent.", [d.euro.company])}</p>}
               <EuroNote euro={d.euro} />
             </div>

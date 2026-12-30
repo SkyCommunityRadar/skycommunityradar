@@ -97,14 +97,14 @@ export function Checkout({ product: p, onClose, children }: { product: EuroProdu
 }
 
 /** Credits for euros, for the member or for the company. `locked`: the collections that ask for a level the member does not have, told before paying. */
-export function Packs({ euro, kind, title, text, locked = [] }: { locked?: string[]; euro: Euros; kind: "credits" | "company"; title: string; text: string }) {
+export function Packs({ euro, kind, title, text, locked = [] }: { locked?: string[]; euro: Euros; kind: "credits" | "company"; title: string; text?: string }) {
   const [chosen, setChosen] = useState<EuroProduct | null>(null);
   const rows = euro.products.filter((p) => p.kind === kind);
   if (!rows.length) return null;
   const rate = (p: EuroProduct) => p.credits / p.cents, best = rows.reduce((a, p) => (rate(p) > rate(a) ? p : a));
   return (
     <section className="space-y-3" data-testid={`euro-packs-${kind}`}>
-      <div><h2 className="text-lg font-bold tracking-tight">{title}</h2><p className="text-sm text-muted-foreground">{text}</p></div>
+      <div><h2 className="text-lg font-bold tracking-tight">{title}</h2>{text && <p className="text-sm text-muted-foreground">{text}</p>}</div>
       <ul className={cn("grid gap-2 sm:gap-3", kind === "company" ? "sm:grid-cols-3" : "grid-cols-2 lg:grid-cols-4")}>
         {rows.map((p) => {
           const more = Math.round((rate(p) / rate(rows[0]) - 1) * 100), top = p === best && more > 0;
