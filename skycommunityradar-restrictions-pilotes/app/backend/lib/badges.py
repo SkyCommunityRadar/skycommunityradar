@@ -8,7 +8,8 @@ import uuid
 from datetime import datetime, timedelta
 
 from lib import economy, shop
-from lib.atc_levels import controlled_ids
+from lib.atc_levels import controlled_ids, settings as atc_settings
+from lib.control import airport_coords
 from lib.db import db, world
 from lib.engine import aware, utcnow
 from lib.hours import PROJECTION, controlled_hours, counted_hours, counts, earns, running_atc
@@ -35,6 +36,15 @@ CATALOGUE: list[tuple[str, str, str, str, int]] = [
     ("maitre_ciel", "atc", "Maître du ciel", "Contrôler 100 vols", 100),
     ("fidele", "atc", "Fidèle au poste", "Passer 25 heures en contrôle", 25),
     ("polyvalent", "atc", "Sur tous les fronts", "Ouvrir un sol, une tour, une approche et un centre", 4),
+    ("anglais", "atc", "English only", "Tenir une fréquence uniquement en anglais", 1),
+    ("accent", "atc", "Comme un local", "Tenir une fréquence en anglais dans un pays anglophone", 1),
+    ("frontieres", "atc", "Sans frontières", "Tenir une fréquence dans 5 pays", 5),
+    ("continents", "atc", "Les sept continents", "Tenir une fréquence sur les 7 continents", 7),
+    ("cour_grands", "atc", "Dans la cour des grands", "Tenir une fréquence sur un grand aéroport", 1),
+    ("veilleur", "atc", "Veilleur de nuit", "Tenir une fréquence entre 22 h et 5 h UTC", 1),
+    ("habitue", "atc", "Pilier de la fréquence", "Tenir 50 fois une fréquence", 50),
+    ("remise_gaz_atc", "atc", "On recommence", "Contrôler une remise de gaz", 1),
+    ("heure_pointe", "atc", "Heure de pointe", "Contrôler 8 vols en une seule session", 8),
     ("apprecie", "tous", "Très apprécié", "Garder 4,5/5 ou plus avec au moins 5 avis", 5),
     ("bon_conseil", "tous", "Bon conseil", "Donner 10 avis publiés", 10),
     ("premiere_mission", "compagnie", "Première mission", "Terminer un vol pour une compagnie", 1),
@@ -78,6 +88,47 @@ def country(icao: str) -> str | None:
     return _TWO_LETTERS.get(p, p)
 
 
+ENGLISH = {"EG", "EI", "US", "CA", "AU", "NZ", "FA", "MK", "MY", "TB"}  # United Kingdom, Ireland, United States, Canada, Australia, New Zealand, South Africa, Jamaica, Bahamas, Barbados
+_EUROPE = {"BI", "BK", "UK", "UL", "UM", "UR", "UU", "UW"}  # the other B are Greenland, the other U are in Asia
+_ISTANBUL = {"LTBA", "LTFM"}
+
+
+def continent(icao: str) -> str | None:
+    """One of the seven: AF, AN, AS, EU, NA, OC, SA. The codes of the bases in Antarctica are those of other countries: their latitude tells."""
+    c = (icao or "").upper()
+    if not re.fullmatch(r"[A-Z]{4}", c):
+        return None
+    where = airport_coords(c)
+    if where and where[0] < -60:
+        return "AN"
+    p = c[:2]
+    if c[0] in "BU":
+        return "EU" if p in _EUROPE else "NA" if c[0] == "B" else "AS"
+    if c[0] == "P":
+        return "NA" if p in ("PA", "PF", "PO", "PP") else "OC"
+    if c[0] == "L":
+        return "AS" if p in ("LL", "LV", "LT") and c not in _ISTANBUL else "EU"
+    return next((name for name, letters in {"EU": "E", "AF": "DFGH", "AS": "ORVWZ", "NA": "CKMT", "SA": "S", "OC": "ANY"}.items() if c[0] in letters), None)
+
+
+async def held(user_id: str) -> dict[str, int]:
+    """Progress of the badges « Tenir une fréquence »: the sessions of at least 1 hour with an aircraft of somebody else
+    (lib/atc_levels). The language is the one chosen at the opening, written down since 30/12/2026."""
+    rows = await db.atc_sessions.find({"user_id": user_id}, {"_id": 0}).to_list(5000)
+    big = (await atc_settings())["big"] if rows else set()
+    places = [(r, r["callsign"].split("_")[0]) for r in rows]
+    english = [icao for r, icao in places if set(re.findall(r"[A-Z]{2}", r.get("languages") or "")) == {"EN"}]
+    return {
+        "anglais": len(english),
+        "accent": sum(1 for icao in english if country(icao) in ENGLISH and continent(icao) != "AN"),
+        "frontieres": len({c for _, icao in places if (c := country(icao))}),
+        "continents": len({c for _, icao in places if (c := continent(icao))}),
+        "cour_grands": sum(1 for r, icao in places if icao in big and not r["callsign"].endswith("_CTR")),
+        "veilleur": sum(1 for r, _ in places if any(h >= 22 or h < 5 for h in (aware(r["start"]).hour, aware(r["end"]).hour))),
+        "habitue": len(rows),
+    }
+
+
 async def progress(u: dict) -> tuple[dict[str, int], dict[str, int]]:
     """How far the member is for each badge, and for the credits of those that depend on flights."""
     uid = u["id"]
@@ -98,6 +149,9 @@ async def progress(u: dict) -> tuple[dict[str, int], dict[str, int]]:
     kinds = set()
     async for e in db.events.find({"actor_id": uid, "label": "Ouverture de position ATC"}, {"_id": 0, "details": 1}):
         kinds.add(((e.get("details") or "").split(" ")[0]).rsplit("_", 1)[-1])
+    rounds = set(await db.flights.distinct("id", {"go_around_atc": uid}))
+    rounds |= set(await db.events.distinct("flight_id", {"actor_id": uid, "actor_role": "atc", "label": "Remise de gaz"}))  # before it was written on the flight
+    paid_flights = [len(r.get("flights") or []) async for r in db.company_money.find({"user_id": uid, "kind": "controle"}, {"_id": 0, "flights": 1})]
     ratings = [r["rating"] async for r in db.reviews.find({"target_id": uid, "status": "accepted"}, {"_id": 0, "rating": 1})]
     n = len(flights)
     hours: dict[str, float] = {}  # flown for each company
@@ -130,7 +184,8 @@ async def progress(u: dict) -> tuple[dict[str, int], dict[str, int]]:
         "remise_gaz": len(await db.events.distinct("flight_id", {"flight_id": {"$in": ids}, "label": "Remise de gaz"})) if ids else 0,
         "premier_contact": len(controlled), "aiguilleur": len(controlled), "maitre_ciel": len(controlled),
         "fidele": int((float(u.get("atc_seconds") or 0) + (await running_atc(uid)).get(uid, 0)) // 3600),
-        "polyvalent": len(kinds & ATC_KINDS),
+        "polyvalent": len(kinds & ATC_KINDS), **await held(uid),
+        "remise_gaz_atc": len(rounds & controlled), "heure_pointe": max(paid_flights, default=0),
         "apprecie": min(len(ratings), 5 if ratings and sum(ratings) / len(ratings) >= 4.5 else 4),
         "bon_conseil": await db.reviews.count_documents({"author_id": uid, "status": "accepted"}),
     }, credit
@@ -179,6 +234,7 @@ async def sweep(since: datetime, everyone: bool) -> None:
         ids |= {f["pilot_id"], *(f.get("controllers") or [])}
     async for r in db.reviews.find({"status": "accepted", "decided_at": {"$gte": since}}, {"_id": 0, "author_id": 1, "target_id": 1}):
         ids |= {r["author_id"], r["target_id"]}
+    ids |= set(await db.atc_sessions.distinct("user_id", {"end": {"$gte": since}}))  # a frequency has just closed
     if everyone:
         ids |= set(await db.atc_positions.distinct("user_id", {}))
         ids |= {u["id"] async for u in db.users.find({"badges": {"$exists": False}}, {"_id": 0, "id": 1}).limit(50)}

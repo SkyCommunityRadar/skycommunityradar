@@ -473,3 +473,10 @@ Le site reste en « Version 2.0 ».
 
 - **Crédits des badges remis** : la remise à zéro avait aussi effacé les crédits reçus grâce aux badges. Au prochain démarrage du serveur, chaque membre qui avait déjà été payé pour un badge reçoit de nouveau ses crédits, au tarif actuel. C'est fait une seule fois, sans rien enlever à ce qui a été gagné depuis, et noté dans l'historique des crédits de chacun. Les caisses des compagnies ne changent pas.
 - **Solde sur les profils** : le Créateur voit le solde de crédits de chaque membre en haut de son profil. Les autres membres et les administrateurs ne le voient pas à cet endroit.
+
+## Nouveaux badges pour les contrôleurs (30 décembre 2026)
+
+- **9 badges de plus, 14 en tout** : English only, Comme un local (en anglais dans un pays anglophone), Sans frontières (5 pays), Les sept continents, Dans la cour des grands (un grand aéroport), Veilleur de nuit, Pilier de la fréquence (50 fois), On recommence (contrôler une remise de gaz), Heure de pointe (8 vols en une session).
+- **« Tenir une fréquence »** : au moins 1 heure, avec au moins un avion d'un autre membre. Ouvrir puis fermer ne suffit pas.
+- **Ce qui est déjà fait compte** pour les pays, les continents, les grands aéroports, la nuit et les 50 fois. La langue et le nombre de vols par session comptent à partir de cette version. La langue est celle choisie à l'ouverture de la fréquence.
+- **Crédits, une seule fois** : Sept continents 1 200, Pilier de la fréquence 500, Sans frontières 300, Heure de pointe 300, Cour des grands 100, On recommence 100. Les trois autres n'en donnent pas. Le Créateur peut changer les montants dans « Régler les crédits ».

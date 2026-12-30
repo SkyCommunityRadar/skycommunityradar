@@ -81,7 +81,7 @@ async def add_session(doc: dict, end: datetime) -> None:
     if world() is not None or end - start < SESSION_MIN:
         return
     if await had_traffic(doc):
-        new = await _keep_session(doc["user_id"], doc["callsign"], start, end)
+        new = await _keep_session(doc["user_id"], doc["callsign"], start, end, doc.get("languages"))
         user = await real_db.users.find_one({"id": doc["user_id"]}, {"_id": 0, "password_hash": 0})
         if not user:
             return
@@ -117,9 +117,9 @@ async def notifications(user: dict) -> list[dict]:
     return out
 
 
-async def _keep_session(user_id: str, callsign: str, start: datetime, end: datetime) -> bool:
+async def _keep_session(user_id: str, callsign: str, start: datetime, end: datetime, languages: str | None = None) -> bool:
     """True when it is a new one."""
-    r = await real_db.atc_sessions.update_one({"user_id": user_id, "start": start}, {"$set": {"callsign": callsign, "end": end}}, upsert=True)
+    r = await real_db.atc_sessions.update_one({"user_id": user_id, "start": start}, {"$set": {"callsign": callsign, "end": end, **({"languages": languages} if languages else {})}}, upsert=True)
     return r.upserted_id is not None
 
 

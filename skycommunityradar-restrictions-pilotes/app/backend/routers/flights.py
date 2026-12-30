@@ -491,6 +491,8 @@ async def do_action(flight_id: str, body: ActionIn, user: dict = Depends(require
             f["taxi_in"] = None  # drawn again at the next landing
             go_around(f, now, body.circuit)  # from the aircraft's real position (enter_phase would move it to the STAR entry)
             f["phase"], f["takeoff_cleared"] = "approche", False
+            if r and r["user_id"] != f["pilot_id"]:  # badge of the controller (lib/badges)
+                f["go_around_atc"] = list(dict.fromkeys([*(f.get("go_around_atc") or []), r["user_id"]]))
         else:
             enter_phase(f, to, now)
         if to == "alignement" and body.action != "reprendre":
