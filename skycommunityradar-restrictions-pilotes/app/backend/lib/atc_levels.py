@@ -9,7 +9,7 @@ Exception: a beginner may open the tower or the ground of a big airport while a 
 What is not practised is forgotten: without a session, a controller goes down one level, then back to Débutant
 (`drop_days`, `drop_all_days`), and climbs back one level every BACK_SESSIONS sessions. An accepted absence protects the
 access (lib/activity), not the level. A level set by hand never goes down.
-A session = one frequency held at least 1 hour with at least one aircraft of somebody else: a single busy evening is
+A session = one frequency held at least 1 hour with at least one flight controlled (`counted`): a single busy evening is
 not enough to go up, and neither is opening and closing an empty frequency.
 The Responsable ATC and the administrators change the thresholds, the list of big airports, and the level of a member.
 They are not limited themselves. The takeover of a position (relève) is never refused, and training is free."""
@@ -78,25 +78,47 @@ async def had_traffic(doc: dict) -> bool:
     return bool(doc.get("traffic")) and await real_db.flights.find_one(_own_traffic(doc), {"_id": 1}) is not None
 
 
+async def own_flights(doc: dict) -> list[str]:
+    return await real_db.flights.distinct("id", _own_traffic(doc)) if doc.get("traffic") else []
+
+
+def any_controlled(flights: list[str], controlled: set[str]) -> bool:
+    return bool(controlled & set(flights))
+
+
 async def add_session(doc: dict, end: datetime) -> None:
-    """A frequency has just closed. Its aircraft are those this very controller had, not those of the one before them."""
+    """A frequency has just closed. Its aircraft are those this very controller had, not those of the one before them. The
+    session counts (`counted`) once one of these flights is really controlled, now or a little later (`part_done`)."""
     start = aware(doc.get("mine") or doc["opened_at"])
-    if world() is not None or end - start < SESSION_MIN:
+    if world() is not None or end - start < SESSION_MIN or not (flights := await own_flights(doc)):
         return
-    if await had_traffic(doc):
-        new = await _keep_session(doc["user_id"], doc["callsign"], start, end, doc.get("languages"),
-                                  await real_db.flights.distinct("id", _own_traffic(doc)))
-        user = await real_db.users.find_one({"id": doc["user_id"]}, {"_id": 0, "password_hash": 0})
-        if not user:
-            return
-        if not new:  # the same session, resumed after a lost connection
-            await real_db.users.update_one({"id": user["id"]}, {"$set": {"atc_practice.last": end}})
-            return
+    key = {"user_id": doc["user_id"], "start": start}
+    before = await real_db.atc_sessions.find_one(key, {"_id": 0, "counted": 1})
+    await _keep_session(doc["user_id"], doc["callsign"], start, end, doc.get("languages"), flights)
+    if before and before.get("counted", True):  # the same session, resumed after a lost connection
+        await real_db.users.update_one({"id": doc["user_id"]}, {"$set": {"atc_practice.last": end}})
+    elif any_controlled(flights, await controlled_ids(doc["user_id"])):
+        await _practised(doc["user_id"], start, end)
+    else:
+        await real_db.atc_sessions.update_one(key, {"$set": {"counted": False}})
+
+
+async def part_done(flight_id: str, user_id: str) -> None:
+    """A flight finished after the closing of the frequency: its session counts from now on."""
+    async for r in real_db.atc_sessions.find({"user_id": user_id, "flights": flight_id, "counted": False}, {"_id": 0}):
+        await _practised(user_id, aware(r["start"]), aware(r["end"]))
+
+
+async def _practised(user_id: str, start: datetime, end: datetime) -> None:
+    """One more session: the level lost for lack of practice may come back."""
+    user = await real_db.users.find_one({"id": user_id}, {"_id": 0, "password_hash": 0})
+    if user:
         lv = await level_of(user, now=start)  # the absence ended when this session started
         lost, back = lv["lost"], lv["back"] + 1
         if lost and back >= BACK_SESSIONS:
             lost, back = lost - 1, 0
-        await real_db.users.update_one({"id": user["id"]}, {"$set": {"atc_practice": {"last": end, "lost": lost, "back": back if lost else 0}}})
+        await real_db.users.update_one({"id": user_id}, {"$set": {"atc_practice": {"last": end, "lost": lost, "back": back if lost else 0}}})
+    await real_db.atc_sessions.update_one({"user_id": user_id, "start": start}, {"$set": {"counted": True}})
 
 
 async def notifications(user: dict) -> list[dict]:
@@ -162,19 +184,30 @@ async def recount_sessions() -> None:
     await real_db.settings.update_one({"_id": "atc_sessions_from_journal"}, {"$set": {"at": utcnow(), "minutes": minutes}}, upsert=True)
 
 
-async def _everyone() -> tuple[dict[str, int], dict[str, list[int]]]:
-    """Same figures for all the members at once (follow-up page)."""
-    done = {f["id"]: f async for f in real_db.flights.find({"phase": "termine"}, {"_id": 0, "id": 1, "pilot_id": 1, "controllers": 1})}
+async def everyone_ids() -> dict[str, set[str]]:
+    """`controlled_ids` for all the members at once."""
     seen: dict[str, set[str]] = {}
-    for f in done.values():
-        for c in f.get("controllers") or []:
-            if c != f["pilot_id"]:
-                seen.setdefault(c, set()).add(f["id"])
+    old: dict[str, str] = {}  # finished flights from before the parts were recorded -> their pilot
+    async for f in real_db.flights.find({}, {"_id": 0, "id": 1, "pilot_id": 1, "phase": 1, "controllers": 1, "atc_done": 1, "atc_parts": 1, "returned_to_stand": 1}):
+        uids = set(f.get("atc_done") or [])
+        if f["phase"] in ("parking", "termine") and not f.get("returned_to_stand"):
+            uids |= {p["uid"] for p in f.get("atc_parts") or []}
+        if "atc_done" not in f and f["phase"] == "termine":
+            uids |= set(f.get("controllers") or [])
+            old[f["id"]] = f["pilot_id"]
+        for u in uids - {f["pilot_id"]}:
+            seen.setdefault(u, set()).add(f["id"])
     async for g in real_db.events.aggregate([{"$match": {"actor_role": "atc", "flight_id": {"$ne": None}}},
                                              {"$group": {"_id": {"a": "$actor_id", "f": "$flight_id"}}}]):
-        a, f = g["_id"].get("a"), done.get(g["_id"].get("f"))
-        if a and f and f["pilot_id"] != a:
-            seen.setdefault(a, set()).add(f["id"])
+        a, f = g["_id"].get("a"), g["_id"].get("f")
+        if a and f in old and old[f] != a:
+            seen.setdefault(a, set()).add(f)
+    return seen
+
+
+async def _everyone() -> tuple[dict[str, int], dict[str, list[int]]]:
+    """Same figures for all the members at once (follow-up page)."""
+    seen = await everyone_ids()
     notes: dict[str, list[int]] = {}
     async for r in real_db.reviews.find({"status": "accepted", "target_role": "atc"}, {"_id": 0, "target_id": 1, "rating": 1}):
         notes.setdefault(r["target_id"], []).append(r["rating"])
@@ -221,13 +254,13 @@ def _compute(user: dict, controlled: int, sessions: int, ratings: list[int], cfg
 
 async def level_of(user: dict, cfg: dict | None = None, now: datetime | None = None) -> dict:
     ratings = [r["rating"] async for r in real_db.reviews.find({"target_id": user["id"], "target_role": "atc", "status": "accepted"}, {"_id": 0, "rating": 1})]
-    sessions = await real_db.atc_sessions.count_documents({"user_id": user["id"]})
+    sessions = await real_db.atc_sessions.count_documents({"user_id": user["id"], "counted": {"$ne": False}})
     return _compute(user, len(await controlled_ids(user["id"])), sessions, ratings, cfg or await settings(), now)
 
 
 async def levels(users: list[dict]) -> dict[str, dict]:
     cfg, (controlled, notes) = await settings(), await _everyone()
-    held = {g["_id"]: g["n"] async for g in real_db.atc_sessions.aggregate([{"$group": {"_id": "$user_id", "n": {"$sum": 1}}}])}
+    held = {g["_id"]: g["n"] async for g in real_db.atc_sessions.aggregate([{"$match": {"counted": {"$ne": False}}}, {"$group": {"_id": "$user_id", "n": {"$sum": 1}}}])}
     return {u["id"]: _compute(u, controlled.get(u["id"], 0), held.get(u["id"], 0), notes.get(u["id"], []), cfg) for u in users}
 
 

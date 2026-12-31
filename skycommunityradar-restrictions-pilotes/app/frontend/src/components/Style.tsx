@@ -44,9 +44,12 @@ const NAMES: Record<string, CSSProperties> = {
   nom_horizon: text("linear-gradient(100deg,#6DB4F5,#FFFFFF 50%,#E0A264)"),
   nom_tour: text("linear-gradient(100deg,#6FEAD6,#FFFFFF 50%,#FF8A7A)"),
   nom_routes: flow("#FFC778", "#FFF3DA", "#8FD0FF", "#5C98FF", "#CFE6FF"),
+  nom_lavande: text("linear-gradient(100deg,#B48CF2,#F2E4FF 46%,#F2A7B4)"),
+  nom_roulage: text("linear-gradient(100deg,#FFC928,#FFF7D6 44%,#46E08C)"),
   nom_comete: flow("#7FB4FF", "#E8F4FF", "#FFFFFF", "#FFE3B8", "#A9CCFF"),
   nom_banquise: flow("#8FE3F2", "#FFFFFF", "#C9ECF7", "#6FB9DE", "#FFD9CF"),
   nom_nouvel_an: text("linear-gradient(100deg,#FCD34D,#FFF7DB 45%,#A5B4FC)"),
+  nom_hiver: text("linear-gradient(100deg,#8FC4F4,#FFFFFF 42%,#CFE2F8 62%,#FFD9C2)"),
   nom_valentin: text("linear-gradient(100deg,#FF7FA8,#FFD3E0 55%,#FF8FB3)"),
   nom_printemps: text("linear-gradient(100deg,#FFC2D6,#FFF1F5 45%,#A8DB90)"),
   nom_paques: text("linear-gradient(100deg,#FFD877,#FF9FB4 36%,#B9A2F0 66%,#7FD6D0)"),
@@ -66,7 +69,7 @@ const NAMES: Record<string, CSSProperties> = {
 export const nameStyle = (look?: Look | null): CSSProperties | undefined => (look?.name ? NAMES[look.name] : undefined);
 
 /** Pieces that move, to say so in the shop. */
-const MOVING = new Set(["orage", "aurore", "or", "volcan", "eclipse", "orbite", "anniversaire", "turbine", "comete", "banquise", "obsidienne", "supersonique", "canyon", "routes"].flatMap((k) => [`nom_${k}`, `cadre_${k}`]).concat("nom_emeraude", "cadre_radar", "cadre_tour", "cadre_nouvel_an", "cadre_valentin", "cadre_noel", ...movingBanners));
+const MOVING = new Set(["orage", "aurore", "or", "volcan", "eclipse", "orbite", "anniversaire", "turbine", "comete", "banquise", "obsidienne", "supersonique", "canyon", "routes"].flatMap((k) => [`nom_${k}`, `cadre_${k}`]).concat("nom_emeraude", "cadre_radar", "cadre_tour", "cadre_nouvel_an", "cadre_valentin", "cadre_noel", "cadre_hiver", "cadre_lavande", "cadre_roulage", ...movingBanners));
 export const moves = (key: string) => MOVING.has(key);
 
 /** Name of a member as they chose it, with their crest. */

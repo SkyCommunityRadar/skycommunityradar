@@ -14,12 +14,11 @@ from lib import activity, atc_levels, badges, companies, meetings
 from lib.bot import link, notify
 from lib.db import db, world
 from lib.discord_roles import access_of
-from lib.engine import ABANDON_S, ACTIVE, abandon_at, aware, utcnow, waiting_departure
+from lib.engine import ACTIVE, abandon_warned, aware, utcnow, waiting_departure
 
 log = logging.getLogger(__name__)
 
 SWEEP_S = float(os.environ.get("DM_SWEEP_SECONDS", "60"))
-WARN_AFTER_S = 5 * 60  # posé et immobile depuis 5 min -> avertissement avant l'annulation (20 min)
 # alertes des salons responsables recopiées en MP à chaque responsable concerné et aux administrateurs
 LEAD_KINDS = {"absence_demande": "📝 Demande d'absence à valider", "absence_frequente": "⚠️ Absences fréquentes",
               "activite_demande": "🔁 Demande de réactivation à valider", "activite_suspension": "📉 Membre suspendu",
@@ -80,7 +79,7 @@ async def _bell(u: dict) -> list[dict]:
                                        {"_id": 0, "id": 1, "callsign": 1, "abandoned_at": 1, "abandoned_dep": 1}):
             items.append({"id": f"abandoned-{f['id']}", "title": f"Vol {f['callsign']} annulé",
                           "body": "Resté au départ pendant 1 heure sans aucune action : le vol a été annulé." if f.get("abandoned_dep")
-                          else "Arrivé mais pas terminé, sans aucune action pendant 20 minutes : le vol a été annulé.",
+                          else "Arrivé mais pas terminé, sans aucune action pendant 10 minutes : le vol a été annulé.",
                           "at": f["abandoned_at"], "href": f"/flights/{f['id']}"})
 
     async def won_badges() -> None:
@@ -131,9 +130,9 @@ async def _atc_level(u: dict) -> None:
 async def _stopped_flights(members: dict[str, dict]) -> None:
     now = utcnow()
     async for f in db.flights.find({"phase": {"$in": ACTIVE}}, {"_id": 0}):
-        gone = abandon_at(f)
+        gone = abandon_warned(f, now)
         u = members.get(f.get("pilot_id"))
-        if not gone or not u or not (timedelta(0) < gone - now <= timedelta(seconds=ABANDON_S - WARN_AFTER_S)):
+        if not gone or not u or gone <= now:
             continue
         minutes = max(1, round((gone - now).total_seconds() / 60))
         state = ("Ton vol attend toujours au départ" if waiting_departure(f)

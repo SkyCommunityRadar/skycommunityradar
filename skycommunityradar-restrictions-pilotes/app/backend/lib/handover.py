@@ -18,8 +18,7 @@ from lib.control import AIRPORT_ORDER, ONLINE_S, airport_coords, tracon_area, zo
 from lib.db import db
 from lib.engine import aware, utcnow
 from lib.events import log_event
-from lib.hours import add_atc_time
-from lib import atc_levels, atc_pay, atc_week, discord_bot_client, early_close
+from lib import atc_levels, atc_pay, atc_time, atc_week, discord_bot_client, early_close
 
 HANDOVER_S = 120
 # after a restart of the site nobody has been able to give a sign of life: the open pages get this time to come back
@@ -85,9 +84,10 @@ async def close_positions(docs: list[dict], reason: str, actor: dict | None) -> 
         # hours of control: from the opening to the closing (connection lost: until the last sign of life)
         end = min(now, aware(d["last_seen"]) or now) if reason == "connexion" else now
         if not absent:
-            await add_atc_time(d["user_id"], d["opened_at"], end)
             excused = bool(RESTART_S) and end < _started_at  # the site itself was down
-            if p := await atc_pay.settle({**d, "excused": excused}, reason, actor, now, end):
+            early = await atc_pay.too_early({**d, "excused": excused}, reason, actor, now, end)
+            await atc_time.record(d, end, reason, early)
+            if p := await atc_pay.settle(d, reason, actor, now, early):
                 paid.append(p)
             await atc_levels.add_session(d, end)
             await atc_week.opened(d, end)
@@ -195,7 +195,7 @@ async def accept_handover(h: dict, automatic: bool) -> dict | None:
            "radius_nm": {"APP": 30.0, "TWR": 8.0, "GND": 3.0}.get(h["position"], 0.0), "fir_id": None,
            "tracon_id": tracon_id_for(h["airport"]) if h["position"] == "APP" else None,
            "languages": holder.get("languages"), "opened_at": now, "last_seen": now,
-           "since": holder.get("since") or holder["opened_at"], "traffic": holder.get("traffic") or [], "mine": now, **atc_pay.carried(holder)}
+           "since": holder.get("since") or holder["opened_at"], "traffic": holder.get("traffic") or [], "mine": now, "held": atc_time.start_of(holder), **atc_pay.carried(holder)}
     u = await db.users.find_one({"id": holder["user_id"]}, {"_id": 0, "id": 1, "display_name": 1, "discord_id": 1})
     actor = {"id": holder["user_id"], "display_name": holder["controller"], "role": "atc",
              "discord_id": (u or {}).get("discord_id")}

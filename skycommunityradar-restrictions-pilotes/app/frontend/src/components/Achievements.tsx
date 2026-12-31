@@ -126,7 +126,7 @@ export function BadgeWall({ badges, pilot, atc, company = false }: { badges: Bad
           </ul>
         </div>
         {sides.length > 1 && <Segmented stack value={only} onChange={setOnly} testId="badge-side" options={[{ id: "all" as const, label: tr("Tous") }, ...sides.map((s) => ({ id: s.id, label: tr(s.label), count: `${s.list.filter((b) => b.at).length}/${s.list.length}` }))]} />}
-        {shown.some((b) => b.reward) && <p className="max-w-prose text-xs text-muted-foreground">{tr("Les badges avec un montant rapportent des crédits, une seule fois. Seuls les vols terminés avec un contrôleur comptent pour ces crédits.")}</p>}
+        {shown.some((b) => b.reward) && <p className="max-w-prose text-xs text-muted-foreground">{tr("Seuls les vols contrôlés comptent. Les badges avec un montant rapportent des crédits, une seule fois.")}</p>}
       </header>
       {sides.filter((s) => only === "all" || s.id === only).map((s) => {
         const have = s.list.filter((b) => b.at).sort((x, y) => (y.at! > x.at! ? 1 : -1)), left = s.list.filter((b) => !b.at).sort((x, y) => y.value / y.goal - x.value / x.goal);

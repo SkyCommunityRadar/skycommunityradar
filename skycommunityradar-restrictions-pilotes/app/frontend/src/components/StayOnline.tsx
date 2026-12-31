@@ -65,8 +65,8 @@ export default function StayOnline({ atc }: { atc: boolean }) {
       duration: Infinity,
       position: "bottom-center", // over the map: the form to open the frequency again stays free
       description: `${tr("Le site n'a plus eu de signe de votre page pendant 10 minutes : ordinateur en veille, page fermée ou connexion coupée.")} ${
-        lost.reported ? tr("Le temps minimum n'était pas atteint et vous ne l'avez pas rouverte à temps : un signalement a été envoyé au Responsable ATC.")
-        : lost.before ? tr("Rouvrez-la avant {0} UTC : le temps minimum n'est pas atteint, un signalement sera envoyé sinon.", [hhmm(lost.before)])
+        lost.reported ? tr("Le temps minimum n'était pas atteint et vous ne l'avez pas rouverte à temps : la session ne compte pas (ni heures, ni points, ni crédits) et un signalement a été envoyé au Responsable ATC.")
+        : lost.before ? tr("Rouvrez-la avant {0} UTC : le temps minimum n'est pas atteint. Sinon, la session ne comptera pas (ni heures, ni points, ni crédits) et un signalement sera envoyé.", [hhmm(lost.before)])
         : tr("Si vous la rouvrez dans les 15 minutes, votre temps continue.")}`,
       onDismiss: () => localStorage.setItem(SEEN, key ?? ""),
     });

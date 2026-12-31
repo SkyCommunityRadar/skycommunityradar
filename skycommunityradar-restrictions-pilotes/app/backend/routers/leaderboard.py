@@ -4,12 +4,12 @@ from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from lib import rank_bonus, shop
+from lib import atc_time, rank_bonus, shop
 from lib.auth import current_user
 from lib.db import db, set_world, world
 from lib.discord_roles import access_of, held_roles
 from lib.engine import aware, utcnow
-from lib.hours import PROJECTION as HOURS_PROJECTION, counted_hours, counts, running_atc
+from lib.hours import PROJECTION as HOURS_PROJECTION, counted_hours, counts
 from models.schemas import Leaderboard, LeaderEntry
 from routers.common import avatar_url
 
@@ -64,7 +64,7 @@ async def leaderboard(user: dict = Depends(current_user)):
         if not counts(f):
             continue
         a = agg.setdefault(f["pilot_id"], {"hours": 0.0, "flights": 0, "days": set()})
-        a["hours"] += counted_hours(f)  # capped to the planned flight + margin (lib/hours)
+        a["hours"] += counted_hours(f)  # controlled flights only, capped to the planned flight + margin (lib/hours)
         a["flights"] += 1
         off = aware(f["block_off_at"] or f["block_on_at"])
         if off >= since:
@@ -73,7 +73,7 @@ async def leaderboard(user: dict = Depends(current_user)):
     async for r in db.reviews.find({"status": "accepted"}, {"_id": 0, "target_id": 1, "target_role": 1, "rating": 1}):
         ratings.setdefault(f"{r['target_role']}:{r['target_id']}", []).append(r["rating"])
     users = {u["id"]: u async for u in db.users.find({}, {"_id": 0, "id": 1, "display_name": 1, "discord_id": 1,
-                                                          "avatar": 1, "atc_seconds": 1, "access": 1,
+                                                          "avatar": 1, "access": 1,
                                                           "discord_roles": 1, "disabled": 1, "items": 1, "style": 1})}
 
     def row(uid: str, hours: float, flights: int, days: int, role: str) -> dict:
@@ -90,9 +90,9 @@ async def leaderboard(user: dict = Depends(current_user)):
         return not u.get("disabled") and (a[kind] or (a["admin"] and not a["pilote"] and not a["atc"]))
 
     pilots = [row(uid, a["hours"], a["flights"], len(a["days"]), "pilote") for uid, a in agg.items()]
-    running = await running_atc()
-    atc = [row(uid, s / 3600, 0, 0, "atc") for uid, u in users.items()
-           if (s := (u.get("atc_seconds") or 0) + running.get(uid, 0)) > 0 or member(u, "atc")]
+    held = await atc_time.ranking(since)  # sessions that controlled a flight only: the same rule, and the same points
+    atc = [row(uid, a["hours"], a["flights"], a["days"], "atc") for uid, u in users.items()
+           if (a := held.get(uid) or {"hours": 0.0, "flights": 0, "days": 0}) and (a["hours"] or a["flights"] or member(u, "atc"))]
     pilots += [row(uid, 0, 0, 0, "pilote") for uid, u in users.items() if uid not in agg and member(u, "pilote")]
     return Leaderboard(pilots=_rank(pilots), atc=_rank(atc, LEVELS_ATC))
 

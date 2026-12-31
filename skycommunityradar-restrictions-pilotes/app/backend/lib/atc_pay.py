@@ -2,8 +2,8 @@
 
 - Time: every hour with at least one aircraft of somebody else really under control, by level (lib/atc_levels). The same
   seconds as those that pay the pilot (lib/control): nothing at the stand, nothing for a frozen or paused aircraft, 20 minutes
-  on the ground at most per flight. Several aircraft or several positions at once are still one single hour.
-- Flights: a fixed amount for each flight whose part is finished (lib/atc_credit), had under control for at least FLIGHT_MIN_S,
+  on the ground at most per flight for each controller. Several aircraft or several positions at once are still one single hour.
+- Flights: a fixed amount for each flight whose part is finished (lib/atc_credit: the same « vol contrôlé » as for the levels and the badges),
   and PER_PILOT flights of the same pilot at most in one session: a friend going round and round brings nothing more.
 - Beyond a number of hours in the week, the time (not the flights) is paid less: lib/economy.worth.
 - Paid when the frequency closes. A frequency closed by its controller before its minimum time (lib/early_close) pays nothing.
@@ -19,9 +19,7 @@ from datetime import datetime, timedelta
 from lib import atc_levels, early_close, economy
 from lib.db import db, world
 from lib.engine import aware, utcnow
-from lib.hours import MIN_CONTROL_S
 
-FLIGHT_MIN_S = MIN_CONTROL_S  # the same 5 minutes as for the badges
 PER_PILOT = 3
 RATES = {1: "debutant", 2: "confirme", 3: "expert"}
 KEPT = ("pay_s", "pay_flights")  # what follows the controller from one position to the next
@@ -56,7 +54,7 @@ async def add_time(seconds: dict[str, tuple[dict, float]]) -> None:
 
 async def flight_done(f: dict, uid: str) -> None:
     """The part of this controller in this flight has just ended."""
-    if world() is not None or uid == f["pilot_id"] or float((f.get("atc_s") or {}).get(uid) or 0) < FLIGHT_MIN_S:
+    if world() is not None or uid == f["pilot_id"]:
         return
     row = {"id": f["id"], "callsign": f["callsign"], "pilot": f["pilot_id"]}
     if (await db.atc_positions.update_one({"user_id": uid}, {"$push": {"pay_flights": row}})).matched_count:
@@ -91,16 +89,27 @@ def summary(row: dict) -> dict:
     return {"callsign": row["detail"], "minutes": row["minutes"], "flights": len(row["flights"]), "amount": row["pay"]}
 
 
-async def settle(d: dict, reason: str, actor: dict | None, now: datetime, end: datetime) -> dict | None:
+async def too_early(d: dict, reason: str, actor: dict | None, now: datetime, end: datetime) -> dict | None:
+    """What was missing when the controller closed before the minimum time (or lost the connection): this session brings
+    nothing. None otherwise, and for a closing by the staff, a takeover, or a stop of the site (`excused`)."""
+    u = await db.users.find_one({"id": d["user_id"]}, {"_id": 0, "password_hash": 0}) if world() is None else None
+    if not u or not (_own(reason, actor, u) or (reason == "connexion" and not d.get("excused"))):
+        return None
+    return await early_close.early(d, u, end if reason == "connexion" else now)
+
+
+def _own(reason: str, actor: dict | None, u: dict) -> bool:
+    return bool(reason == "fermeture" and actor and (actor["id"] == u["id"] or (actor["id"] == "discord-bot" and actor["display_name"] == u["display_name"])))
+
+
+async def settle(d: dict, reason: str, actor: dict | None, now: datetime, early: dict | None) -> dict | None:
     """Called once by lib/handover, with the position that has just been removed. Returns what was paid."""
     if world() is not None or reason == "releve":  # taking the position above: it goes on there (`carried`)
         return None
     u = await db.users.find_one({"id": d["user_id"]}, {"_id": 0, "password_hash": 0})
     if not u:
         return None
-    own = reason == "fermeture" and actor and (actor["id"] == u["id"] or (actor["id"] == "discord-bot" and actor["display_name"] == u["display_name"]))
-    lost = reason == "connexion"  # the caller says whether the site itself was down: `excused`
-    early = (own or (lost and not d.get("excused"))) and await early_close.early(d, u, end if lost else now)
+    own = _own(reason, actor, u)
     last = {"id": str(uuid.uuid4()), "callsign": d["callsign"], "at": now, "ok": not early}
     # several frequencies closed together: one that is paid is enough for the flights still to come
     q = {"$nor": [{"atc_last_pay.ok": True, "atc_last_pay.at": {"$gte": now - timedelta(seconds=2)}}]} if early else {}

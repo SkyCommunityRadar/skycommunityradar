@@ -83,7 +83,10 @@ function Row({ f }: { f: HistoryEntry }) {
       </div>
       <div className="col-span-2 row-start-2 min-w-0 lg:col-span-1 lg:col-start-2 lg:row-start-1"><Trip f={f} /></div>
       <Link to={`/pilotes/${f.pilot_id}`} className="row-start-3 min-w-0 truncate font-semibold hover:text-[color:var(--sc-accent)] lg:col-start-3 lg:row-start-1">{f.pilot_name}</Link>
-      <span className="col-start-2 row-start-1 justify-self-end lg:col-start-4 lg:justify-self-start"><PhaseBadge phase={f.phase} /></span>
+      <span className="col-start-2 row-start-1 justify-self-end lg:col-start-4 lg:justify-self-start">
+        <PhaseBadge phase={f.phase} />
+        {f.phase === "termine" && !f.controlled && <span className="mt-1 block text-right text-[11px] text-muted-foreground lg:text-left" data-testid="history-uncontrolled">{tr("Non contrôlé")}</span>}
+      </span>
       <span className="col-start-2 row-start-3 justify-self-end lg:col-start-5 lg:row-start-1"><ReplayLink flightId={f.id} label /></span>
     </li>
   );

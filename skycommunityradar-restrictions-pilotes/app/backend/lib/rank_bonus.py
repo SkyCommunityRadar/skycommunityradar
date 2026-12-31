@@ -4,17 +4,17 @@ Once a day (first look of the engine after midnight UTC) the members at the firs
 `rank_days`: every day spent at a place brings the amount of that place. The days of a week are paid together on the Monday
 that follows, one line per ranking in `company_money` (kind « classement »).
 
-The ranking adds up everything since the beginning, and the hours of an empty frequency too: a place alone must not pay for
-ever. A day only counts for a member who, during the last ACTIVE_DAYS days, finished a flight that earns (lib/hours.earns:
-really flown, with a controller), or for a controller, had the aircraft of somebody else under control for 5 minutes.
+The ranking adds up everything since the beginning: a place alone must not pay for ever. A day only counts for a member who, during the last ACTIVE_DAYS days, finished a flight that earns (lib/hours.earns:
+really flown, with a controller), or for a controller, controlled a flight (lib/atc_credit).
 The amounts are in lib/economy ("rank")."""
 
 from datetime import datetime, timedelta
 
 from lib import economy
+from lib.atc_levels import controlled_ids
 from lib.db import db, world
 from lib.engine import aware, utcnow
-from lib.hours import MIN_CONTROL_S, PROJECTION, earns
+from lib.hours import PROJECTION, earns
 from lib.words import count
 
 PLACES = 3  # the podium: below, no credits
@@ -29,7 +29,7 @@ def amount(rank: int, cfg: dict) -> int:
 async def active(uid: str, side: str, now: datetime) -> bool:
     since = now - timedelta(days=ACTIVE_DAYS)
     if side == "atc":
-        return await db.flights.find_one({f"atc_s.{uid}": {"$gte": MIN_CONTROL_S}, "pilot_id": {"$ne": uid}, "block_off_at": {"$gte": since}}, {"_id": 1}) is not None
+        return await db.flights.find_one({"id": {"$in": list(await controlled_ids(uid))}, "block_off_at": {"$gte": since}}, {"_id": 1}) is not None
     async for f in db.flights.find({"pilot_id": uid, "phase": "termine", "block_on_at": {"$gte": since}}, {"_id": 0, **PROJECTION}):
         if earns(f):
             return True

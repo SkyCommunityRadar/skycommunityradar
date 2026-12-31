@@ -173,9 +173,27 @@ const FRAMES: Record<string, Draw> = {
       <g className="sf-spin">{([[8, 62, 50.5, 57], [50, 118, 57.5, 50.6], [104, 170, 51.5, 58], [158, 216, 57, 50.5], [204, 282, 51, 57.5], [270, 328, 57, 51.5], [316, 376, 50.5, 56.5]] as const).map(([a, b, p, q], i) => { const [x, y] = at(a, p), [z, w] = at(b, q); return <g key={i}><path d={`M${P(a, p)}Q${P((a + b) / 2, i % 2 ? 59.5 : 67)} ${P(b, q)}`} fill="none" stroke={i % 2 ? "#9AD2FF" : "#FFC778"} strokeWidth="1.1" /><circle cx={x} cy={y} r="3" fill="#FFC778" opacity=".3" /><circle cx={x} cy={y} r="1.3" fill="#FFF3DA" /><circle cx={z} cy={w} r="1.1" fill="#FFF3DA" /></g>; })}</g></>
   ),
   // ---------- seasons ----------
+  cadre_lavande: (u) => ( // a wreath of lavender, tied with raffia
+    <><defs>{grad(u, ["#8FA07A", "#4F6146", "#2F3E2C"])}</defs><Ring r={50} w={4.6} c="#22301F" /><Ring r={50} w={3} c={url(u)} />
+      {around(24, (d, i) => (Math.abs(d - 180) < 14 ? null : <Put key={i} d={d} r={52 + (i % 2) * 1.4} turn={d + (d < 180 ? -62 : 62)}><path d="M0 7V-2" stroke="#7C9168" strokeWidth=".9" />{[0, 1, 2, 3, 4].map((k) => [-1, 1].map((q) => <ellipse key={`${k}${q}`} cx={q * (1.75 - k * 0.24)} cy={1.4 - k * 2.1} rx="1.15" ry="1.75" transform={`rotate(${q * 34} ${q * (1.75 - k * 0.24)} ${1.4 - k * 2.1})`} fill={["#6B46B0", "#8A63CC", "#A987E4", "#7A53BE", "#C4A6F2"][(k + i + (q > 0 ? 2 : 0)) % 5]} stroke="#2C1850" strokeWidth=".25" />))}<ellipse cy="-9" rx="1" ry="1.6" fill="#D3BCF8" /></Put>))}
+      <g transform="translate(0 51.5)" stroke="#5A3F16" strokeWidth=".5" strokeLinejoin="round"><path d="M-1-1L-10-6.4Q-13.4-1-9.6 4.6L-1 1.6ZM1-1L10-6.4Q13.4-1 9.6 4.6L1 1.6Z" fill="#D8B878" /><path d="M-1 1L-6.4 11L-2.6 10.4L0 3L2.6 10.4L6.4 11L1 1Z" fill="#BF9A56" /><rect x="-2.5" y="-2.7" width="5" height="5.4" rx="1.4" fill="#ECD39A" /></g>
+      {[52, 306].map((d, i) => <Put key={d} d={d} r={57}><path className={`sf-twinkle sf-d${i}`} d={STAR} fill="#FFE3D0" transform="scale(.7)" /></Put>)}</>
+  ),
+  cadre_roulage: () => ( // the taxiway itself: blue edges, green centre line running, and its sign
+    <><Ring r={51.6} w={13} c="#0C1424" /><Ring r={51.6} w={11.6} c="#18233A" /><Ring r={51.6} w={0.7} c="#D9B13A" />
+      {around(26, (d, i) => [46.9, 56.4].map((r) => <g key={`${i}${r}`}><circle cx={at(d, r)[0]} cy={at(d, r)[1]} r="1.9" fill="#2C62FF" opacity=".45" /><circle cx={at(d, r)[0]} cy={at(d, r)[1]} r=".85" fill="#BCD0FF" /></g>))}
+      {around(30, (d, i) => <g key={i} className={`sf-twinkle sf-d${i % 3}`}><circle cx={at(d, 51.6)[0]} cy={at(d, 51.6)[1]} r="2.3" fill="#2BE07F" opacity=".45" /><circle cx={at(d, 51.6)[0]} cy={at(d, 51.6)[1]} r="1.05" fill="#C8FFDF" /></g>)}
+      <g transform="translate(0 54)"><rect x="-13.5" y="-7" width="27" height="13.6" rx="2.2" fill="#0A0E16" /><rect x="-12.2" y="-5.7" width="24.4" height="11" rx="1.2" fill="#FFC81F" /><path d="M-9.2 3.4L-6.2-3.8L-3.2 3.4M-8.2 1H-4.2M1 -.2H8.4M5.500-3.2L8.600-.2L5.500 2.800" fill="none" stroke="#14110A" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></g></>
+  ),
   cadre_nouvel_an: (u) => (
     <><defs>{grad(u, ["#1E1B4B", "#312E81", "#020617"])}</defs><Ring c={url(u)} w={8} /><Ring r={54} w={1} c="#FBBF24" /><Ring r={46.4} w={0.8} c="#FBBF24" />
       {([[48, 1.25, "#FBBF24"], [208, 1, "#F472B6"], [300, 0.85, "#38BDF8"], [128, 0.75, "#A78BFA"]] as const).map(([d, s, c], k) => <Put key={d} d={d} r={54} s={s}><g className={`sf-twinkle sf-d${k % 3}`}>{around(12, (a, i) => <g key={i}><path d={`M${P(a, 2.4)}L${P(a, i % 2 ? 6.4 : 8.6)}`} stroke={c} strokeWidth="1.1" strokeLinecap="round" /><circle cx={at(a, i % 2 ? 7.4 : 9.8)[0]} cy={at(a, i % 2 ? 7.4 : 9.8)[1]} r=".75" fill="#FFF7DB" /></g>)}</g></Put>)}</>
+  ),
+  cadre_hiver: (u) => ( // frost: snow lying on the ring, crystals, and what hangs from it
+    <><defs>{grad(u, ["#F4FAFF", "#8DB4DC", "#3D6596", "#D6E8FA", "#5B85B4"])}{grad(`${u}b`, ["#FFFFFF", "#CFE3F8", "#7FA9D4"], 90)}</defs><Metal c={url(u)} w={6.6} r={50} hi="rgba(255,255,255,.85)" />
+      {Array.from({ length: 15 }, (_, i) => { const d = 124 + i * 8, l = 3.4 + ((i * 7) % 5) * 1.15; return <path key={i} d={`M${P(d - 2.4, 52.6)}L${P(d, 53 + l)}L${P(d + 2.4, 52.6)}Z`} fill={url(`${u}b`)} opacity=".95" />; })}
+      <path d={`${arc(-64, 64, 53.6)}${Array.from({ length: 13 }, (_, i) => { const d = 64 - (i + 1) * 9.85, m = d + 4.9; return `Q${P(m, 57.6 + ((i * 5) % 4) * 0.9)} ${P(d, 53.6)}`; }).join("")}Z`} fill={url(`${u}b`)} stroke="#6E97C4" strokeWidth=".4" />
+      {([[-38, 1.15], [40, 0.95], [102, 0.7], [-104, 0.8]] as const).map(([d, s], k) => <Put key={d} d={d} r={56} s={s} turn={d}><g className={`sf-twinkle sf-d${k % 3}`} fill="none" strokeLinecap="round">{[["#2F5684", 2.4], ["#FFFFFF", 1.05]].map(([c, w]) => <g key={c} stroke={c as string} strokeWidth={w as number}>{around(6, (a, i) => <path key={i} d="M0 0V-7M0-4.4L-1.9-6.1M0-4.4L1.9-6.1" transform={`rotate(${a})`} />)}</g>)}</g></Put>)}</>
   ),
   cadre_valentin: (u) => ( // two rings woven together
     <><defs>{grad(u, ROSE)}{grad(`${u}b`, ["#FFF4F7", "#F3A3BC", "#9C3B5C", "#FFDCE7", "#B9587A"])}</defs>

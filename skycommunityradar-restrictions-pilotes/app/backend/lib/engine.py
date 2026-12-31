@@ -195,7 +195,7 @@ def arrival_taxi_open(f: dict) -> bool:
     return (f.get("prev_phase") if f["phase"] == "suspendu" else f["phase"]) in ("atterrissage", "roulage_arrivee")
 
 
-ABANDON_S = 20 * 60  # landed (or at the arrival stand and never ended), then nothing: the pilot has left
+ABANDON_S = 10 * 60  # landed (or at the arrival stand and never ended), then nothing: the pilot has left
 
 
 DEPARTURE_ABANDON_S = 60 * 60  # not taken off yet, then nothing: longer, preparing the aircraft in the simulator takes time
@@ -212,7 +212,7 @@ def waiting_departure(f: dict) -> bool:
 
 
 def abandon_at(f: dict) -> datetime | None:
-    """When a flight nobody takes care of any more will be cancelled; None when it does not apply: 20 minutes without
+    """When a flight nobody takes care of any more will be cancelled; None when it does not apply: 10 minutes without
     moving once landed, at its arrival stand included (its pilot never ended it), 1 hour at the departure. Any action on
     the flight, by its pilot or its controller, starts the time again."""
     phase = f.get("prev_phase") if f["phase"] == "suspendu" else f["phase"]
@@ -224,6 +224,12 @@ def abandon_at(f: dict) -> datetime | None:
         return None
     last = [aware(t) for t in (f.get("updated_at"), f.get("alive_at")) if t]
     return max(last) + timedelta(seconds=delay) if last else None
+
+
+def abandon_warned(f: dict, now: datetime) -> datetime | None:
+    """`abandon_at`, once it is close enough to warn the pilot: the last 15 minutes at the departure, the last 5 after landing."""
+    at = abandon_at(f)
+    return at if at and at - now <= timedelta(minutes=15 if waiting_departure(f) else 5) else None
 
 
 def is_moving(f: dict) -> bool:

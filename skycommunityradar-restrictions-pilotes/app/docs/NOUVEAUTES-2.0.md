@@ -48,7 +48,7 @@ Notes tenues au fur et à mesure, pour préparer le compte rendu de sortie.
 - **Pré-ouvertures** : nouvelle présentation, avec l'heure en grand, le temps restant, la fréquence et les trois positions de l'aéroport (approche, tour, sol) : déjà ouverte, pré-ouverte, au planning ou à prendre.
 - **Pré-ouvrir une tour ou un sol** : possible seulement si les positions au-dessus sont ouvertes, pré-ouvertes ou au planning ATC à cette heure-là, par quelqu'un d'autre. Sinon le site l'explique et propose de pré-ouvrir l'approche (ou la tour), qui gère aussi ce qu'il y a en dessous.
 - **Roulage d'arrivée** : proposé seulement à partir de l'atterrissage, au pilote comme au contrôleur. Avant, ni bouton ni rappel. Après une remise de gaz, il est à refaire au nouvel atterrissage.
-- **Vol abandonné sur la piste** : si un avion posé ne bouge plus et que personne ne fait rien pendant 20 minutes, le vol est annulé tout seul et le pilote est prévenu dans la cloche. Dans les 15 dernières minutes, une alerte lui permet de dire « Je suis toujours là ». Depuis le 31 décembre, un vol arrivé au parking mais jamais terminé est aussi concerné. Après un redémarrage du site, le délai repart de zéro.
+- **Vol abandonné sur la piste** : si un avion posé ne bouge plus et que personne ne fait rien pendant 10 minutes, le vol est annulé tout seul et le pilote est prévenu dans la cloche. Dans les 5 dernières minutes, une alerte lui permet de dire « Je suis toujours là ». Depuis le 31 décembre, un vol arrivé au parking mais jamais terminé est aussi concerné. Après un redémarrage du site, le délai repart de zéro.
 - **Étiquettes des approches** : chacune reste au milieu de sa propre zone, sans empiéter sur la voisine ; quand la zone est petite à l'écran, l'étiquette rétrécit.
 - **Zones d'approche dans le monde** : Strasbourg, Chicago, Dallas, Toronto, Rome, Milan, Doha, São Paulo… ont maintenant leur vraie zone au lieu d'un cercle. L'étiquette d'une approche se place dans sa zone, partout.
 - **Fermer sa fréquence** : un vrai bouton « Fermer », à côté de « Verrouiller », remplace la petite croix. Il demande une confirmation, pour éviter de fermer par erreur.
@@ -143,7 +143,7 @@ Notes tenues au fur et à mesure, pour préparer le compte rendu de sortie.
 - **Crédits des badges** : certains badges rapportent des crédits, une seule fois (100 à 1 200 pour un membre, 2 000 à 20 000 pour la caisse de la compagnie). Pour les badges liés aux vols, seuls les vols terminés avec un contrôleur comptent pour ces crédits.
 - **« Terminer le vol » uniquement au parking d'arrivée** : après un décollage interrompu et un retour au poste de départ, on peut repartir en vol ou annuler le vol, plus le terminer.
 - **Réglages des crédits (créateur seulement)** : page Administration → Créateur → « Régler les crédits ». Gain par heure contrôlée et prix de chaque taille d'avion, revente, caisse d'une nouvelle compagnie, heures des grades, salaires de départ, salaire minimum et maximum, part maximum du pilote, plafond des primes, crédits des badges et prix de la boutique. Les montants cités dans cette page sont ceux du départ. Un changement compte pour la suite : les vols, avions et badges déjà payés ne bougent pas. Chaque changement est noté dans les Logs. Les protections contre la triche ne se règlent pas ici.
-- **Contre la triche** : aucun crédit pour un vol annulé, pas terminé, revenu au poste ou « sauté » (moins de la moitié du temps de vol prévu). Rien ne compte à la porte, vol suspendu, avion figé ou en pause. L'attente au sol compte 20 minutes au plus par vol, les tours d'attente 30 minutes au plus. Personne ne peut se contrôler soi-même. Un vol n'est payé qu'une fois. Les heures de vol, elles, comptent comme avant.
+- **Contre la triche** : aucun crédit pour un vol annulé, pas terminé, revenu au poste ou « sauté » (moins de la moitié du temps de vol prévu). Rien ne compte à la porte, vol suspendu, avion figé ou en pause. L'attente au sol compte 20 minutes au plus par vol, les tours d'attente 30 minutes au plus. Personne ne peut se contrôler soi-même. Un vol n'est payé qu'une fois. Depuis le 31 décembre, un vol non contrôlé ne compte plus nulle part (voir « Seuls les vols contrôlés comptent »).
 - **Badges de compagnie** : 8 badges gagnés par la compagnie entière, et 6 badges pour ses pilotes.
 
 ## Événements
@@ -157,10 +157,10 @@ Notes tenues au fur et à mesure, pour préparer le compte rendu de sortie.
 
 ## Heures et niveaux
 
-- **Heures ATC** : comptées en continu, de l'ouverture à la fermeture de la fréquence. Les anciennes heures sont recalculées une fois à partir du journal ; l'ancien chiffre est conservé.
+- **Heures ATC** : une session compte en entier, de l'ouverture à la fermeture, si elle a contrôlé au moins un vol. Voir « La même règle pour les ATC » à la fin.
 - **Heures de vol** : comptées seulement quand le pilote touche « Terminer le vol ». Un rappel s'affiche à l'arrivée au parking.
 - **Niveaux ATC** : Débutant (petits et moyens aéroports), Confirmé (grands aéroports : 15 vols contrôlés, 8 sessions et 3/5 de moyenne), Expert (centres : 50 vols contrôlés, 25 sessions et 4/5 de moyenne). La note compte à partir de 3 avis. Un débutant peut ouvrir la tour ou le sol d'un grand aéroport si un Confirmé ou un Expert tient l'approche.
-- **Sessions** : une session compte quand la fréquence reste ouverte au moins 1 heure, avec au moins un avion d'un autre pilote. Une coupure suivie d'une reprise reste la même session. Les sessions d'avant sont retrouvées une fois dans le journal, au premier démarrage.
+- **Sessions** : une session compte quand la fréquence reste ouverte au moins 1 heure, avec au moins un vol contrôlé. Une coupure suivie d'une reprise reste la même session. Les sessions d'avant sont retrouvées une fois dans le journal, au premier démarrage.
 - **Baisse de niveau sans pratique** : sans session pendant 45 jours, un contrôleur descend d'un niveau ; après 90 jours, il redevient Débutant. Il est prévenu dans la cloche 7 jours avant. Il remonte d'un niveau toutes les 3 sessions. Une absence acceptée protège l'accès, pas le niveau. Un niveau fixé à la main ne baisse pas. Les deux délais se changent dans Activité → ATC → Réglages.
 - **Un cadenas explique pourquoi** une position est refusée et ce qu'il manque. Même règle pour les pré-ouvertures et le planning. La formation reste libre.
 - **Réglages des niveaux** dans Activité › ATC › Réglages, pour les administrateurs et le Responsable ATC : nombre de vols, nombre de sessions, note de chaque niveau, liste des 209 grands aéroports, niveau d'un membre fixé à la main.
@@ -355,7 +355,7 @@ Le site reste en « Version 2.0 ».
 
 - **Paie des ATC** : chaque heure avec au moins un avion sous contrôle est payée selon le niveau (Débutant 300, Confirmé 400, Expert 500 crédits), plus 25 crédits par vol contrôlé. Exemple : un ATC Confirmé, 2 h, 5 vols = 925 crédits.
 - L'ATC voit sa session en cours dans l'onglet « Fréquences », puis un résumé à la fermeture : « 2 h de contrôle · 5 vols · +1 125 crédits ». Si la fréquence s'est fermée sans lui (connexion perdue, responsable), le résumé est dans la cloche.
-- **Contre la triche** : rien pour une fréquence vide, pour son propre vol, pour un avion à la porte, en pause ou figé. Un avion au sol compte 20 minutes au maximum. Plusieurs positions en même temps = l'heure payée une seule fois. Un vol doit être contrôlé au moins 5 minutes pour donner ses 25 crédits, et un même pilote compte pour 3 vols au maximum par session.
+- **Contre la triche** : rien pour une fréquence vide, pour son propre vol, pour un avion à la porte, en pause ou figé. Un avion au sol compte 20 minutes au maximum, pour chaque ATC. Plusieurs positions en même temps = l'heure payée une seule fois. Un vol donne ses 25 crédits quand la partie de l'ATC est finie, et un même pilote compte pour 3 vols au maximum par session.
 - Une fréquence fermée par l'ATC avant son temps minimum n'est pas payée. Après une connexion perdue, rouvrir la même fréquence dans les 15 minutes garde tout. Une relève garde aussi ce qui est gagné. Un vol qui finit après la fermeture ajoute ses 25 crédits.
 - **Prime de classement**, pour les pilotes et pour les ATC : chaque jour passé à une place rapporte 40 crédits (1re), 25 (2e) ou 15 (3e). Rien à partir de la 4e place. Le total de la semaine est payé le lundi. Un jour compte seulement si le membre a fait un vol contrôlé, ou contrôlé un vol, dans les 7 derniers jours : garder sa place sans rien faire ne rapporte rien.
 - **Historique des crédits** : chaque membre a le sien dans la boutique (gains et achats, solde, total gagné, total dépensé). Les administrateurs voient celui de tout le monde dans Administration → Crédits, et les responsables dans Activité → Crédits, avec une recherche par membre et par type. Les achats faits avant cette version sont regroupés sur une seule ligne « Anciens achats ».
@@ -506,6 +506,47 @@ Le site reste en « Version 2.0 ».
 
 ## Vols oubliés et avion bloqué au roulage (31 décembre 2026)
 
-- **Vol oublié au parking d'arrivée** : un vol arrivé mais jamais terminé est maintenant annulé après 20 minutes sans action, comme un vol posé. Avant, il restait affiché sans fin. Le pilote est prévenu sur sa fiche et en message privé Discord, et peut dire « Je suis toujours là ». Après un redémarrage du site, tout le monde a de nouveau 20 minutes.
+- **Vol oublié au parking d'arrivée** : un vol arrivé mais jamais terminé est maintenant annulé après 10 minutes sans action, comme un vol posé. Avant, il restait affiché sans fin. Le pilote est prévenu sur sa fiche et en message privé Discord, et peut dire « Je suis toujours là ». Après un redémarrage du site, tout le monde a de nouveau 10 minutes.
 - **Chemin parcouru** : une fois l'avion posé, toute la route s'affiche en trait plein. Avant, elle redevenait en pointillé, comme si le vol n'avait pas commencé.
 - **Avion bloqué au roulage** : un avion noté « Point d'attente » que le contrôleur ramène en arrière repasse en « Roulage » et repart tout seul. Avant, il restait figé au milieu du taxiway. Un avion déjà bloqué repart avec « Continuer ».
+
+## Seuls les vols contrôlés comptent (31 décembre 2026)
+
+- **Pourquoi** : des membres lançaient un long vol le soir sur le site sans le faire dans le jeu, pour gagner des heures.
+- **La règle** : un vol qui n'a pas été contrôlé ne compte plus. Il n'apporte ni heures, ni points au classement, ni crédits, ni badges, ni heures dans la compagnie. Il reste dans l'historique avec son replay.
+- **Un vol contrôlé** : au moins 5 minutes avec un contrôleur, hors parking. Il compte alors en entier. Personne ne peut se contrôler soi-même.
+- **Anciens vols** : ils sont jugés de la même façon. Les heures, le titre et la place au classement peuvent donc baisser. Les badges et les crédits déjà gagnés restent.
+- **Le pilote est prévenu** : avant de créer son vol, sur la fiche du vol à l'arrivée, et dans l'historique (« Non contrôlé »). La règle est aussi écrite dans le classement et au-dessus des badges.
+- **Absences et suspensions** : rien ne change. Un vol non contrôlé montre toujours que le pilote est actif.
+- **Formation** : rien ne change.
+- **Phrase des avis** : elle ne parle plus seulement de « parfait ». « Un avis sert à progresser. Dites ce qui était bien, ce qui l'était moins, les erreurs s'il y en a eu, et un conseil pour la prochaine fois. »
+- **Aide du classement** : « Chaque jour avec un vol contrôlé » au lieu de « Chaque jour où vous avez volé ».
+
+## La même règle pour les ATC (31 décembre 2026)
+
+- **La règle** : un vol compte s'il a été contrôlé, une fréquence compte si elle a contrôlé un vol. Une fréquence vide ne donne ni heures, ni points, ni titre, ni badge.
+- **Fermée trop tôt** (moins de 30 minutes, ou moins d'1 heure avec un avion) : ni heures, ni points, ni crédits. L'ATC est prévenu avant de fermer, juste après, et dans la cloche, même s'il ferme depuis Discord ou perd sa connexion.
+- **Points** : les mêmes que les pilotes, 10 par heure, 4 par vol contrôlé, 3 par jour avec un vol contrôlé (30 derniers jours). Tout est ajouté à la fermeture. Si un avion est encore dans la zone, la session compte dès que sa partie est finie.
+- **« Vol contrôlé »** : un seul sens partout (niveaux, badges, points, 25 crédits, page de suivi). La partie de l'ATC est finie : l'avion a quitté sa zone, ou il est au parking.
+- **Session du niveau ATC** : il faut un vol contrôlé, un avion resté au poste ne suffit plus.
+- **Temps au sol** : 20 minutes au maximum pour chaque ATC. Avant, elles étaient partagées entre tous.
+- **Badges « Galons de commandant » et « Cinq cents heures »** (compagnie) : les crédits arrivent en même temps que le badge.
+- **Anciennes heures ATC** : recalculées une seule fois au démarrage avec le journal. Les sessions vides ne comptent plus. Une ancienne session fermée tôt compte si elle a contrôlé un vol. L'ancien chiffre est conservé.
+
+## Onglet Strips (31 décembre 2026)
+
+- **Haut de l'onglet refait** comme « Vols actifs » : un seul bloc avec l'aéroport, puis « Tous, Départs, Arrivées, Transit ». « Tout voir » enlève l'aéroport choisi. Un centre choisit entre « Mon secteur » et « Tous les vols ».
+- **Quand il n'y a aucun vol** : un seul message clair, dans les onglets Strips et Vols actifs, au lieu des cadres en pointillé.
+
+## Boutique : ordre, prix et nouveaux décors (31 décembre 2026)
+
+- **Tout l'ordre revu**, du plus simple au plus travaillé. Les images simples ouvrent la boutique (Ciel clair 2 200 crédits, Courte finale 2 500, Brume, Crépuscule, Horizon artificiel...). Les plus belles et celles qui bougent sont en haut (Radar 23 000, Réacteur 26 000, Nuit étoilée 30 000, Routes du ciel 34 000, Canyon 38 000, Première classe 69 000). « Nuit étoilée » était beaucoup trop bon marché, « Courte finale » et « Horizon artificiel » trop chères.
+- **Deux échanges ensuite**, pour que ce qui bouge coûte plus cher que ce qui est fixe : Orage passe à 14 400 et Métropole à 7 400 ; Tour de contrôle passe à 6 550 et Côté hublot à 4 900. Ces prix remplacent ceux des sections plus anciennes de ce fichier.
+- **Niveau demandé** suivant le même ordre : les 9 premières collections, les saisons et Anniversaire sont pour tous ; les 10 suivantes et les éditions limitées demandent Pilote confirmé ou ATC Confirmé ; les 5 dernières demandent Commandant ou ATC Expert.
+- **12 collections dans chaque rayon** : « Roulage » (un aéroport la nuit vu du dessus, les feux verts courent jusqu'à la piste) arrive dans Aviation, « Lavande » (la Provence au couchant) dans Ciels et paysages.
+- **Quatre collections Prestige, en euros seulement** : Obsidienne 2,99 €, Supersonique 3,99 €, Éclipse 4,99 €, Aurore boréale 5,99 €. Éclipse était une édition limitée en crédits : un membre qui en aurait déjà une pièce la garde.
+- **Packs de crédits** : Décollage passe de 9 500 à 10 000 crédits (1,99 €) et Montée de 25 000 à 30 000 (4,99 €), pour que chaque pack soit nettement plus avantageux que le précédent (+20 %, +39 %, +46 %). La ligne « crédits pour 1 € » est remplacée par ce que le pack permet d'acheter (« De quoi acheter Piste de nuit »), calculé avec les prix du moment.
+- **Nouvelle saison : Hiver** (proposée du 7 janvier au 10 mars), un lac gelé, des sapins sous la neige, un chalet éclairé, la neige qui tombe.
+- **Nouvel An** : de vraies fusées montent, éclatent et retombent, avec leur reflet dans l'eau. Rien n'est calculé quand la bannière n'est pas à l'écran, et l'image reste fixe pour ceux qui ont coupé les animations.
+- **Halloween** : plus d'eau. Le manoir est au bout d'un chemin, dans une forêt, avec les citrouilles de chaque côté.
+- **Anniversaire** : le logo SkyCommunity en or et en relief, avec des serpentins et des confettis qui tombent. Au prix d'une saison (7 000), pour tous.

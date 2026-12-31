@@ -14,11 +14,11 @@ from lib.events import log_event
 from lib.conflicts import ensure_not_controlling
 from lib import ceilings, pilot_notice, transfer
 from lib.control import Ctx, ctx_for, pilot_entry, transfer_options
-from lib.engine import abandon_at, REJECT_WINDOW_S, ACTIONS, ACTIVE, step_for, TAXI_PHASES, aware, holding_info, vector_info, route_speed_kt, VECTOR_PHASES, allowed_actions, compute_position, procedures, rebase, snap_distance, utcnow
+from lib.engine import abandon_warned, REJECT_WINDOW_S, ACTIONS, ACTIVE, step_for, TAXI_PHASES, aware, holding_info, vector_info, route_speed_kt, VECTOR_PHASES, allowed_actions, compute_position, procedures, rebase, snap_distance, utcnow
 from lib.runways import change_runways, find as find_runway, runway_idents
 from routers.moves import pending_view
 from lib.engine import RUNWAY_STEPS, direct_limit, backtrack_useful, runway_step, resume_point, PILOT_CONFIRMS, pilot_may, pilot_fix_info, confirm_block, taxi_waits, track_length, controller_may_confirm_at, pilot_moves_left
-from lib.hours import skipped
+from lib.hours import controlled, skipped
 from models.schemas import Access, FlightDetail, FlightSummary, Position, TaxiRoute, UserOut
 
 
@@ -359,7 +359,7 @@ def detail(f: dict, user: dict, now: datetime, ctx: Ctx) -> FlightDetail:
         pilot_moves_wait_min=pilot_moves_left(f, now)[1] if user["role"] in ("pilote", "formation_pilote") and owner else 0,
         allowed_actions=acts,
         can_control="flight:control" in perms and active and may_act,
-        abandon_at=gone if owner and active and (gone := abandon_at(f)) and gone - now <= timedelta(minutes=15) else None,
+        abandon_at=abandon_warned(f, now) if owner and active else None,
         can_edit_taxi=taxi_out or taxi_in,
         can_edit_gates=dep_gate or arr_gate,
         is_owner=owner and not (user["role"] == "instructeur" and controls), controlled=bool(r),
@@ -385,7 +385,8 @@ def detail(f: dict, user: dict, now: datetime, ctx: Ctx) -> FlightDetail:
         dep_name=meta.get("dep_name") or f["route"][0].get("name"), arr_name=meta.get("arr_name") or f["route"][-1].get("name"),
         dep_rwy=pi["dep_rwy"], arr_rwy=pi["arr_rwy"],
         has_pdf=bool(meta.get("pdf_url")),
-        skipped=owner and f["phase"] in ("parking", "termine") and not f.get("returned_to_stand") and skipped(f),
+        skipped=(ended := owner and f["phase"] in ("parking", "termine") and not f.get("returned_to_stand")) and skipped(f),
+        uncontrolled=ended and world() is None and not controlled(f),
     )
 
 

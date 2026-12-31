@@ -65,7 +65,7 @@ function explain(s: NextStep): string {
   if (s.move?.pending) return [moveText(s.move.pending), tr("Votre avion continue normalement tant que vous n'acceptez pas.")].filter(Boolean).join(" · ");
   if (s.ceiling?.wait) return tr("Un clic dès que vous y êtes : vous passerez avec {0} ({1}).", [s.ceiling.to, s.ceiling.frequency]);
   if (s.ceiling) return tr("Vous entrez chez {0} ({1}). Regardez l'altitude dans votre simulateur.", [s.ceiling.to, s.ceiling.frequency]);
-  if (code === "terminer") return tr("Terminez votre vol, sinon vos heures ne comptent pas.");
+  if (code === "terminer") return tr("Terminez votre vol, sinon il sera annulé.");
   if (code === "choose_gate") return tr("Choisissez votre poste : le roulage se trace tout seul.");
   if (s.push_dir) {
     const d = DIRS.find((x) => x?.[0] === s.push_dir);

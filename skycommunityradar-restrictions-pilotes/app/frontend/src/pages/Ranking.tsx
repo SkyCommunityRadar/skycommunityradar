@@ -44,7 +44,7 @@ function Podium({ rows, kind, me }: { rows: LeaderEntry[]; kind: Kind; me: strin
             </span>
             <span className="shrink-0 text-right font-mono text-xs text-muted-foreground max-[374px]:flex max-[374px]:w-full max-[374px]:items-baseline max-[374px]:justify-between sm:w-full sm:text-center">
               <span className="block text-lg font-bold text-foreground">{tr("{0} pts", [num(r.score)])}</span>
-              <span className="block">{hm(r.hours)}{kind === "pilots" && ` · ${flightsText(r.flights)}`}</span>
+              <span className="block">{hm(r.hours)}{` · ${flightsText(r.flights)}`}</span>
             </span>
           </Link>
         </li>
@@ -78,7 +78,7 @@ function Board({ rows, kind, me, children }: { rows: LeaderEntry[]; kind: Kind; 
                 </span>
                 <span className="shrink-0 text-right font-mono text-xs text-muted-foreground">
                   <span className="block text-sm font-semibold text-foreground">{tr("{0} pts", [num(r.score)])}</span>
-                  <span className="block whitespace-nowrap">{hm(r.hours)}{kind === "pilots" && ` · ${flightsText(r.flights)}`}</span>
+                  <span className="block whitespace-nowrap">{hm(r.hours)}{` · ${flightsText(r.flights)}`}</span>
                 </span>
               </Link>
             </li>
@@ -115,11 +115,9 @@ function Board({ rows, kind, me, children }: { rows: LeaderEntry[]; kind: Kind; 
 function PointsHelp({ kind }: { kind: Kind }) {
   const pilots = kind === "pilots";
   const lines: [string, string][] = [
-    [pilots ? tr("Chaque heure de vol") : tr("Chaque heure de contrôle"), tr("{0} points", [10])],
-    ...(pilots ? [
-      [tr("Chaque vol terminé"), tr("{0} points", [4])],
-      [tr("Chaque jour où vous avez volé, sur les 30 derniers jours"), tr("{0} points", [3])],
-    ] as [string, string][] : []),
+    [pilots ? tr("Chaque heure d'un vol contrôlé") : tr("Chaque heure d'une session avec un vol contrôlé"), tr("{0} points", [10])],
+    [pilots ? tr("Chaque vol contrôlé et terminé") : tr("Chaque vol contrôlé"), tr("{0} points", [4])],
+    [tr("Chaque jour avec un vol contrôlé, sur les 30 derniers jours"), tr("{0} points", [3])],
     [tr("Vos avis : un bonus au-dessus de 3 sur 5, un malus en dessous"), tr("Jusqu'à {0} points", [40])],
   ];
   return (
@@ -134,7 +132,7 @@ function PointsHelp({ kind }: { kind: Kind }) {
         ))}
       </dl>
       <p className="mt-2 text-muted-foreground">
-        {pilots && <>{tr("Un vol compte au maximum son temps prévu, plus une marge.")} </>}
+        {pilots ? <>{tr("Seuls les vols contrôlés comptent, avec au moins 5 minutes de contrôle.")} {tr("Un vol compte au maximum son temps prévu, plus une marge.")} </> : <>{tr("Une fréquence vide, ou fermée avant son temps minimum, ne rapporte rien. Un vol contrôlé compte quand votre partie est finie : l'avion a quitté votre zone, ou il est au parking. Tout est ajouté à la fermeture de la fréquence.")} </>}
         {tr("Les étoiles montrent seulement la moyenne des avis reçus.")}
       </p>
     </details>

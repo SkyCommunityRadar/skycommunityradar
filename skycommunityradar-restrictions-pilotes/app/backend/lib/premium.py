@@ -38,9 +38,9 @@ CREDITS = (100, 10_000_000)
 
 # key, kind, name, cents to begin with, credits to begin with
 _P = [
-    *((c["key"], "set", c["name"], cents, 0) for c, cents in zip(shop.PRESTIGE, (299, 399, 599))),
-    ("pack_1", "credits", "Décollage", 199, 9_500),
-    ("pack_2", "credits", "Montée", 499, 25_000),
+    *((c["key"], "set", c["name"], cents, 0) for c, cents in zip(shop.PRESTIGE, (299, 399, 499, 599))),
+    ("pack_1", "credits", "Décollage", 199, 10_000),
+    ("pack_2", "credits", "Montée", 499, 30_000),
     ("pack_3", "credits", "Croisière", 999, 70_000),
     ("pack_4", "credits", "Stratosphère", 1_499, 110_000),
     ("flotte_1", "company", "Trésorerie", 499, 60_000),

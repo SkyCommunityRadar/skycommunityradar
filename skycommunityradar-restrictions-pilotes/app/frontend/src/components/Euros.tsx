@@ -97,8 +97,15 @@ export function Checkout({ product: p, onClose, children }: { product: EuroProdu
   );
 }
 
-/** Credits for euros, for the member or for the company. `locked`: the collections that ask for a level the member does not have, told before paying. */
-export function Packs({ euro, kind, title, text, locked = [] }: { locked?: string[]; euro: Euros; kind: "credits" | "company"; title: string; text?: string }) {
+/** What a pack is enough for: the dearest collection, then the dearest one that the rest still pays. */
+const enough = (credits: number, sets: { name: string; price: number }[]) => {
+  const out: string[] = [];
+  for (const c of [...sets].sort((a, b) => b.price - a.price)) if (out.length < 2 && c.price <= credits) { out.push(trServer(c.name)); credits -= c.price; }
+  return out.length ? tr("De quoi acheter {0}", [out.join(tr(" et "))]) : null;
+};
+
+/** Credits for euros, for the member or for the company. `sets`: the collections in credits, to say what a pack is enough for. `locked`: the collections that ask for a level the member does not have, told before paying. */
+export function Packs({ euro, kind, title, text, locked = [], sets = [] }: { locked?: string[]; sets?: { name: string; price: number }[]; euro: Euros; kind: "credits" | "company"; title: string; text?: string }) {
   const [chosen, setChosen] = useState<EuroProduct | null>(null);
   const rows = euro.products.filter((p) => p.kind === kind);
   if (!rows.length) return null;
@@ -108,7 +115,7 @@ export function Packs({ euro, kind, title, text, locked = [] }: { locked?: strin
       <div><h2 className="text-lg font-bold tracking-tight">{title}</h2>{text && <p className="text-sm text-muted-foreground">{text}</p>}</div>
       <ul className={cn("grid gap-2 sm:gap-3", kind === "company" ? "sm:grid-cols-3" : "grid-cols-2 lg:grid-cols-4")}>
         {rows.map((p) => {
-          const more = Math.round((rate(p) / rate(rows[0]) - 1) * 100), top = p === best && more > 0;
+          const more = Math.round((rate(p) / rate(rows[0]) - 1) * 100), top = p === best && more > 0, buys = enough(p.credits, sets);
           return (
             <li key={p.key} className={cn("flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card transition-colors duration-150", top ? "border-amber-300/70" : "border-border hover:border-[color:var(--sc-accent)]/60")} data-testid={`euro-pack-${p.key}`}>
               <div className="relative aspect-[2/1] bg-[#1B2740]">
@@ -119,7 +126,7 @@ export function Packs({ euro, kind, title, text, locked = [] }: { locked?: strin
               <div className="relative -mt-1 flex flex-1 flex-col px-3 pb-3 sm:px-4 sm:pb-4">
                 <h3 className="text-sm font-bold [text-shadow:0_1px_6px_#000] sm:text-base">{trServer(p.name)}</h3>
                 <p className="mt-2 flex items-center gap-1.5 font-mono text-xl font-bold leading-none text-amber-200 max-[319px]:text-base sm:gap-2 sm:text-2xl rail:max-[1439px]:gap-1.5 rail:max-[1439px]:text-xl"><Coin className="h-5 w-5 text-xs sm:h-6 sm:w-6 sm:text-sm" />{p.credits.toLocaleString(locale())}<span className="sr-only">{tr("crédits")}</span></p>
-                <p className="mb-3 mt-2 text-xs text-muted-foreground">{tr("{0} crédits pour 1 €", [Math.round(rate(p) * 100).toLocaleString(locale())])}{top && <span className="block font-semibold text-amber-300">{tr("Le plus avantageux")}</span>}</p>
+                <p className="mb-3 mt-2 text-xs text-muted-foreground">{buys}{top && <span className="block font-semibold text-amber-300">{tr("Le plus avantageux")}</span>}</p>
                 <Button className="mt-auto w-full font-mono text-base font-bold" variant={top ? "default" : "outline"} onClick={() => setChosen(p)} data-testid={`euro-buy-${p.key}`}>{euros(p.cents)}</Button>
               </div>
             </li>

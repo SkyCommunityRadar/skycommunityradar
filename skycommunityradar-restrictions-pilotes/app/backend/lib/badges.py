@@ -7,12 +7,12 @@ import re
 import uuid
 from datetime import datetime, timedelta
 
-from lib import economy, shop
+from lib import atc_time, economy, shop
 from lib.atc_levels import controlled_ids, settings as atc_settings
 from lib.control import airport_coords
 from lib.db import db, world
 from lib.engine import aware, utcnow
-from lib.hours import PROJECTION, controlled_hours, counted_hours, counts, earns, running_atc
+from lib.hours import PROJECTION, counted_hours, counts, earns
 
 ATC_KINDS = {"GND", "TWR", "APP", "CTR"}
 HEAVY = re.compile(r"^(A30|A310|A33|A34|A35|A38|A3ST|A124|A225|B74|B76|B77|B78|BLCF|MD11|DC10|IL86|IL96|L101|C17|C5M)")
@@ -199,14 +199,12 @@ async def progress(u: dict) -> tuple[dict[str, int], dict[str, int]]:
     ratings = [r["rating"] async for r in db.reviews.find({"target_id": uid, "status": "accepted"}, {"_id": 0, "rating": 1})]
     n = len(flights)
     hours: dict[str, float] = {}  # flown for each company
-    paid: dict[str, float] = {}  # with a controller
     for f in flights:
         if c := f.get("company_id"):
             hours[c] = hours.get(c, 0.0) + counted_hours(f)
-            paid[c] = paid.get(c, 0.0) + controlled_hours(f)
     good = [f for f in flights if earns(f)]
     good_at, m, g = {f["arrival"] for f in good}, sum(1 for f in good if f.get("company_id")), len(good)
-    credit = {"premiere_mission": m, "fidele_maison": m, "galons": int(max(paid.values(), default=0)),
+    credit = {"premiere_mission": m, "fidele_maison": m,
               "equipage": g, "pilier": g, "centurion": g, "bien_guide": g,
               "hexagone": sum(1 for a in good_at if country(a) == "LF"), "globe": len({c for a in good_at if (c := country(a))}),
               "tour_monde": len({c for a in good_at if (c := continent(a))}), "hubs": len(good_at & big)}
@@ -230,7 +228,7 @@ async def progress(u: dict) -> tuple[dict[str, int], dict[str, int]]:
         "bien_guide": g,  # really under control for 5 minutes, not only seen at the stand
         "remise_gaz": len(await db.events.distinct("flight_id", {"flight_id": {"$in": ids}, "label": "Remise de gaz"})) if ids else 0,
         "premier_contact": len(controlled), "aiguilleur": len(controlled), "maitre_ciel": len(controlled),
-        "fidele": int((float(u.get("atc_seconds") or 0) + (await running_atc(uid)).get(uid, 0)) // 3600),
+        "fidele": int((await atc_time.hours(uid)).get(uid, 0)),
         "polyvalent": len(kinds & ATC_KINDS), **held(rows, big),
         "releve": await db.events.count_documents({"actor_id": uid, "label": "Relève : position reprise"}, limit=1),
         "remise_gaz_atc": len(rounds & controlled), "heure_pointe": max(paid_flights, default=0),
@@ -267,7 +265,7 @@ async def award(u: dict) -> tuple[dict[str, datetime], dict[str, int], dict[str,
     return won, done, credit
 
 
-_FIELDS = {"_id": 0, "id": 1, "badges": 1, "badges_paid": 1, "badges_gain": 1, "atc_seconds": 1, "items": 1}
+_FIELDS = {"_id": 0, "id": 1, "badges": 1, "badges_paid": 1, "badges_gain": 1, "items": 1}
 
 
 async def award_id(user_id: str) -> None:
@@ -348,7 +346,7 @@ async def award_company(company_id: str) -> list[dict]:
             "reseau": len({x for f in flights if (x := country(f["arrival"]))}),
             "ligne_longue": sum(1 for f in flights if float((f.get("route") or [{}])[-1].get("cum_nm") or 0) >= 3000)}
     good = [f for f in flights if earns(f)]
-    credit = {"envol": len(good), "cent_vols": len(good), "cinq_cents_heures": int(sum(map(controlled_hours, flights))),
+    credit = {"envol": len(good), "cent_vols": len(good),
               "reseau": len({x for f in good if (x := country(f["arrival"]))})}
     goals = {k: goal for k, _, _, goal in COMPANY}
     have = dict(c.get("badges") or {})

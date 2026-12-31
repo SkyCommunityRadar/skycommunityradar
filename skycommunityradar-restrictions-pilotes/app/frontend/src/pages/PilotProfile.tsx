@@ -95,7 +95,7 @@ export function ProfileCard({ p, wallet = false }: { p: PublicProfile; wallet?: 
       <div className={cn("grid gap-4", pilot && atc && "md:grid-cols-2")}>
         {pilot && (
           <Side testId="side-pilot" icon={Plane} title={tr("Heures de vol")} color="#4AA8F0" level={p.level} hours={p.pilot_hours} next={p.next_level}
-            stats={[[tr("Vols réalisés"), String(p.flights), "flights"], [tr("Vols annulés"), String(p.flights_cancelled), "cancelled"]]} />
+            stats={[[tr("Vols contrôlés"), String(p.flights), "flights"], [tr("Vols annulés"), String(p.flights_cancelled), "cancelled"]]} />
         )}
         {atc && (
           <Side testId="side-atc" icon={RadioTower} title={tr("Heures de contrôle")} color="#34D399" level={p.level_atc} grade={p.atc_grade} hours={p.atc_hours} next={p.next_level_atc}

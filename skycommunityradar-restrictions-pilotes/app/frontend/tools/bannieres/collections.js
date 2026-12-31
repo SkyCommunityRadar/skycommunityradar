@@ -95,7 +95,7 @@ Object.assign(OVER,{
  fond_anniversaire(c){shore(c);lanterns(c,d=>d<.12);mirror(c,-.2,.30,1.3)}, // the nearest ones rise: animees.js
 });
 const shore=c=>{seed=19;const hz=-.2;lighter(c,()=>{for(let i=0;i<120;i++)glow(c,X(R_(-2.5,2.5)),Y(hz+R_(0,.012)),R_(2,4.5),'255,190,110',R_(.4,.9))})};
-const lanterns=(c,keep)=>{seed=1919;const hz=-.2,L=[];for(let i=0;i<150;i++){const d=Math.pow(rnd(),2.1);L.push([R_(-2.55,2.55),R_(-.12,.5)-d*.02,4+d*30,d])}L.sort((a,b)=>a[2]-b[2]);L.forEach(([x,y,s,d],i)=>{const a=R_(-.12,.12);if(keep(d,i))lantern(c,X(x),Y(y),s,a,d>.72?1.6:0)})};
+const lanterns=(c,keep)=>{seed=1919;const hz=-.2,L=[];for(let i=0;i<150;i++){const d=Math.pow(rnd(),2.1);L.push([R_(-2.55,2.55),R_(-.12,.5)-d*.02,4+d*30,d])}L.sort((a,b)=>a[2]-b[2]);L.forEach(([x,y,s,d],i)=>{const a=R_(-.12,.12);if(keep(d,i)&&!(d>=.06&&Math.abs(x-.40)<.80))lantern(c,X(x),Y(y),s,a,d>.72?1.6:0)})};
 // space station, far away, in the light
 const STATION=c=>{
   c.save();c.translate(X(-.42),Y(.2));c.rotate(-.32);c.scale(.66,.66);const s=c.createLinearGradient(0,-10,0,10);s.addColorStop(0,'#F4F8FF');s.addColorStop(1,'#6D7F9C');c.fillStyle=s;c.fillRect(-62,-1.2,124,2.4);for(const x of[-58,-40,34,52]){const g=c.createLinearGradient(x,0,x+9,0);g.addColorStop(0,'#D59A3C');g.addColorStop(1,'#6E4312');c.fillStyle=g;c.fillRect(x-1,-27,10,25);c.fillRect(x-1,2,10,25);c.strokeStyle='rgba(30,16,4,.6)';c.lineWidth=.6;for(let i=1;i<6;i++)for(const o of[-27,2]){c.beginPath();c.moveTo(x-1,o+i*4.2);c.lineTo(x+9,o+i*4.2);c.stroke()}}c.fillStyle=s;c.beginPath();c.roundRect(-22,-5,44,10,4);c.fill();c.beginPath();c.roundRect(-4,-17,8,34,3);c.fill();c.fillStyle='#E9F0FC';c.beginPath();c.roundRect(-14,-4,9,8,2);c.fill();c.restore();lighter(c,()=>glow(c,X(-.42),Y(.2),34,'190,215,255',.30))};

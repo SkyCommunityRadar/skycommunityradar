@@ -72,7 +72,7 @@ function ReviewForm({ it, onDone }: { it: Interaction; onDone?: () => void }) {
       {it.deadline && <p className="text-[11px] text-muted-foreground">{tr("Avis possible jusqu'au {0}", [fmtDateTime(it.deadline)])}</p>}
       <StarPicker value={rating} onChange={setRating} testId={`review-stars-${id}`} />
       <p className="rounded-md border border-[color:var(--sc-accent)]/40 bg-[color:var(--sc-accent)]/10 px-2.5 py-2 text-xs leading-relaxed" data-testid={`review-advice-${id}`}>
-        {tr("Un simple « parfait » n'aide personne : il y a toujours quelque chose à dire. Dites ce qui était bien, et donnez au moins un conseil pour progresser.")}
+        {tr("Un avis sert à progresser. Dites ce qui était bien, ce qui l'était moins, les erreurs s'il y en a eu, et un conseil pour la prochaine fois.")}
       </p>
       <label className="block space-y-1.5">
         <span className="block text-xs font-semibold">{tr("Commentaire (obligatoire)")}</span>

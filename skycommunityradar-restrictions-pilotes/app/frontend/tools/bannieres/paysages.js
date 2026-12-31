@@ -94,10 +94,9 @@ const petals=s=>c=>{seed=s;for(let i=0;i<150;i++){const d=Math.pow(rnd(),2.6),r=
 // ---------- fireworks: stars thrown on a sphere, slowed down by the air, falling ----------
 function shell(c,x,y,r,col,o={}){const{n=260,fall=.10,old=.10,tip='255,246,226'}=o,cx=X(x),cy=Y(y),S=16;lighter(c,()=>{c.lineCap='round';for(let i=0;i<n;i++){const z=R_(-1,1),a=R_(0,Math.PI*2),q=Math.sqrt(1-z*z),sp=r*R_(.90,1.03),v=R_(.55,1);let px=cx,py=cy;for(let k=1;k<=S;k++){const t=k/S,e=1-Math.pow(1-t,2.5),nx=cx+Math.cos(a)*q*sp*e,ny=cy+Math.sin(a)*q*sp*e+fall*r*t*t;const al=(old+(1-old)*Math.pow(t,1.5))*.62*v;c.strokeStyle=`rgba(${t>.86&&i%2?tip:col},${al})`;c.lineWidth=.6+.8*t;c.beginPath();c.moveTo(px,py);c.lineTo(nx,ny);c.stroke();px=nx;py=ny}glow(c,px,py,R_(2.2,5.5),i%3?col:tip,.85*v)}
  shade(c,cx,cy+r*.1,r*1.7,r*1.6,col,.17);shade(c,cx,cy,r*.5,r*.5,col,.16)})}
-const SKYROCKETS=[[[.30,.205,150,'255,176,84',{n:420,fall:.30,old:.32}],[-.36,.245,84,'255,92,104',{}],[1.05,.255,92,'104,168,255',{}],[-1.75,.255,76,'255,206,132',{n:150,fall:.24,old:.25}],[2.10,.12,66,'255,206,132',{n:130,fall:.22,old:.2}]],
- [[-.35,.215,146,'255,190,104',{n:420,fall:.30,old:.34}],[.42,.245,96,'186,120,255',{}],[-1.12,.225,96,'96,214,190',{}],[1.95,.25,74,'255,206,132',{n:150,fall:.24,old:.25}]],
- [[.75,.20,150,'255,182,92',{n:420,fall:.30,old:.32}],[-.55,.19,112,'112,170,255',{}],[-2.0,.205,100,'255,98,120',{}],[-1.25,.27,66,'255,206,132',{n:130,fall:.24,old:.25}],[1.80,.17,88,'255,206,132',{n:170,fall:.26,old:.28}]]];
-OVER.fond_nouvel_an=(c,t=0)=>{seed=23+t;for(const[x,y,r,col,o]of SKYROCKETS[t]){lighter(c,()=>{const g=c.createLinearGradient(0,Y(-.18),0,Y(y));g.addColorStop(0,'rgba(255,190,120,0)');g.addColorStop(1,`rgba(255,206,150,.34)`);c.strokeStyle=g;c.lineWidth=1.6;c.beginPath();c.moveTo(X(x)-r*.12,Y(-.18));c.quadraticCurveTo(X(x)-r*.02,Y(y-.12),X(x),Y(y));c.stroke()});shell(c,x,y,r,col,o)}
+const SKYROCKETS=[[-.35,.215,146,'255,190,104',{n:420,fall:.30,old:.34}],[.42,.245,96,'186,120,255',{}],[-1.12,.225,96,'96,214,190',{}],[1.12,.21,92,'255,92,104',{}],[1.95,.25,74,'255,206,132',{n:150,fall:.24,old:.25}],[-2.0,.205,90,'104,168,255',{}]];
+// t 0: the lake waits, the shells are fired by the site (lib/fireworks); 1: all of them at once, for those who stopped movements
+OVER.fond_nouvel_an=(c,t=0)=>{seed=24;for(const[x,y,r,col,o]of t?SKYROCKETS:[]){lighter(c,()=>{const g=c.createLinearGradient(0,Y(-.18),0,Y(y));g.addColorStop(0,'rgba(255,190,120,0)');g.addColorStop(1,`rgba(255,206,150,.34)`);c.strokeStyle=g;c.lineWidth=1.6;c.beginPath();c.moveTo(X(x)-r*.12,Y(-.18));c.quadraticCurveTo(X(x)-r*.02,Y(y-.12),X(x),Y(y));c.stroke()});shell(c,x,y,r,col,o)}
  seed=71;c.fillStyle='#030306';for(let i=0;i<150;i++){const x=R_(-10,W+10),h=R_(5,17)*(1+1.2*Math.exp(-(((x-X(-.1))/420)**2)));c.fillRect(x,Y(-.205)-h,R_(10,34),h+6)}
  lighter(c,()=>{for(let i=0;i<330;i++){const x=R_(-2.5,2.5);spark(c,X(x),Y(-.204)-Math.pow(rnd(),1.6)*(9+15*Math.exp(-(((x+.1)/.9)**2))),R_(.8,1.7),pick(['255,184,104','255,206,140','255,170,92','190,214,255']),R_(.3,.95))}});
  mist(c,0,-.200,1500,20,'255,190,130',.10);lake(c,-.210,[.0022,.0024,.0052]);mist(c,0,-.211,1500,7,'255,200,150',.14)};
@@ -155,7 +154,7 @@ OVER.fond_paques=c=>{seed=15;const top=x=>-.215+.150*Math.exp(-(((x-.40)*.95)**2
  lighter(c,()=>{for(let i=0;i<110;i++){const x=sun+R_(-1.5,1.5);glow(c,X(x),Y(R_(-.22,.16)),R_(2,5.5),'255,214,140',R_(.10,.42))}});mist(c,sun,-.10,760,60,'255,190,110',.20)};
 Object.assign(LAYERS,{
  fond_valentin:[c=>at('fond_valentin',1)(c)],
- fond_nouvel_an:[at('fond_nouvel_an',1),at('fond_nouvel_an',2)],
+ fond_nouvel_an:[at('fond_nouvel_an',1)],
  fond_printemps:[petals(41),petals(97)],
  fond_banquise:[flakes(5),flakes(58)],
 });

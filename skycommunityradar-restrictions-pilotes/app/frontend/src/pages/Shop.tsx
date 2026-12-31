@@ -295,7 +295,7 @@ function View({ user }: { user: User }) {
   );
   const limited = section("limite", tr("Éditions limitées"), tr("Ces collections ne restent pas. Ce que vous achetez est à vous pour toujours."), lists.limite, true);
   const seasons = section("saison", tr("Éditions de saison"), tr("Elles arrivent avec la saison et repartent avec elle."), lists.saison, true);
-  const prestige = section("prestige", tr("Prestige"), d?.euro.open ? tr("Nos trois plus belles collections, animées. Vendues en euros, par ensemble, sans niveau à atteindre.") : null, lists.prestige, true);
+  const prestige = section("prestige", tr("Prestige"), d?.euro.open ? tr("Nos quatre plus belles collections, animées. Vendues en euros, par ensemble, sans niveau à atteindre.") : null, lists.prestige, true);
   /** Way into a shelf from the front page: a slice of its collections. */
   const doorway = (id: "aviation" | "paysages", title: string) => {
     const list = lists[id], slices = [0, 0.5, 1].map((x) => list[Math.round(x * (list.length - 1))]);
@@ -363,7 +363,8 @@ function View({ user }: { user: User }) {
           <div className="contents rail:col-start-2 rail:block rail:min-w-0 rail:space-y-10">
             {d.euro.open && (room === "une" || room === "packs") && (
               <div className="order-2 space-y-2.5">
-                <Packs euro={d.euro} kind="credits" locked={d.collections.filter((c) => c.locked).map((c) => c.name)} title={tr("Packs de crédits")} />
+                <Packs euro={d.euro} kind="credits" locked={d.collections.filter((c) => c.locked).map((c) => c.name)}
+                  sets={d.collections.filter((c) => c.group === "fixe").map((c) => ({ name: c.name, price: d.items.reduce((n, i) => n + (i.collection === c.key ? i.price : 0), 0) }))} title={tr("Packs de crédits")} />
                 {d.euro.company && <p className="text-xs text-muted-foreground">{tr("Pour la caisse de {0}, les packs sont dans Compagnies, onglet Argent.", [d.euro.company])}</p>}
                 <EuroNote euro={d.euro} />
               </div>

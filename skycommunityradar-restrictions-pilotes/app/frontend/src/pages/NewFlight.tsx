@@ -227,7 +227,7 @@ function SimbriefTab({ user }: { user: User }) {
           }>
           {p ? (
             <div className="space-y-3" data-testid="simbrief-preview">
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3 max-[319px]:flex-col max-[319px]:items-stretch max-[319px]:gap-2">
                 <div className="min-w-0 flex-1">
                   <p className="font-mono text-lg font-bold leading-tight text-[color:var(--sc-accent)]" data-testid="preview-callsign">{p.callsign}</p>
                   <p className="truncate text-xs text-muted-foreground">{aircraftName(p.aircraft_type)}</p>
@@ -270,9 +270,10 @@ function SimbriefTab({ user }: { user: User }) {
             <p className="text-xs text-muted-foreground">{tr("Écrivez son numéro, ou touchez-le sur la carte.")}</p>
             <div className="grid grid-cols-2 gap-2">{stand("dep")}{stand("arr")}</div>
             <SoundSetting className="rounded-lg border border-border bg-background/40 p-3" />
-            <Button size="lg" className="h-11 w-full text-base" onClick={() => confirmM.mutate(p.draft_id)} disabled={confirmM.isPending || !!missing} data-testid="simbrief-confirm-button">
+            <Button size="lg" className="h-11 w-full text-base max-[319px]:text-xs" onClick={() => confirmM.mutate(p.draft_id)} disabled={confirmM.isPending || !!missing} data-testid="simbrief-confirm-button">
               {confirmM.isPending ? tr("Création…") : missing ?? tr("Créer le vol {0}", [p.callsign])}
             </Button>
+            {!isTraining(user) && <p className="text-xs leading-relaxed text-muted-foreground" data-testid="only-controlled">{tr("Seuls les vols contrôlés comptent : heures, classement et badges. Il faut au moins 5 minutes avec un contrôleur.")}</p>}
           </Step>
         )}
       </div>

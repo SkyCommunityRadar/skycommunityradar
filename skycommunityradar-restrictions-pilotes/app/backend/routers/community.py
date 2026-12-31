@@ -8,13 +8,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from pymongo.errors import DuplicateKeyError
 
-from lib import atc_levels, atc_pay, atc_week, badges, companies, meetings, planning_order, rank_bonus, review_watch, shop
+from lib import atc_levels, atc_pay, atc_time, atc_week, badges, companies, meetings, planning_order, rank_bonus, review_watch, shop
 from lib.atc_credit import may_review
 from lib.auth import is_creator, require
 from lib.db import db, set_world, world
 from lib.discord_roles import access_of, held_roles
 from lib.engine import aware, utcnow
-from lib.hours import PROJECTION as HOURS_PROJECTION, counted_hours, counts, running_atc
+from lib.hours import PROJECTION as HOURS_PROJECTION, controlled, counted_hours, counts
 from lib.events import log_event
 from models.schemas import (HistoryEntry, Interaction, PublicProfile, PublicReview, Review, ReviewDecisionIn,
                             ReviewIn, ReviewSent)
@@ -22,7 +22,7 @@ from routers.common import avatar_url
 
 router = APIRouter(tags=["community"])
 REVIEW_WINDOW = timedelta(hours=24)  # after the end of the flight, while it is still fresh in mind
-COMMENT_MIN = 20  # an opinion is there to help the other one improve: « parfait » alone teaches nothing
+COMMENT_MIN = 20  # an opinion is there to help the other one improve: a single word (« parfait », « mauvais ») teaches nothing
 CLOSED = ["termine", "annule"]
 
 
@@ -179,7 +179,7 @@ async def public_profile(user_id: str, user: dict = Depends(require("flight:read
     hours = sum(block_hours(f) for f in flights)
     rating, count = await rating_of(user_id)
     from routers.leaderboard import LEVELS_ATC, level_for, next_level  # local import: avoids a cycle
-    atc_hours = ((u.get("atc_seconds") or 0) + (await running_atc(user_id)).get(user_id, 0)) / 3600
+    atc_hours = (await atc_time.hours(user_id)).get(user_id, 0.0)
     reviews = await db.reviews.find({"target_id": user_id, "status": "accepted"}, {"_id": 0}).sort("created_at", -1).to_list(50)
     controlled = await atc_levels.controlled_ids(user_id)  # flights of others, their part finished
     company, m = await companies.membership(user_id)
@@ -223,7 +223,7 @@ async def user_flights(user_id: str, user: dict = Depends(require("flight:read")
                                 aircraft_type=f.get("aircraft_type") or "?", departure=f["departure"], arrival=f["arrival"],
                                 phase=f["phase"], departed_at=off, arrived_at=on,
                                 duration_min=int((on - off).total_seconds() // 60) if off and on else None,
-                                created_at=aware(f["created_at"])))
+                                created_at=aware(f["created_at"]), controlled=controlled(f)))
     return out
 
 
@@ -247,7 +247,7 @@ async def history(q: str = Query("", max_length=40), status: str = Query("all", 
                                 aircraft_type=f.get("aircraft_type") or "?", departure=f["departure"], arrival=f["arrival"],
                                 phase=f["phase"], departed_at=off, arrived_at=on,
                                 duration_min=int((on - off).total_seconds() // 60) if off and on else None,
-                                created_at=aware(f["created_at"])))
+                                created_at=aware(f["created_at"]), controlled=controlled(f)))
     return out
 
 
@@ -314,12 +314,13 @@ async def my_notifications(user: dict = Depends(require("flight:read"))):
                                        {"_id": 0, "id": 1, "callsign": 1, "departure": 1, "arrival": 1, "abandoned_at": 1, "abandoned_dep": 1}).sort("abandoned_at", -1).limit(5):
             items.append({"id": f"abandoned-{f['id']}", "kind": "cancelled", "title": f"Vol {f['callsign']} annulé",
                           "body": f"Votre vol est resté 1 heure au départ de {f['departure']} sans aucune action, il a été annulé." if f.get("abandoned_dep")
-                          else f"Vous vous êtes posé à {f['arrival']} sans terminer votre vol. Sans aucune action pendant 20 minutes, il a été annulé.",
+                          else f"Vous vous êtes posé à {f['arrival']} sans terminer votre vol. Sans aucune action pendant 10 minutes, il a été annulé.",
                           "at": f["abandoned_at"], "href": f"/flights/{f['id']}"})
         items += await companies.notifications(user)
         items += await meetings.notifications(user)
         items += await atc_levels.notifications(user)
         items += await atc_pay.notifications(user)
+        items += await atc_time.notifications(user)
         items += await rank_bonus.notifications(user)
         items += await shop.notifications()
         items += await atc_week.notifications(user)

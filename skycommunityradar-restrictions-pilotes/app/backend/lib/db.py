@@ -145,6 +145,7 @@ INDEXES: dict[str, list[IndexModel]] = {
         IndexModel([("last_seen", ASCENDING)], name="last_seen"),
     ],
     "atc_sessions": [IndexModel([("user_id", ASCENDING), ("start", ASCENDING)], name="user_start", unique=True)],
+    "atc_time": [IndexModel([("user_id", ASCENDING), ("start", ASCENDING)], name="user_start", unique=True)],
     # community events: a member signs up once, a position has one controller (lib/meetings)
     "community_events": [
         IndexModel([("id", ASCENDING)], name="id", unique=True),

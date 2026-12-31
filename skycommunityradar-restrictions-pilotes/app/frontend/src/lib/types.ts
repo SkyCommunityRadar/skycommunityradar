@@ -365,6 +365,7 @@ export interface FlightDetail extends FlightSummary {
   step_next?: string | null;
   pilot_moves_left?: number | null;
   skipped?: boolean; // moved along its route to arrive at once: will not count
+  uncontrolled?: boolean; // arrived without ever having a controller: will not count
   pilot_moves_wait_min?: number;
   controller_name: string | null;
   is_controller: boolean;
@@ -970,6 +971,7 @@ export interface HistoryEntry {
   arrived_at: string | null;
   duration_min: number | null;
   created_at: string;
+  controlled: boolean; // a flight without a controller does not count
 }
 
 export interface LeaderEntry {

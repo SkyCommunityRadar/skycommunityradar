@@ -287,6 +287,7 @@ class FlightDetail(FlightSummary):
     pilot_moves_left: int | None = None   # pilote propriétaire seulement : déplacements restants (fenêtre glissante)
     pilot_moves_wait_min: int = 0         # minutes avant le prochain déplacement si la limite est atteinte
     skipped: bool = False  # at the stand of arrival after less than half of the planned time: will not count (lib/hours)
+    uncontrolled: bool = False  # same, for a flight nobody controlled
     controller_name: str | None = None
     controller_callsign: str | None = None
     is_controller: bool = False
@@ -802,6 +803,7 @@ class HistoryEntry(BaseModel):
     arrived_at: datetime | None
     duration_min: int | None
     created_at: datetime
+    controlled: bool = True  # by another member (lib/hours): a flight without a controller does not count
 
 
 # ---------- ATC planning ----------

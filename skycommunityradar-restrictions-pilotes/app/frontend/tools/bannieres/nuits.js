@@ -31,23 +31,42 @@ const chalet=(c,x,y,s,ch)=>{c.save();c.filter='brightness(.42) saturate(1.1)';ho
 OVER.fond_noel=c=>{for(const[x,y,q,ch]of[[-1.34,-.150,.62],[-1.18,-.146,.50],[-.98,-.150,.66,1],[-.80,-.147,.54],[-.64,-.151,.60],[1.52,-.149,.58],[1.70,-.146,.48],[1.88,-.151,.62]])chalet(c,x,y,q,ch);VILLAGE(c);seed=12;NF(c,X(.42),Y(-.154),252);seed=8;for(const[x,y,rx,ry,a]of[[.42,-.15,520,34,.20],[-1.0,-.145,420,22,.10],[1.7,-.15,380,20,.07]])mist(c,x,y,rx,ry,'255,176,112',a);mist(c,0,-.150,1500,16,'120,150,205',.13);lake(c,-.166,[.0016,.0040,.0100]);
  mist(c,.42,-.168,420,9,'255,190,130',.26);mist(c,-.4,-.167,1500,7,'120,150,200',.20)};
 
-// ---------- Halloween: lanterns on the shore, under the manor ----------
-const CARVED=[[-1.62,16],[-1.45,25],[-1.29,14],[-.80,19],[-.62,31],[-.44,17],[-.33,11],[.66,17],[.84,34],[1.05,23],[1.19,14],[1.90,19],[2.08,28],[-2.30,21]];
-Object.assign(SH,{fond_halloween:`float gnd(float x,float y0,float a,float f,float s){return y0+a*(fbm(vec2(x*f,s))-.5)*2.;}
-void main(){vec2 u=(gl_FragCoord.xy-.5*R)/R.y;vec2 M=vec2(.13,.150);float d=length(u-M);vec3 c=mix(vec3(.018,.033,.050),vec3(.0014,.0036,.0115),smoothstep(-.15,.45,u.y));c+=pow(stars(u,11.,.0011),vec3(1.7))*4.5*smoothstep(.25,.9,d)+pow(stars(u+5.,46.,.012),vec3(1.5))*.8*smoothstep(.3,1.,d);
+// ---------- Halloween: a road through the wood, pumpkins on both sides, the manor at the end ----------
+/** the road: from the front of the picture to the door of the manor. t 0: near, 1: far. [middle, half width, height] */
+const ROAD=t=>{const y=-.50+.415*(1-Math.pow(1-t,1.9)),k=1-Math.pow(1-t,1.9);return[.20-.62*Math.pow(1-k,1.5)+.17*Math.sin(k*4.2)*(1-k),.40*Math.pow(1-k,1.35)+.012,y]};
+// place along the road, side, size, which face; the nearest are the largest
+const CARVED=[[.80,-1,9,0],[.74,1,9,1],[.58,-1,14,1],[.50,1,15,0],[.36,-1,23,0],[.38,1,20,1],[.17,-1,36,1],[.12,1,38,0]].map(([t,s,r,k])=>{const[x,w,y]=ROAD(t);return[x+s*(w*1.25+r/H*1.35),y,r,k]}).concat([[-1.52,-.335,30,0],[-1.34,-.350,19,1],[1.62,-.330,32,1],[1.82,-.345,20,0],[-2.18,-.300,20,1],[2.24,-.310,24,0],[1.06,-.225,13,0],[-1.02,-.235,15,1]]);
+Object.assign(SH,{fond_halloween:FOREST+`void main(){vec2 u=(gl_FragCoord.xy-.5*R)/R.y;vec2 M=vec2(.13,.150);float d=length(u-M);vec3 c=mix(vec3(.018,.033,.050),vec3(.0014,.0036,.0115),smoothstep(-.15,.45,u.y));c+=pow(stars(u,11.,.0011),vec3(1.7))*4.5*smoothstep(.25,.9,d)+pow(stars(u+5.,46.,.012),vec3(1.5))*.8*smoothstep(.3,1.,d);
  float r0=.225;vec2 q=(u-M)/r0;float z=sqrt(max(0.,1.-dot(q,q)));float mar=smoothstep(.40,.66,fbm(q*1.15+vec2(4.3,1.2))),cr=fbm(q*8.+3.);vec3 mo=mix(vec3(1.35,.86,.44),vec3(.60,.33,.15),mar*.85)*(.62+.62*cr)*(.42+.58*z);c=mix(c,mo*.95,smoothstep(r0+.0016,r0-.0016,d));c+=vec3(.62,.32,.13)*(exp(-max(d-r0,0.)*7.)*.19+exp(-max(d-r0,0.)*26.)*.16);
  vec2 cp=vec2(u.x*.9+u.y*1.1,u.y*6.5);float ci=fbm(cp+fbm(cp*1.7+3.)*.9+7.);float cm=smoothstep(.50,.80,ci);vec3 cc=vec3(.0065,.0100,.0165)+vec3(.62,.31,.12)*exp(-d*3.4)*.62*(1.30-cm)+vec3(.30,.15,.07)*exp(-d*1.5)*.14;c=mix(c,cc,cm*.93*smoothstep(-.12,.02,u.y));
  for(int k=0;k<3;k++){float t=float(k)*.5;float m=k==2?gnd(u.x,-.135,.012,1.3,31.)+.105*exp(-pow((u.x-.18)*1.55,2.))*(1.+.10*fbm(vec2(u.x*14.,4.))):mtn(u.x+float(k)*5.1+3.,mix(-.035,-.09,t*2.),mix(.13,.09,t),mix(.9,1.3,t),float(k)*6.+14.);float dep=m-u.y;vec3 mc=mix(vec3(.012,.020,.029),vec3(.0012,.0019,.0032),t)+mix(vec3(.028,.031,.036),vec3(.009,.010,.012),t)*smoothstep(0.,.13,dep)*(.4+.9*fbm(vec2(u.x*2.2+t*7.,u.y*9.)))*(1.+1.2*exp(-abs(u.x-M.x)*1.3));c=mix(c,mc,smoothstep(-.0015,.0015,dep));}
+ // the ground, dead leaves and moss, and the road that crosses it, lit by the moon at its far end
+ float hz=-.085;if(u.y<hz+.012){float z=.16/(hz+.03-u.y);vec2 p=vec2(u.x*z,z*1.6);float lf=fbm(p*9.),big=fbm(p*1.3+4.);vec3 g=mix(vec3(.0035,.0042,.0050),vec3(.016,.013,.010),smoothstep(.35,.75,lf))*(.5+big);g+=vec3(.060,.026,.010)*pow(n(p*31.),6.)*(.4+big);
+  float k=clamp((u.y+.50)/.415,0.,1.);float mid=.20-.62*pow(1.-k,1.5)+.17*sin(k*4.2)*(1.-k),wd=.40*pow(1.-k,1.35)+.012;float e=(abs(u.x-mid)-wd)+(fbm(vec2(u.x*14.,u.y*30.))-.5)*wd*.45;float rd=smoothstep(wd*.10+.003,-wd*.10-.003,e);float rut=exp(-pow((abs(u.x-mid)/wd-.48)*6.,2.));vec3 way=mix(vec3(.022,.021,.022),vec3(.052,.043,.037),fbm(vec2(p.x*5.,p.y*3.)+2.))*(1.-.45*rut);way+=vec3(.16,.085,.036)*exp(-(1.-k)*3.1)*(.5+.8*lf);g=mix(g,way,rd);
+  g+=vec3(.10,.052,.022)*exp(-abs(u.x-.18)*1.7)*exp(-(hz-u.y)*8.)*.55;c=mix(c,g,smoothstep(.012,-.006,u.y-hz-.006*(fbm(vec2(u.x*9.,1.))-.5)));}
+ // the wood: rows and rows of firs, open only where the road goes to the manor
+ for(int k=0;k<6;k++){float t=float(k)/5.;float op=exp(-pow((u.x-.18)/mix(.40,.64,t),4.));float h=mix(.12,.46,pow(t,1.2))*(1.-.97*op);vec3 f=forest(u,mix(-.080,-.175,t),.016,.9,float(k)*7.9+2.,mix(.026,.092,t),h);f.x*=step(.001,f.y);vec3 a=mix(vec3(.0085,.0125,.0175),vec3(.0009,.0012,.0019),pow(t,.55))+vec3(.10,.050,.022)*exp(-d*2.4)*f.y*(.3+.7*fbm(vec2(u.x*90.,u.y*140.)+f.z*37.))*(1.-.6*t);
+  vec3 fog=vec3(.020,.024,.031)+vec3(.115,.058,.027)*exp(-d*2.1);c=mix(c,mix(a,fog,clamp(smoothstep(.10,-.17,u.y)*(.86-.62*t)*(.45+.85*fbm(vec2(u.x*2.+float(k)*3.,u.y*8.))),0.,1.)),f.x);}
  fin(c*1.35,u);}`});
 const oldManor=(c,x,y,s)=>{manor(c,x,y,s)};
 const jack=(c,x,y,r,k,a)=>{c.save();c.filter='brightness(.62) contrast(1.12) saturate(.92)';put3(c,PUMPKIN,k,x,y,r,a);c.restore();lighter(c,()=>{glow(c,x,y+r*.05,r*3.6,'255,132,40',.24);glow(c,x,y+r*.1,r*1.05,'255,190,96',.34)})};
-const LANTERNS=(c,a)=>lighter(c,()=>{for(const[x,r]of CARVED)glow(c,X(x),Y(-.150)-r*.6,r*4.2,'255,132,40',a)});
-OVER.fond_halloween=c=>{seed=19;const f=X(.20),b=Y(-.028);oldManor(c,f,b,.80);for(const[x,y,a,l,w]of[[.0,-.045,-1.72,66,4.2],[.405,-.055,-1.40,74,4.6],[-.16,-.075,-1.5,48,3]])crooked(c,X(x),Y(y)+3,a,l,w);
- for(const[x,a,l,w]of[[-1.95,-1.36,235,13],[-1.05,-1.72,92,5.5],[1.45,-1.72,215,12],[2.32,-1.62,180,10],[-2.46,-1.5,150,8]]){const px=X(x),py=Y(-.152);c.fillStyle='#050306';c.beginPath();c.moveTo(px-w*1.5,py+3);c.quadraticCurveTo(px-w*.4,py-w*.6,px-w*.45,py-w*2);c.lineTo(px+w*.45,py-w*2);c.quadraticCurveTo(px+w*.4,py-w*.6,px+w*1.6,py+3);c.fill();crooked(c,px,py-w,a,l,w)}
- c.save();c.filter='blur(.5px)';BATS(c,[[.02,.245,.42,.2,1],[.075,.205,.30,-.2,.9],[.30,.265,.36,-.15,1],[.355,.215,.26,.2,1],[-.10,.285,.30,.1,.9],[.46,.315,.40,-.1,1]]);c.restore();
- mist(c,.2,-.085,430,26,'214,170,130',.16);mist(c,0,-.140,1500,22,'150,150,170',.13);
- c.fillStyle='#020203';for(let i=0;i<900;i++){const x=R_(-10,W+10),l=R_(4,15);c.strokeStyle='#020203';c.lineWidth=1.3;c.beginPath();c.moveTo(x,Y(-.163));c.quadraticCurveTo(x+R_(-2,2),Y(-.163)-l*.6,x+R_(-6,6),Y(-.163)-l);c.stroke()}
- CARVED.forEach(([x,r],i)=>jack(c,X(x),Y(-.158)-r*.72,r,i%3===1?1:0,R_(-.08,.08)));lake(c,-.166,[.0022,.0026,.0040]);mist(c,0,-.167,1500,8,'170,160,170',.17)};
+const LANTERNS=(c,a)=>lighter(c,()=>{for(const[x,y,r]of CARVED){glow(c,X(x),Y(y)-r*.7,r*4,'255,132,40',a);shade(c,X(x),Y(y)+r*.25,r*3.4,r*.9,'255,140,50',a*1.3)}});
+/** an old tree, close: trunk with roots, bark on the side of the moon */
+const oldTree=(c,x,y,l,w,a,lit)=>{const px=X(x),py=Y(y);c.fillStyle='#050306';c.beginPath();c.moveTo(px-w*2.1,py+6);c.quadraticCurveTo(px-w*.62,py-w*.5,px-w*.52,py-w*3);c.lineTo(px+w*.52,py-w*3);c.quadraticCurveTo(px+w*.62,py-w*.5,px+w*2.2,py+6);c.fill();crooked(c,px,py-w*2.4,a,l,w);if(lit){c.save();c.globalCompositeOperation='lighter';for(let i=0;i<w*3;i++){const h=R_(0,w*3.6);c.strokeStyle=`rgba(210,140,84,${R_(.05,.20)})`;c.lineWidth=R_(.6,1.4);c.beginPath();const q=px+lit*w*R_(.16,.46);c.moveTo(q,py-h);c.lineTo(q+R_(-1.5,1.5),py-h-R_(6,22));c.stroke()}c.restore()}};
+OVER.fond_halloween=c=>{seed=19;const f=X(.20),b=Y(-.028);oldManor(c,f,b,.92);
+ // the park of the manor: bare trees, closer and larger as the road comes to us
+ for(const[x,y,l,w]of[[-.06,-.055,60,3.8],[.46,-.055,66,4],[-.24,-.075,84,5],[.64,-.075,90,5.4],[-.42,-.098,112,6.4],[.84,-.100,120,7],[-.56,-.088,92,5],[1.00,-.088,96,5.2],[-.90,-.118,130,7],[1.34,-.120,134,7],[-1.40,-.120,126,6.6],[1.76,-.118,124,6.6]])oldTree(c,x,y,l,w,-Math.PI/2+R_(-.16,.16),x<.2?1:-1);
+ mist(c,.2,-.085,560,24,'214,170,130',.20);mist(c,0,-.130,1500,26,'150,156,176',.13);
+ for(const[x,y,l,w]of[[-.74,-.150,190,11],[1.14,-.150,200,12],[-1.16,-.175,160,9],[1.52,-.180,170,10],[-1.66,-.190,215,13],[1.98,-.190,220,13],[-2.10,-.180,170,9]])oldTree(c,x,y,l,w,-Math.PI/2+R_(-.14,.14),x<.2?1:-1);
+ mist(c,0,-.215,1500,26,'140,146,168',.11);
+ c.save();c.filter='blur(.5px)';BATS(c,[[.02,.245,.42,.2,1],[.075,.205,.30,-.2,.9],[.33,.265,.36,-.15,1],[.40,.215,.26,.2,1],[-.14,.285,.30,.1,.9],[.52,.315,.40,-.1,1]]);c.restore();
+ for(const[x,l,w,a]of[[-2.40,330,30,-1.42],[2.44,330,30,-1.72]])oldTree(c,x,-.37,l,w,a,x<0?1:-1);
+ // a fence, on both sides of the road
+ for(const s of[-1,1]){let last;for(let i=0;i<17;i++){const t=.06+.90*i/16,[x,w,y]=ROAD(t),q=1-Math.pow(1-t,1.9),h=(1-q)*62+7,px=X(x+s*(w*1.22+.05*(1-q)+.012)),py=Y(y)+2,tilt=R_(-.10,.10)*h;c.strokeStyle='#060407';c.lineWidth=1.2+(1-q)*6;c.lineCap='butt';c.beginPath();c.moveTo(px,py);c.lineTo(px+tilt,py-h);c.stroke();if(last&&rnd()<.88)for(const k of[.38,.76]){c.lineWidth=.8+(1-q)*3.4;c.beginPath();c.moveTo(last[0]+last[2]*k,last[1]-last[3]*k);c.lineTo(px+tilt*k,py-h*k);c.stroke()}last=[px,py,tilt,h]}}
+ // grass, then the pumpkins, the farthest first
+ for(let i=0;i<2300;i++){const k=Math.pow(rnd(),.8),y=-.12-.38*k,x=R_(-2.55,2.55),q=Math.max(0,Math.min(1,(y+.5)/.415)),mid=.20-.62*Math.pow(1-q,1.5)+.17*Math.sin(q*4.2)*(1-q),w=.40*Math.pow(1-q,1.35)+.012;if(Math.abs(x-mid)<w*1.02)continue;const l=R_(3,8)+k*R_(6,24);c.strokeStyle=rnd()<.25?'rgba(66,48,34,.75)':'#040405';c.lineWidth=.8+k;c.beginPath();c.moveTo(X(x),Y(y));c.quadraticCurveTo(X(x)+R_(-2,2),Y(y)-l*.6,X(x)+R_(-7,7),Y(y)-l);c.stroke()}
+ [...CARVED].sort((a,b)=>b[1]-a[1]).forEach(([x,y,r,k])=>{lighter(c,()=>shade(c,X(x),Y(y)+r*.15,r*3.6,r*.95,'255,132,44',.42));shade(c,X(x),Y(y)+r*.05,r*1.05,r*.24,'0,0,0',.8);jack(c,X(x),Y(y)-r*.72,r,k,R_(-.10,.10))});
+ mist(c,-.4,-.30,900,20,'150,156,180',.07);mist(c,.9,-.38,900,24,'150,156,180',.06)};
 const flakes=s=>c=>{seed=s;lighter(c,()=>{for(let i=0;i<240;i++){const d=Math.pow(rnd(),3.2);glow(c,X(R_(-2.5,2.5)),Y(R_(-.5,.5)),1.8+d*9,'220,232,255',.16+.36*rnd()*(1-d*.6))}})};
 LAYERS.fond_noel=[flakes(61),flakes(62)];
 LAYERS.fond_halloween=[c=>LANTERNS(c,.20)];

@@ -499,6 +499,13 @@ function CloseButton({ callsign, busy, ask, onClose }: { callsign: string; busy:
 }
 
 /** Open SkyCommunity ATC positions + (for controllers) open / close your own positions. */
+/** Why the session just closed brings no hours and no points, or not yet (server: lib/atc_time.outcome). */
+const UNCOUNTED = {
+  early: "Session non comptée : ni heures, ni points, ni crédits. Le temps minimum n'était pas atteint.",
+  empty: "Session non comptée : aucun vol contrôlé, donc ni heures ni points.",
+  later: "Vos heures et vos points seront ajoutés quand votre avion aura quitté votre zone ou sera au parking.",
+} as const;
+
 export default function AtcPositionPanel({ user, canOpen: allowed = true, training = false }: { user: User; canOpen?: boolean; training?: boolean }) {
   const qc = useQueryClient();
   const q = useAtcPositions();
@@ -517,12 +524,13 @@ export default function AtcPositionPanel({ user, canOpen: allowed = true, traini
   };
   const preq = usePreopenings();
   const close = useMutation({
-    mutationFn: ({ cs, warned = false }: { cs?: string; warned?: boolean }) => apiDelete<{ ok: boolean; paid?: AtcPaid[] }>(`${base}/${cs ?? "me"}${warned ? "?warned=true" : ""}`),
+    mutationFn: ({ cs, warned = false }: { cs?: string; warned?: boolean }) => apiDelete<{ ok: boolean; paid?: AtcPaid[]; session?: keyof typeof UNCOUNTED | null }>(`${base}/${cs ?? "me"}${warned ? "?warned=true" : ""}`),
     onSuccess: (r, { cs }) => {
       const title = cs ? tr("Position {0} fermée", [cs]) : tr("Positions fermées");
-      if (!r.paid?.length) return void toast.success(title);
+      const note = r.session ? tr(UNCOUNTED[r.session]) : "";
+      if (!r.paid?.length) return void (r.session === "early" ? toast.warning : toast.success)(title, note ? { description: note, duration: 12_000 } : undefined);
       const p = total(r.paid);
-      toast.success(title, { description: `${paidFor(p)} · +${credits(p.amount)}`, duration: 12_000 });
+      toast.success(title, { description: [`${paidFor(p)} · +${credits(p.amount)}.`, note].filter(Boolean).join(" "), duration: 12_000 });
       for (const k of ["shop", "profile", "credits"]) qc.invalidateQueries({ queryKey: [k] });
     },
     onError: (e) => toast.error(errMsg(e)),

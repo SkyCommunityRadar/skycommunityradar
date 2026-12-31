@@ -31,7 +31,7 @@ export function PayRules({ pay }: { pay: Pay }) {
         ))}
         <div className="flex items-baseline justify-between gap-3 py-1.5"><dt>{tr("Chaque vol contrôlé")}</dt><dd className="shrink-0">+{credits(pay.flight)}</dd></div>
       </dl>
-      <p className="leading-relaxed">{tr("Seul le temps avec un avion sous votre contrôle est payé, à la fermeture de la fréquence. Fermée avant son temps minimum, elle ne rapporte rien.")}</p>
+      <p className="leading-relaxed">{tr("Une fréquence compte si elle a contrôlé au moins un vol : ses heures vont dans votre profil et au classement, à la fermeture. Vide, elle ne compte pas. Fermée avant son temps minimum, elle ne donne rien : ni heures, ni points, ni crédits.")} {tr("Les crédits paient seulement le temps avec un avion sous votre contrôle.")}</p>
       {pay.extra_pay < 100 && pay.full_hours < 168 && <p className="leading-relaxed" data-testid="atc-pay-week">{tr("Les {0} premières heures de la semaine sont payées en entier, vols en compagnie compris, les suivantes à {1} %. Vous en êtes à {2}.", [pay.full_hours, pay.extra_pay, hours(pay.week_hours)])}</p>}
     </div>
   );

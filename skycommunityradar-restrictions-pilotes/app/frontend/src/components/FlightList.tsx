@@ -1,6 +1,7 @@
 import { aircraftName } from "@/lib/aircraft";
 import { useMemo, useState } from "react";
 import { MapPin, Search } from "lucide-react";
+import NoFlight from "@/components/NoFlight";
 import RouteBar from "@/components/RouteBar";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PhaseBadge } from "@/components/Badges";
@@ -82,7 +83,7 @@ export default function FlightList({
           <p className="p-2 text-xs text-red-400" data-testid="flight-list-error">{tr("Données non synchronisées - reconnexion en cours. Dernier état affiché.")}</p>
         )}
         {!loading && shown.length === 0 && (
-          <p className="p-2 text-xs text-muted-foreground" data-testid="flight-list-empty">{tr("Aucun vol ne correspond.")}</p>
+          <NoFlight title={flights.length ? tr("Aucun vol ne correspond.") : tr("Aucun vol pour l'instant")} text={flights.length ? undefined : tr("Les vols s'affichent ici dès qu'un pilote en crée un.")} testId="flight-list-empty" />
         )}
         {shown.map((f) => <FlightRow key={f.id} f={f} selected={selectedId === f.id} onSelect={onSelect} />)}
       </div>

@@ -1,13 +1,15 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Lock, MessageSquareText, Pencil } from "lucide-react";
+import { Lock, MapPin, MessageSquareText, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PhaseBadge } from "@/components/Badges";
+import NoFlight from "@/components/NoFlight";
 import { apiGet, apiPut } from "@/lib/api";
 import { errMsg } from "@/lib/hooks";
 import { fmtTime } from "@/lib/phases";
 import type { AltUnit, AtcPosition, Strip, StripIn } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 import { tr } from "@/lib/i18n";
 type Form = {
@@ -134,11 +136,11 @@ function StripCard({ s, selected, onSelect }: { s: Strip; selected: boolean; onS
           </div>
           <div className="flex min-w-0 flex-col border-l border-border text-center">
             <div className="flex-1 px-0.5 py-1.5">
-              <div className="whitespace-nowrap max-[319px]:whitespace-normal max-[319px]:leading-tight side:whitespace-normal side:leading-tight text-[10px] tracking-tighter font-semibold text-muted-foreground">{tr("PISTE DEP")}</div>
+              <div className="whitespace-nowrap max-[359px]:whitespace-normal max-[359px]:leading-tight side:whitespace-normal side:leading-tight text-[10px] tracking-tighter font-semibold text-muted-foreground">{tr("PISTE DEP")}</div>
               <div className="text-[13px] font-bold leading-tight" data-testid={`strip-dep-rwy-${id}`}>{s.dep_rwy ?? "-"}</div>
             </div>
             <div className="flex-1 border-t border-border px-0.5 py-1.5">
-              <div className="whitespace-nowrap max-[319px]:whitespace-normal max-[319px]:leading-tight side:whitespace-normal side:leading-tight text-[10px] tracking-tighter font-semibold text-muted-foreground">{tr("PISTE ARR")}</div>
+              <div className="whitespace-nowrap max-[359px]:whitespace-normal max-[359px]:leading-tight side:whitespace-normal side:leading-tight text-[10px] tracking-tighter font-semibold text-muted-foreground">{tr("PISTE ARR")}</div>
               <div className="text-[13px] font-bold leading-tight" data-testid={`strip-arr-rwy-${id}`}>{s.arr_rwy ?? "-"}</div>
             </div>
           </div>
@@ -255,58 +257,68 @@ export default function StripBoard({ selectedId, onSelect, mine }: { selectedId?
     { k: "arr" as const, id: "arrivals", title: tr("Arrivées {0}", [place]), tab: tr("Arrivées") },
     { k: "transit" as const, id: "transits", title: tr("Transits {0}", [place]), tab: tr("Transit") },
   ];
-  const section = (title: string, rows: Strip[], id: string, color?: string) => (
-    <div key={id} className="space-y-2" data-testid={`strip-section-${id}`}>
-      <div className="flex items-center gap-2 font-heading text-xs font-semibold text-muted-foreground">
-        {color && <span className="h-3 w-1.5" style={{ background: color }} aria-hidden />}
-        <span className="flex-1">{title}</span> <span className="rounded bg-secondary px-1.5 font-mono">{rows.length}</span>
-      </div>
-      {rows.length === 0 ? (
-        <p className="rounded border border-dashed border-border p-2 text-xs text-muted-foreground" data-testid={`strip-section-${id}-empty`}>{tr("Aucun vol actuellement présent.")}</p>
-      ) : (
-        rows.map((s) => <StripCard key={s.flight_id} s={s} selected={s.flight_id === selectedId} onSelect={onSelect} />)
-      )}
-    </div>
+  const cards = (rows: Strip[]) => rows.map((s) => <StripCard key={s.flight_id} s={s} selected={s.flight_id === selectedId} onSelect={onSelect} />);
+  const section = (title: string, rows: Strip[], id: string, color: string) => (
+    <section key={id} className="space-y-2" data-testid={`strip-section-${id}`}>
+      <h3 className="flex items-center gap-2 border-b border-border pb-1.5 text-xs font-semibold text-foreground">
+        <span className="h-3 w-1" style={{ background: color }} aria-hidden />
+        <span className="min-w-0 flex-1 truncate">{title}</span>
+        <span className={cn("font-mono", !rows.length && "font-normal text-muted-foreground")}>{rows.length}</span>
+      </h3>
+      {cards(rows)}
+    </section>
   );
+  const listed = query ? all.filter((s) => s.side && (show === "all" || s.side === show)) : all;
+  const segment = (on: boolean) => cn("min-h-10 border-l border-border px-1 text-xs font-semibold transition-colors duration-150 first:border-l-0", on ? "bg-[color:var(--sc-primary)]/25 text-[color:var(--sc-accent-soft)]" : "text-muted-foreground hover:bg-secondary hover:text-foreground");
   return (
-    <div className="space-y-3 p-3" data-testid="strip-board">
-      <div className="flex gap-1.5">
-        <input
-          value={icao}
-          onChange={(e) => setIcao(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
-          maxLength={4}
-          placeholder={tr("Filtrer par OACI (ex. LFPG)")}
-          className="min-w-0 flex-1 rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-sm outline-none focus:border-[color:var(--sc-accent)]"
-          data-testid="strip-icao-filter"
-        />
-        {ap ? (
-          <Button size="sm" variant="outline" onClick={() => setIcao("")} data-testid="strip-global-view">{tr("Vue globale")}</Button>
-        ) : sector ? (
-          <Button size="sm" variant="outline" onClick={() => setEverything(!everything)} data-testid="strip-sector-view">{everything ? tr("Mon secteur") : tr("Vue globale")}</Button>
-        ) : null}
-      </div>
-      {query && (
-        <div className="grid grid-cols-4 overflow-hidden rounded-md border border-border" role="tablist" data-testid="strip-side-filter">
-          {[{ k: "all" as const, tab: tr("Tous") }, ...sections].map(({ k, tab }) => (
-            <button
-              key={k}
-              type="button"
-              role="tab"
-              aria-selected={show === k}
-              onClick={() => setShow(k)}
-              className={`min-h-9 border-l border-border px-1 text-xs font-semibold transition-colors duration-150 first:border-l-0 ${show === k ? "bg-[color:var(--sc-primary)]/25 text-[color:var(--sc-accent-soft)]" : "text-muted-foreground hover:bg-secondary hover:text-foreground"}`}
-              data-testid={`strip-side-${k}`}
-            >
-              {tab} <span className="font-mono text-[10px] opacity-75">{k === "all" ? all.filter((s) => s.side).length : all.filter((s) => s.side === k).length}</span>
-            </button>
-          ))}
+    <div data-testid="strip-board">
+      {/* the same block as in « Vols actifs »: the tab above already says what this is */}
+      <div className="border-b border-border p-3">
+        <div className="overflow-hidden rounded-lg border border-border bg-background/50 transition-colors duration-150 focus-within:border-[color:var(--sc-accent)]/70">
+          <div className="flex h-11 items-center">
+            <label className="flex h-full min-w-0 flex-1 items-center gap-2.5 px-3">
+              <MapPin className="h-4 w-4 shrink-0 text-[color:var(--sc-accent)]" />
+              <input
+                value={icao}
+                onChange={(e) => setIcao(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
+                maxLength={4}
+                placeholder={tr("Code de l'aéroport")}
+                aria-label={tr("Aéroport (ICAO)")}
+                autoComplete="off"
+                spellCheck={false}
+                className="w-full min-w-0 bg-transparent font-mono text-base uppercase outline-none placeholder:font-sans placeholder:normal-case placeholder:text-muted-foreground sm:text-sm"
+                data-testid="strip-icao-filter"
+              />
+            </label>
+            {ap && (
+              <button type="button" onClick={() => setIcao("")} className="h-full shrink-0 px-3 text-xs font-semibold text-[color:var(--sc-accent)] hover:underline" data-testid="strip-global-view">{tr("Tout voir")}</button>
+            )}
+          </div>
+          {sector && (
+            <div className="grid grid-cols-2 border-t border-border" data-testid="strip-sector-view">
+              {[false, true].map((v) => <button key={String(v)} type="button" aria-pressed={everything === v} onClick={() => setEverything(v)} className={segment(everything === v)}>{v ? tr("Tous les vols") : tr("Mon secteur")}</button>)}
+            </div>
+          )}
+          {query && (
+            <div className="grid grid-cols-4 border-t border-border" role="tablist" data-testid="strip-side-filter">
+              {[{ k: "all" as const, tab: tr("Tous") }, ...sections].map(({ k, tab }) => (
+                <button key={k} type="button" role="tab" aria-selected={show === k} onClick={() => setShow(k)} className={segment(show === k)} data-testid={`strip-side-${k}`}>
+                  {tab} <span className="font-mono text-[10px] opacity-75">{k === "all" ? all.filter((s) => s.side).length : all.filter((s) => s.side === k).length}</span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
-      )}
-      {q.isLoading && <p className="text-xs text-muted-foreground">{tr("Chargement des strips…")}</p>}
-      {q.isError && <p className="text-xs text-red-300">{errMsg(q.error)}</p>}
-      {!q.data ? null : query
-        ? sections.filter((x) => show === "all" || show === x.k).map((x) => section(x.title, all.filter((s) => s.side === x.k), x.id, HOLDER[x.k]))
-        : section(tr("Tous les vols actifs"), all, "all")}
+      </div>
+      <div className="space-y-4 p-3">
+        {q.isLoading && <p className="text-xs text-muted-foreground">{tr("Chargement des strips…")}</p>}
+        {q.isError && <p className="text-xs text-red-300">{errMsg(q.error)}</p>}
+        {!q.data ? null : listed.length === 0
+          ? <NoFlight title={query && place ? tr("Aucun vol pour {0}", [place]) : tr("Aucun vol pour l'instant")} text={tr("Les strips s'affichent ici dès qu'un vol est concerné.")} testId="strip-empty" />
+          : query
+            ? sections.filter((x) => show === "all" || show === x.k).map((x) => section(x.title, all.filter((s) => s.side === x.k), x.id, HOLDER[x.k]))
+            : <div className="space-y-2" data-testid="strip-section-all">{cards(all)}</div>}
+      </div>
     </div>
   );
 }

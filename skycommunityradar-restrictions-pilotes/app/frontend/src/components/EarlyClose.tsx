@@ -43,10 +43,10 @@ export function EarlyCloseDialog({ e, busy, logout = false, onStay, onClose }: {
             : tr("Une fréquence reste ouverte au moins 30 minutes, même quand il n'y a personne.")}
         </p>
         <p className="rounded-lg border border-red-400/40 bg-red-500/10 px-3 py-2.5 leading-relaxed text-red-100">
+          <b className="mb-1 block text-red-50" data-testid="early-close-nothing">{tr("Cette session ne sera pas comptée : ni heures, ni points, ni crédits.")}</b>
           {logout
             ? tr("Si vous vous déconnectez maintenant, un signalement sera envoyé automatiquement au Responsable ATC.")
             : tr("Si vous fermez maintenant, un signalement sera envoyé automatiquement au Responsable ATC.")}
-          {e.traffic.length > 0 && ` ${tr("Cette session ne sera pas payée.")}`}
         </p>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <Button className="h-10" onClick={onStay} disabled={busy} data-testid="early-close-stay">{tr("Rester ouvert encore {0}", [duration(e.required - e.minutes)])}</Button>

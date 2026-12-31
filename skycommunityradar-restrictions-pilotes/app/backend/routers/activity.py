@@ -8,7 +8,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
-from lib import activity, atc_levels
+from lib import activity, atc_levels, atc_time
 from lib.activity import KIND_FR, KINDS, LEAD_FR, can_manage, settings, status_from
 from lib.auth import current_user
 from lib import dm as private_messages
@@ -17,7 +17,7 @@ from lib.db import db
 from lib.discord_roles import access_of
 from lib.engine import aware, utcnow
 from lib.events import log_event
-from lib.hours import PROJECTION, counts, running_atc
+from lib.hours import PROJECTION, counts
 from lib.security import guard_write
 from models.schemas import FlightEvent, InactivityStatus
 from routers.common import avatar_url
@@ -102,13 +102,13 @@ async def _rows(kind: str) -> list[MemberRow]:
         async for f in db.flights.find({"block_off_at": {"$ne": None}}, {"_id": 0, "updated_at": 1, **PROJECTION}):
             s = stats.setdefault(f["pilot_id"], {"last": None, "total": 0, "d30": 0})
             at = aware(f["updated_at"])
-            if counts(f):  # any flight shows activity, only those finished and flown for real are counted
+            if counts(f):  # any flight shows activity, only those that count (lib/hours) are in the figures
                 s["total"] += 1
                 s["d30"] += at >= since30
             s["last"] = max(s["last"], at) if s["last"] else at
     else:
         online = {d["user_id"] async for d in db.atc_positions.find({}, {"_id": 0, "user_id": 1})}
-    running = await running_atc() if kind == "atc" else {}
+    control = await atc_time.hours() if kind == "atc" else {}
     out = []
     for u in users:
         if kind == "pilote":
@@ -125,7 +125,7 @@ async def _rows(kind: str) -> list[MemberRow]:
         out.append(MemberRow(id=u["id"], display_name=u["display_name"], avatar_url=avatar_url(u), badges=badges,
                              status=InactivityStatus(**st), flights_total=stats.get(u["id"], {}).get("total", 0),
                              flights_30d=stats.get(u["id"], {}).get("d30", 0),
-                             atc_hours=round(((u.get("atc_seconds") or 0) + running.get(u["id"], 0)) / 3600, 1),
+                             atc_hours=round(control.get(u["id"], 0), 1),
                              request_message=req.get("message"), exempt_reason=ex.get("reason")))
     order = {"suspendu": 0, "bientot": 1, "dispense": 2, "actif": 3, "non_concerne": 4}
     out.sort(key=lambda r: (r.status.request_at is None, order[r.status.state],

@@ -149,6 +149,7 @@ async def _delete_user(u: dict, actor: dict) -> int:
     await db.simbrief_drafts.delete_many({"user_id": u["id"]})
     await db.absences.delete_many({"user_id": u["id"]})
     await db.atc_sessions.delete_many({"user_id": u["id"]})
+    await db.atc_time.delete_many({"user_id": u["id"]})
     gone = await db.planning.find({"user_id": u["id"], "date": {"$gte": utcnow().strftime("%Y-%m-%d")}}, {"_id": 0}).to_list(1000)
     coming = [s["id"] for s in gone]
     await db.planning.delete_many({"id": {"$in": coming}})
@@ -264,7 +265,7 @@ RESET_PHRASE = "REMISE A ZERO"
 RESET_COLLECTIONS = ("flights", "reviews", "review_snoozes", "review_dismissals", "atc_handovers", "reports",
                      "planning", "planning_requests", "absences", "preopenings", "announcements", "simbrief_drafts",
                      "events", "flight_tracks", "companies", "company_members", "company_aircraft",
-                     "company_money", "community_events", "event_signups", "atc_sessions", "rank_days", "shop_releases")
+                     "company_money", "community_events", "event_signups", "atc_sessions", "atc_time", "rank_days", "shop_releases")
 
 
 class ResetIn(BaseModel):

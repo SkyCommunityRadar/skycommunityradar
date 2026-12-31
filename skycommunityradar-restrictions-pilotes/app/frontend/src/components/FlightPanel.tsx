@@ -85,7 +85,7 @@ export default function FlightPanel({
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-2 text-sm" data-testid="flight-pay">
             <span className="font-semibold">{tr("Salaire de ce vol")}</span><span className="text-xs text-muted-foreground">{trServer(f.company.pay.grade)}</span>
             <Money n={f.company.pay.salary} className="ml-auto text-emerald-300" />
-            <span className="w-full text-xs text-muted-foreground">{f.company.pay.income ? [tr("{0} min avec un contrôleur", [f.company.pay.minutes ?? 0]), f.company.pay.extra && tr("Beaucoup d'heures cette semaine : une partie est payée moins.")].filter(Boolean).join(" · ") : f.company.pay.short ? tr("Vol trop court par rapport au plan : pas de crédits.") : tr("Vol sans contrôleur : les heures comptent, mais pas de crédits.")}</span>
+            <span className="w-full text-xs text-muted-foreground">{f.company.pay.income ? [tr("{0} min avec un contrôleur", [f.company.pay.minutes ?? 0]), f.company.pay.extra && tr("Beaucoup d'heures cette semaine : une partie est payée moins.")].filter(Boolean).join(" · ") : f.company.pay.short ? tr("Vol trop court par rapport au plan : pas de crédits.") : tr("Vol non contrôlé : pas de crédits.")}</span>
           </div>
         )}
         {f.company && !f.company.pay && f.company.controlled_min != null && f.phase !== "termine" && (
@@ -94,7 +94,10 @@ export default function FlightPanel({
         {f.skipped && (
           <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-xs text-amber-200" data-testid="flight-skipped">{tr("Ce vol ne compte pas : moins de la moitié du temps prévu a été volée. Il reste dans l'historique, sans heures ni badges.")}</p>
         )}
-        {f.is_owner && f.phase === "parking" && !f.returned_to_stand && !f.skipped && (
+        {f.uncontrolled && !f.skipped && (
+          <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-xs text-amber-200" data-testid="flight-uncontrolled">{tr("Ce vol ne compte pas : il n'a pas été contrôlé. Il reste dans l'historique, sans heures ni badges.")}</p>
+        )}
+        {f.is_owner && f.phase === "parking" && !f.returned_to_stand && !f.skipped && !f.uncontrolled && (
           <p className="rounded-md border border-sky-500/40 bg-sky-500/10 px-2.5 py-2 text-xs text-sky-100" data-testid="flight-finish-hint">{tr("Touchez « Terminer le vol » : c'est là que vos heures sont comptées.")}</p>
         )}
         <FlightStrip flight={f}>

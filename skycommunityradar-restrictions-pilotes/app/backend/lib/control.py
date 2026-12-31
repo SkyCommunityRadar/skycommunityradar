@@ -384,7 +384,7 @@ def _control_step(now: datetime) -> float:
 async def record_controllers(now: datetime) -> None:
     """Engine tick: remembers every controller who was responsible for a flight, whose part of it is finished
     (« vols contrôlés », lib/atc_credit), and for how long each flight was under control. Nobody controls their own flight."""
-    from lib import atc_credit, atc_pay
+    from lib import atc_credit, atc_pay, atc_time
     from lib.engine import ACTIVE, is_moving
     step = _control_step(now)
     positions = await online_positions(now)
@@ -397,6 +397,7 @@ async def record_controllers(now: datetime) -> None:
                 continue  # it has just changed (cancelled…): looked at again at the next tick
             for uid in set(part["atc_done"]) - set(f.get("atc_done") or []):
                 await atc_pay.flight_done(f, uid)
+                await atc_time.part_done(f["id"], uid)
         if not r:
             continue
         if r["user_id"] != f["pilot_id"] and all(t["id"] != f["id"] for t in r.get("traffic") or []):  # lib/early_close
@@ -411,8 +412,12 @@ async def record_controllers(now: datetime) -> None:
         if f["phase"] in AIRBORNE and is_moving(f):
             more = step
             await db.flights.update_one({"id": f["id"]}, {"$inc": {"control_s": step, f"atc_s.{r['user_id']}": step}})
-        elif f["phase"] in ON_GROUND and (more := min(step, GROUND_MAX_S - float(f.get("control_ground_s") or 0))) > 0:
-            await db.flights.update_one({"id": f["id"]}, {"$inc": {"control_s": more, "control_ground_s": more, f"atc_s.{r['user_id']}": more}})
+        elif f["phase"] in ON_GROUND:  # GROUND_MAX_S for the flight, and for each controller on their side
+            uid = r["user_id"]
+            more = max(0.0, min(step, GROUND_MAX_S - float((f.get("atc_ground_s") or {}).get(uid) or 0)))
+            pilot = max(0.0, min(step, GROUND_MAX_S - float(f.get("control_ground_s") or 0)))
+            if more or pilot:
+                await db.flights.update_one({"id": f["id"]}, {"$inc": {"control_s": pilot, "control_ground_s": pilot, f"atc_s.{uid}": more, f"atc_ground_s.{uid}": more}})
         if more > 0:
             first = min((p for p in positions if p["user_id"] == r["user_id"]), key=lambda p: aware(p["opened_at"]), default=r)
             paid[r["user_id"]] = (first, max(more, paid.get(r["user_id"], (first, 0.0))[1]))
@@ -424,3 +429,4 @@ async def record_controllers(now: datetime) -> None:
                                         {"$addToSet": {"atc_done": {"$each": uids}}, "$set": {"atc_parts": []}})).modified_count:
             for uid in dict.fromkeys(uids):
                 await atc_pay.flight_done(f, uid)
+                await atc_time.part_done(f["id"], uid)

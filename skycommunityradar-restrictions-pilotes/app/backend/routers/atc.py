@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from pydantic import BaseModel, Field
 
-from lib import airspace, atc_levels, atc_pay, ceilings, early_close
+from lib import airspace, atc_levels, atc_pay, atc_time, ceilings, early_close
 from lib.auth import is_atc_lead, is_creator, require, require_any
 from lib.discord_roles import access_of
 from lib.bot import handled, notify
@@ -870,7 +870,7 @@ async def _close_mine(docs: list[dict], user: dict, warned: bool) -> list[dict]:
 @router.delete("/atc/positions/me")
 async def close_all_positions(warned: bool = False, user: dict = Depends(require("atc:position"))):
     docs = await db.atc_positions.find({"user_id": user["id"]}, {"_id": 0}).to_list(10)
-    return {"ok": True, "paid": await _close_mine(docs, user, warned)}
+    return {"ok": True, "paid": await _close_mine(docs, user, warned), "session": await atc_time.outcome(docs)}
 
 
 @router.delete("/atc/positions/{callsign}")
@@ -878,7 +878,7 @@ async def close_one_position(callsign: str, warned: bool = False, user: dict = D
     d = await db.atc_positions.find_one({"user_id": user["id"], "callsign": callsign.upper()}, {"_id": 0})
     if not d:
         raise HTTPException(404, "Vous n'avez pas ouvert cette position.")
-    return {"ok": True, "paid": await _close_mine([d], user, warned)}
+    return {"ok": True, "paid": await _close_mine([d], user, warned), "session": await atc_time.outcome([d])}
 
 
 # ---------- formation (lib/training) : positions FICTIVES des formateurs ----------

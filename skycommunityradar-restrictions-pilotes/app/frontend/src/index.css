@@ -500,8 +500,12 @@ html[data-theme="paques"] [data-testid="sidebar"] a[aria-current="page"]::before
   .sb-pulse { animation: sb-pulse 5s ease-in-out infinite alternate; }
   .sb-twinkle { animation: sb-pulse 1.9s ease-in-out infinite alternate; }
   .sb-rise { animation: sb-rise var(--sb-t, 14s) linear infinite; }
+  .sb-fall { animation: sb-snow var(--sb-t, 15s) linear infinite; }
   .sb-half { animation-delay: calc(var(--sb-t, 24s) / -2); }
   .sb-candle { animation: sb-candle 4.6s ease-in-out infinite; }
+  .sb-run { animation: sb-run 1.5s linear infinite; }
+  .sb-run2 { animation-delay: -1s; }
+  .sb-run3 { animation-delay: -0.5s; }
   .sb-drift { animation: sb-drift 34s ease-in-out infinite alternate; }
   .sb-snow { animation: sb-snow 24s linear infinite; }
   .sb-cross { animation: sb-cross 15s linear -5s infinite; }
@@ -517,6 +521,7 @@ html[data-theme="paques"] [data-testid="sidebar"] a[aria-current="page"]::before
 @keyframes sb-pulse { from { opacity: 0.15; } to { opacity: 1; } }
 @keyframes sb-rise { 0% { opacity: 0; transform: translateY(9%); } 22%, 72% { opacity: 1; } 100% { opacity: 0; transform: translateY(-16%); } }
 @keyframes sb-candle { 0%, 100% { opacity: 0.55; } 18% { opacity: 0.9; } 31% { opacity: 0.45; } 47% { opacity: 1; } 63% { opacity: 0.6; } 82% { opacity: 0.95; } }
+@keyframes sb-run { 0%, 66%, 100% { opacity: 0.05; } 33% { opacity: 1; } }
 @keyframes sb-drift { from { transform: translate(-7%, 5%); } to { transform: translate(9%, -4%); } }
 @keyframes sb-snow { 0% { opacity: 0; transform: translate(3%, -9%); } 20%, 78% { opacity: 1; } 100% { opacity: 0; transform: translate(-3%, 11%); } }
 /* an aircraft in the middle of its layer crosses what is visible of the banner, whatever its width, straight and level */
