@@ -12,6 +12,7 @@ import { apiGet } from "@/lib/api";
 import { useMe } from "@/lib/hooks";
 import { ThemeGarland, ThemeGreeting, ThemeHat, useLogoSrc, useThemeId } from "@/components/ThemeDecor";
 import { DONATE_URL } from "@/lib/siteConfig";
+import LogoAnime from "@/components/LogoAnime";
 import VersionBadge from "@/components/VersionBadge";
 
 import { labels, tr } from "@/lib/i18n";
@@ -65,10 +66,12 @@ function RadarBackdrop() {
   );
 }
 
+const LOGO = "relative z-[1] h-20 w-20 rounded-full bg-white sm:h-24 sm:w-24 shadow-[0_0_60px_-10px_var(--sc-accent)] ring-4 ring-[color:var(--sc-accent)]/30";
+
 export default function Login() {
   usePageTitle();
   const logo = useLogoSrc();
-  const christmas = useThemeId() === "noel";
+  const theme = useThemeId(), christmas = theme === "noel";
   const me = useMe();
   const loc = useLocation();
   const from = (loc.state as { from?: string } | null)?.from ?? "/";
@@ -104,7 +107,7 @@ export default function Login() {
         transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
         className="relative z-10 flex w-full max-w-3xl flex-col items-center text-center"
       >
-        <span className="relative inline-flex"><ThemeHat size="lg" /><img src={logo} alt={tr("SkyCommunity")} className="relative z-[1] h-20 w-20 rounded-full bg-white sm:h-24 sm:w-24 shadow-[0_0_60px_-10px_var(--sc-accent)] ring-4 ring-[color:var(--sc-accent)]/30" data-testid="login-logo-slot" /></span>
+        <span className="relative inline-flex"><ThemeHat size="lg" />{theme === "standard" ? <LogoAnime className={LOGO} /> : <img src={logo} alt={tr("SkyCommunity")} className={LOGO} data-testid="login-logo-slot" />}</span>
         <h1 className="mt-4 text-4xl font-bold sm:mt-6 tracking-tight sm:text-5xl">Sky<span className="text-[color:var(--sc-accent)]">Radar</span>
         </h1>
         <p className="mt-1.5 max-w-xl text-balance text-sm text-muted-foreground sm:mt-3 sm:text-base">{tr("Le ciel de SkyCommunity, sous vos yeux.")}</p>

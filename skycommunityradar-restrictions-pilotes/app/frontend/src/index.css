@@ -566,6 +566,31 @@ html[data-theme="paques"] [data-testid="sidebar"] a[aria-current="page"]::before
 .move-ghost { pointer-events: none; }
 .move-ghost > span { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); margin-top: 3px; white-space: nowrap; border-radius: 4px; border: 1px dashed #fbbf24; background: rgb(3 7 18 / 0.88); padding: 2px 6px; font-size: 11px; font-weight: 600; line-height: 1.3; color: #fde68a; }
 
+/* logo of the first page (components/LogoAnime): 3.5 s of movement, then a rest. Only transform and opacity move. */
+.sc-logo-ring {
+  background: conic-gradient(#3063B6, #244899 30deg, #204495 60deg, #204495 90deg, #214594 120deg, #234798 150deg, #2E62B4 180deg, #3F8AD7 210deg, #49A5EB 240deg, #4FACEE 270deg, #4EABEE 300deg, #4594DE 330deg, #3063B6);
+  -webkit-mask: radial-gradient(closest-side, #0000 91.1%, #000 92%, #000 97.4%, #0000 98.4%);
+  mask: radial-gradient(closest-side, #0000 91.1%, #000 92%, #000 97.4%, #0000 98.4%);
+}
+.sc-logo-trail { opacity: 0; }
+.sc-logo-gleam { transform: translateX(0); }
+@media (prefers-reduced-motion: no-preference) {
+  .sc-logo-plane { animation: sc-logo-plane 8s linear 0.6s infinite; }
+  .sc-logo-trail { animation: sc-logo-trail 8s linear 0.6s infinite; }
+  .sc-logo-ring { animation: sc-logo-ring 8s linear 0.6s infinite; }
+  .sc-logo-gleam { animation: sc-logo-gleam 8s linear 0.6s infinite; }
+}
+@keyframes sc-logo-plane {
+  0%, 9% { transform: translateY(0); animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1); }
+  14% { transform: translateY(13px); animation-timing-function: cubic-bezier(0.5, 0, 0.85, 0.45); }
+  23.5% { transform: translateY(-345px); animation-timing-function: step-end; }
+  24.5% { transform: translateY(700px); animation-timing-function: cubic-bezier(0.13, 0.72, 0.25, 1); }
+  42%, 100% { transform: translateY(0); }
+}
+@keyframes sc-logo-trail { 0%, 15% { opacity: 0; } 20%, 21.5% { opacity: 1; } 23.5%, 24.5% { opacity: 0; } 26%, 29% { opacity: 1; } 37%, 100% { opacity: 0; } }
+@keyframes sc-logo-ring { 0%, 8% { transform: rotate(0deg); animation-timing-function: cubic-bezier(0.6, 0, 0.3, 1); } 46%, 100% { transform: rotate(360deg); } }
+@keyframes sc-logo-gleam { 0%, 41% { transform: translateX(0); animation-timing-function: cubic-bezier(0.4, 0, 0.5, 1); } 54%, 100% { transform: translateX(800px); } }
+
 /* a step waits for the pilot (PilotAlert): messages above its banner, never on its button */
 [data-sonner-toaster][data-y-position="bottom"] { translate: 0 calc(-1 * var(--sc-alert-h, 0px)); transition: translate 0.2s; }
 

@@ -569,3 +569,7 @@ Le site reste en « Version 2.0 ».
 - **Nouvel An** : de vraies fusées montent, éclatent et retombent, avec leur reflet dans l'eau. Rien n'est calculé quand la bannière n'est pas à l'écran, et l'image reste fixe pour ceux qui ont coupé les animations.
 - **Halloween** : plus d'eau. Le manoir est au bout d'un chemin, dans une forêt, avec les citrouilles de chaque côté.
 - **Anniversaire** : le logo SkyCommunity en or et en relief, avec des serpentins et des confettis qui tombent. Au prix d'une saison (7 000), pour tous.
+
+## Logo animé sur la page d'accueil (31 décembre 2026)
+- **Page de connexion, thème Standard** : le logo s'anime. L'avion sort par le haut du cercle, revient par le bas derrière le « SC » et se repose à sa place, le dégradé du cercle fait un tour et un reflet passe sur les lettres. Environ 4 secondes de mouvement, puis une pause, toutes les 8 secondes.
+- Au repos, il est identique au logo d'origine. Les thèmes Noël, Halloween et Pâques gardent leur logo fixe, et il reste immobile pour ceux qui ont réduit les animations sur leur appareil.
