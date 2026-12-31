@@ -478,7 +478,7 @@ Le site reste en « Version 2.0 ».
 
 - **9 badges de plus, 14 en tout** : English only, Comme un local (en anglais dans un pays anglophone), Sans frontières (5 pays), Les six continents (sans l'Antarctique), Dans la cour des grands (un grand aéroport), Veilleur de nuit, Pilier de la fréquence (50 fois), On recommence (contrôler une remise de gaz), Heure de pointe (8 vols en une session).
 - **« Tenir une fréquence »** : au moins 1 heure, avec au moins un vol d'un autre membre vraiment contrôlé, comme pour « Vols contrôlés » : au départ il a quitté la zone, en croisière il l'a traversée, à l'arrivée il est au poste. Un avion resté à son poste ne suffit pas. Les sessions d'avant cette version gardent l'ancienne règle (un avion suffit). Les niveaux ATC ne changent pas.
-- **Badge pilote « Bien guidé »** : un vol compte s'il a passé au moins 5 minutes sous le contrôle d'un autre membre, comme pour les crédits du badge. Un badge déjà gagné reste gagné.
+- **Badge pilote « Bien guidé »** : voler avec 5 contrôleurs différents (300 crédits). Avant, il demandait 10 vols avec un contrôleur, la même chose qu'« Équipage régulier ». Un contrôleur compte s'il a suivi sa partie du vol jusqu'au bout, sur un vol contrôlé. Ceux qui ont déjà reçu les crédits de ce badge le gardent.
 - **Ce qui est déjà fait compte** pour les pays, les continents, les grands aéroports, la nuit et les 50 fois. La langue et le nombre de vols par session comptent à partir de cette version. La langue est celle choisie à l'ouverture de la fréquence.
 - **Crédits, une seule fois** : Six continents 1 200, Pilier de la fréquence 500, Sans frontières 300, Heure de pointe 300, Cour des grands 100, On recommence 100. Les trois autres n'en donnent pas. Le Créateur peut changer les montants dans « Régler les crédits ».
 
@@ -515,7 +515,8 @@ Le site reste en « Version 2.0 ».
 - **Pourquoi** : des membres lançaient un long vol le soir sur le site sans le faire dans le jeu, pour gagner des heures.
 - **La règle** : un vol qui n'a pas été contrôlé ne compte plus. Il n'apporte ni heures, ni points au classement, ni crédits, ni badges, ni heures dans la compagnie. Il reste dans l'historique avec son replay.
 - **Un vol contrôlé** : au moins 5 minutes avec un contrôleur, hors parking. Il compte alors en entier. Personne ne peut se contrôler soi-même.
-- **Anciens vols** : ils sont jugés de la même façon. Les heures, le titre et la place au classement peuvent donc baisser. Les badges et les crédits déjà gagnés restent.
+- **Anciens vols** : ils sont jugés de la même façon. Les heures, le titre et la place au classement peuvent donc baisser. Les crédits déjà gagnés restent.
+- **Badges de vol** : ceux qui rapportent des crédits demandent maintenant des vols contrôlés, et c'est écrit dessus (« Terminer 10 vols contrôlés »). Un badge gagné sans contrôleur, dont les crédits attendaient encore, redevient « à gagner » avec le vrai compte (1/10). Le cadre jaune « crédits à débloquer » n'existe plus. Un badge dont les crédits ont été reçus reste gagné. Même chose pour les badges des compagnies. La reprise se fait une seule fois, au premier démarrage du site, et ce qui est repris est gardé de côté (`badges_before`).
 - **Le pilote est prévenu** : avant de créer son vol, sur la fiche du vol à l'arrivée, et dans l'historique (« Non contrôlé »). La règle est aussi écrite dans le classement et au-dessus des badges.
 - **Absences et suspensions** : rien ne change. Un vol non contrôlé montre toujours que le pilote est actif.
 - **Formation** : rien ne change.

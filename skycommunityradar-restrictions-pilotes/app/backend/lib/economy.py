@@ -29,9 +29,8 @@ DEFAULTS: dict[str, dict[str, int]] = {
     "atc": {"debutant": 300, "confirme": 400, "expert": 500, "flight": 25},
     # Bonus of the ranking (lib/rank_bonus): per day spent at a place, pilots and controllers alike. The podium only.
     "rank": {"first": 40, "second": 25, "third": 15},
-    # Badges of the members that bring credits, once. For the badges of the pilots, the credits come when the goal is
-    # reached with flights that earn (lib/hours.earns: finished, flown for real, with a controller), even if the badge
-    # itself was won before. Not here: what can be had by waiting, or with the frequency left open.
+    # Badges of the members that bring credits, once, together with the badge. Those of the pilots ask for controlled
+    # flights (lib/hours.counts). Not here: what can be had by waiting, or with the frequency left open.
     "badges": {"bien_guide": 300, "equipage": 200, "pilier": 500, "centurion": 1_000, "hexagone": 300, "globe": 500,
                "tour_monde": 1_000, "hubs": 400,
                "premier_contact": 100, "aiguilleur": 400, "maitre_ciel": 1_200, "frontieres": 300,

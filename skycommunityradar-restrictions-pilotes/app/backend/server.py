@@ -23,7 +23,7 @@ from lib.engine import utcnow  # noqa: E402
 from lib.atc_levels import recount_sessions  # noqa: E402
 from lib.hours import mark_old_control  # noqa: E402
 from lib.ticker import run_forever  # noqa: E402
-from lib import atc_time, credits_reset, dm  # noqa: E402
+from lib import atc_time, badges, credits_reset, dm  # noqa: E402
 from lib.discord_roles import refresh_access  # noqa: E402
 from lib.security import MAX_BODY_BYTES, check_rate  # noqa: E402
 from routers import admin, airports, auth, flights, leaderboard, simbrief, strips, atc, cron, discord, community, planning, activity, bot, absences, reports, site, training, notepad, companies, shop, meetings  # noqa: E402
@@ -34,6 +34,7 @@ async def lifespan(app: FastAPI):
     await credits_reset.run()  # once: credits back to zero, before anything can earn or spend
     await credits_reset.give_back()  # once: the credits of the badges already won, with the figures of today
     await mark_old_control()  # once: old flights known as controlled by the journal only, before any badge or ranking
+    await badges.take_back()  # once: badges given for flights without a controller are to be won again
     await atc_time.rebuild()  # once: past sessions of the controllers, those that controlled a flight
     app.state.index_task = asyncio.create_task(ensure_indexes())  # background: a big index build must not block boot
     app.state.engine_task = asyncio.create_task(run_forever())

@@ -65,23 +65,15 @@ function BadgeIcon({ badge, side, won, className }: { badge: string; side: Badge
 
 const Bar = ({ value, goal, color }: { value: number; goal: number; color: string }) => <span className="block h-1.5 flex-1 overflow-hidden rounded-sm bg-secondary"><span className="block h-full rounded-sm" style={{ width: `${Math.min(100, (value / goal) * 100)}%`, background: color }} /></span>;
 
-/** A badge that was won: its insignia, its date, and its credits, received or still to come. */
+/** A badge that was won: its insignia, its date, and the credits it brought. */
 function Won({ b }: { b: Badge }) {
-  const waiting = !!b.reward && (b.credit ?? b.goal) < b.goal;
   return (
     <li className="flex min-w-0 flex-col items-center px-1 text-center" data-testid={`badge-${b.key}`} data-won>
       <BadgeIcon badge={b.key} side={b.side} won className="h-[84px] w-28" />
       <span className="mt-2 text-sm font-bold leading-tight">{trServer(b.name)}</span>
       <span className="mt-0.5 text-xs leading-snug text-muted-foreground">{trServer(b.what)}</span>
       <span className="mt-1.5 text-[11px] text-muted-foreground">{tr("Gagné le {0}", [new Date(b.at!).toLocaleDateString(locale(), { day: "numeric", month: "short", year: "numeric" })])}</span>
-      {!!b.reward && !waiting && <span className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-amber-200"><Check className="h-3.5 w-3.5" />{tr("{0} reçus", [credits(b.reward)])}</span>}
-      {waiting && (
-        <span className="mt-2 w-full max-w-44 rounded-lg bg-amber-400/10 px-2.5 py-2 text-[11px] leading-snug text-amber-100" data-testid={`badge-credit-${b.key}`}>
-          <b className="block text-amber-200">{tr("{0} à débloquer", [credits(b.reward!)])}</b>
-          {b.goal > 1 ? tr("Il faut aussi le réussir avec un contrôleur.") : tr("Il faut le refaire avec un contrôleur.")}
-          {b.goal > 1 && <span className="mt-1.5 flex items-center gap-2"><Bar value={b.credit ?? 0} goal={b.goal} color="#FBBF24" /><span className="font-mono">{b.credit ?? 0}/{b.goal}</span></span>}
-        </span>
-      )}
+      {!!b.reward && <span className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-amber-200"><Check className="h-3.5 w-3.5" />{tr("{0} reçus", [credits(b.reward)])}</span>}
     </li>
   );
 }

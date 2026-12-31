@@ -665,7 +665,6 @@ export interface Badge {
   value: number;
   at: string | null; // won on
   reward?: number; // credits it brings, once
-  credit?: number; // how far the member is for these credits (flights with a controller)
 }
 
 /** One line of the bell. */

@@ -97,7 +97,7 @@ def controlled_hours(f: dict) -> float:
 
 
 def earns(f: dict) -> bool:
-    """Does this flight count for the credits of a badge? Flights from before the time under control was measured:
+    """Does this flight keep its pilot among those paid for their place in the ranking (lib/rank_bonus)? Flights from before the time under control was measured:
     another member controlled them."""
     if f.get("control_s") is None:
         return really_flown(f) and bool(set(f.get("controllers") or []) - {f.get("pilot_id")})

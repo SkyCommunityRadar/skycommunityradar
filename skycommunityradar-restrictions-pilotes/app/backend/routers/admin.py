@@ -288,7 +288,7 @@ async def reset_site(body: ResetIn, user: dict = Depends(require("admin:users"))
         counts[name] = (await db[name].delete_many({})).deleted_count
     await db.atc_positions.delete_many({})
     await db.notepad_pages.delete_many({"user_id": {"$ne": user["id"]}})  # personal notes of the deleted accounts
-    await db.users.update_one({"id": user["id"]}, {"$set": {"atc_seconds": 0}, "$unset": {"inactivity": "", "badges": "", "badges_seen_at": "", "atc_seconds_before": "", "atc_counted_until": "",
+    await db.users.update_one({"id": user["id"]}, {"$set": {"atc_seconds": 0}, "$unset": {"inactivity": "", "badges": "", "badges_before": "", "badges_seen_at": "", "atc_seconds_before": "", "atc_counted_until": "",
                                                                                         "wallet": "", "bonus": "", "badges_paid": "", "badges_gain": "", "items": "", "style": "", "paid_orders": "", "atc_level": "", "atc_practice": "", "atc_last_pay": "", "atc_lost": ""}})
     await log_event("admin", "Remise à zéro du site", user, None,
                     f"Comptes supprimés : {counts['comptes']}, vols supprimés : {counts['flights']}")
