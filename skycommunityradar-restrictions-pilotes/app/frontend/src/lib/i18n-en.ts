@@ -2688,8 +2688,6 @@ export const EN: Record<string, string> = {
   "Secret du webhook absent : à mettre au même endroit, sous le nom STRIPE_WEBHOOK_SECRET": "Webhook secret missing: put it in the same place, under the name STRIPE_WEBHOOK_SECRET",
   "Informations du vendeur complètes": "Seller details complete",
   "Informations du vendeur incomplètes, à remplir plus bas seulement pour vendre": "Seller details incomplete, to fill in below only if you want to sell",
-  " et ": " and ",
-  "De quoi acheter {0}": "Enough for {0}",
   "Le plus avantageux": "Best value",
   "Affiché sur le site": "Shown on the site",
   "Tant que la vente est fermée, la page publique ne montre que ces trois informations. Une case vide n'est pas affichée.": "While the sale is closed, the public page shows only these three details. An empty box is not shown.",

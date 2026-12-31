@@ -363,8 +363,7 @@ function View({ user }: { user: User }) {
           <div className="contents rail:col-start-2 rail:block rail:min-w-0 rail:space-y-10">
             {d.euro.open && (room === "une" || room === "packs") && (
               <div className="order-2 space-y-2.5">
-                <Packs euro={d.euro} kind="credits" locked={d.collections.filter((c) => c.locked).map((c) => c.name)}
-                  sets={d.collections.filter((c) => c.group === "fixe").map((c) => ({ name: c.name, price: d.items.reduce((n, i) => n + (i.collection === c.key ? i.price : 0), 0) }))} title={tr("Packs de crédits")} />
+                <Packs euro={d.euro} kind="credits" locked={d.collections.filter((c) => c.locked).map((c) => c.name)} title={tr("Packs de crédits")} />
                 {d.euro.company && <p className="text-xs text-muted-foreground">{tr("Pour la caisse de {0}, les packs sont dans Compagnies, onglet Argent.", [d.euro.company])}</p>}
                 <EuroNote euro={d.euro} />
               </div>
