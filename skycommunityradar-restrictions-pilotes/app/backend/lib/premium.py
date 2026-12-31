@@ -211,8 +211,7 @@ async def catalogue(user: dict, creator: bool) -> dict:
             for k, p in PRODUCTS.items() if buy and (p["kind"] != "company" or company)]
     orders = await real_db.euro_orders.find({**_mine(user), "paid_at": {"$ne": None}}, {"_id": 0}).sort("paid_at", -1).to_list(200)
     return {"open": buy, "test": buy and testing(), "products": rows, "orders": [public(o) for o in orders], "company": company and company["name"],
-            "left": max(0, cfg["cap"] - await spent(user)) if buy else 0, "cap": cfg["cap"],
-            "rate": max((cfg["prices"][k] / n for k, n in cfg["credits"].items() if PRODUCTS[k]["kind"] == "credits"), default=0) if buy else 0}
+            "left": max(0, cfg["cap"] - await spent(user)) if buy else 0, "cap": cfg["cap"]}
 
 
 async def checkout(user: dict, product: str, base: str, lang: str) -> str:

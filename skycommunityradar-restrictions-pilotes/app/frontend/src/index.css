@@ -487,7 +487,8 @@ html[data-theme="paques"] [data-testid="sidebar"] a[aria-current="page"]::before
 .sb-stage { position: absolute; left: 50%; top: 50%; width: 100%; height: 100%; width: max(100cqw, 500cqh); height: max(20cqw, 100cqh); transform: translate(-50%, -50%); }
 .sb-stage img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; }
 .sb-stage .sb-spin { inset: auto; left: 37.3%; top: -13.5%; width: 25.4%; height: 127%; }
-.sb-stage .sb-sweep { inset: auto; left: -7%; top: -215%; width: 108%; height: 540%; } /* round the centre of the radar: 47 % and 55 % */
+.sb-scope { position: absolute; left: 34%; top: 11.2%; width: 32%; height: 51%; overflow: hidden; } /* the main screen of the radar room, under its top bar (tools/bannieres/salle.js) */
+.sb-stage .sb-sweep { inset: auto; left: -21.9%; top: -155.3%; width: 131.3%; height: 411.8%; }
 .sb-a, .sb-b, .sb-tick, .sb-tock, .sb-storm, .sb-shoot { opacity: 0; }
 @media (prefers-reduced-motion: no-preference) {
   .sb-a { animation: sb-a var(--sb-t, 10s) linear infinite; }
@@ -508,8 +509,6 @@ html[data-theme="paques"] [data-testid="sidebar"] a[aria-current="page"]::before
   .sb-run3 { animation-delay: -0.5s; }
   .sb-drift { animation: sb-drift 34s ease-in-out infinite alternate; }
   .sb-snow { animation: sb-snow 24s linear infinite; }
-  .sb-cross { animation: sb-cross 15s linear -5s infinite; }
-  .sb-cross.sb-flame { animation: sb-cross 15s linear -5s infinite, sb-flame 0.9s ease-in-out infinite alternate; }
   .sb-shoot { animation: sb-shoot 11s linear infinite; }
 }
 @keyframes sb-a { 0% { opacity: 0; } 33% { opacity: 1; } 66.6% { opacity: 1; } 66.7%, 100% { opacity: 0; } }
@@ -525,8 +524,6 @@ html[data-theme="paques"] [data-testid="sidebar"] a[aria-current="page"]::before
 @keyframes sb-drift { from { transform: translate(-7%, 5%); } to { transform: translate(9%, -4%); } }
 @keyframes sb-snow { 0% { opacity: 0; transform: translate(3%, -9%); } 20%, 78% { opacity: 1; } 100% { opacity: 0; transform: translate(-3%, 11%); } }
 /* an aircraft in the middle of its layer crosses what is visible of the banner, whatever its width, straight and level */
-@keyframes sb-cross { from { transform: translateX(calc(-50cqw - 7%)); } to { transform: translateX(calc(50cqw + 16%)); } }
-@keyframes sb-flame { from { opacity: 0.55; } to { opacity: 1; } }
 @keyframes sb-shoot { 0%, 58% { opacity: 0; transform: translate(-3%, -17%); } 60% { opacity: 1; } 66% { opacity: 0; transform: translate(9%, 9.8%); } 100% { opacity: 0; } }
 @keyframes sc-name { to { background-position: -300% 0; } }
 .sf-spin { animation: sf-spin 26s linear infinite; } .sf-quick { animation-duration: 7s; }
@@ -540,7 +537,29 @@ html[data-theme="paques"] [data-testid="sidebar"] a[aria-current="page"]::before
 @keyframes sf-orbit { 0% { transform: translate(-53.7px, 8px); } 25% { transform: translate(-31px, 13.9px); } 50% { transform: translate(0, 16px); } 75% { transform: translate(31px, 13.9px); } 100% { transform: translate(53.7px, 8px); } }
 .sf-still .sf-flash { opacity: 0; }
 .sf-still * { animation: none !important; }
-@media (prefers-reduced-motion: reduce) { .sf-spin, .sf-twinkle, .sf-glow, .sf-flash, .sf-orbit, [style*="sc-name"] { animation: none !important; } .sf-flash { opacity: 0; } }
+/* names sold in euros: a light four times as wide as the name crosses it, then lets it rest */
+@keyframes sn-molten { 0%, 6% { background-position: 100% 0, 0 0; } 62%, 100% { background-position: 0% 0, 0 0; } }
+@keyframes sn-burner { 0%, 30% { background-position: 100% 0, 0 0; } 78%, 100% { background-position: 0% 0, 0 0; } }
+@keyframes sn-shadow { 0%, 22% { background-position: 100% 0, 0 0; } 86%, 100% { background-position: 0% 0, 0 0; } }
+@keyframes sn-curtain { 0% { background-position: 0% 0, 100% 40%, 0% 0; } 50% { background-position: 100% 100%, 0% 60%, -150% 0; } 100% { background-position: 0% 0, 100% 40%, -300% 0; } }
+/* crests sold in euros: they live on the profile and in the shop (sc-live), not in the lists */
+.sc-only { opacity: 0; }
+.sc-live .sc-only { opacity: 1; }
+.sc-live .sc-run { animation: sc-run 4.2s linear infinite; }
+.sc-live .sc-molten { animation: sc-molten 5s ease-in-out infinite; }
+.sc-live .sc-wave { transform-box: fill-box; transform-origin: 50% 60%; animation: sc-wave 4.6s ease-in-out infinite alternate; }
+.sc-live .sc-wave:nth-of-type(2n) { animation-duration: 3.7s; animation-direction: alternate-reverse; }
+.sc-live .sc-glint { transform-box: fill-box; transform-origin: center; animation: sc-glint 3.6s ease-in-out infinite; }
+.sc-live .sc-jet { transform-box: fill-box; transform-origin: 50% 0; animation: sc-jet 0.16s linear infinite alternate; }
+.sc-live .sc-fly { animation: sc-fly 3.2s ease-in-out infinite; }
+@keyframes sc-run { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+@keyframes sc-molten { 0%, 8% { stroke-dashoffset: 100; opacity: 1; } 55% { stroke-dashoffset: 0; opacity: 1; } 92%, 100% { stroke-dashoffset: 0; opacity: 0; } }
+@keyframes sc-wave { from { transform: translateX(-3%) skewY(-7deg) scaleY(0.86); opacity: 0.72; } to { transform: translateX(3%) skewY(6deg) scaleY(1.1); opacity: 1; } }
+@keyframes sc-glint { 0%, 55%, 100% { transform: scale(0.55) rotate(0deg); } 74% { transform: scale(1.5) rotate(45deg); } }
+@keyframes sc-jet { from { transform: scaleY(0.72); opacity: 0.8; } to { transform: scaleY(1.1); opacity: 1; } }
+@keyframes sc-fly { 0%, 100% { transform: translateY(0.7px); } 45% { transform: translateY(-1.3px); } }
+@media (prefers-reduced-motion: reduce) { .sc-live * { animation: none !important; } .sc-live .sc-only { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .sf-spin, .sf-twinkle, .sf-glow, .sf-flash, .sf-orbit, [style*="sc-name"], [style*="sn-"] { animation: none !important; } .sf-flash { opacity: 0; } }
 .place-ghost { pointer-events: none; }
 /* place proposed by the controller, waiting for the pilot */
 .move-ghost { pointer-events: none; }

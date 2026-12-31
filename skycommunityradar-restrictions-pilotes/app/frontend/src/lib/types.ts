@@ -867,7 +867,6 @@ export interface Euros {
   company: string | null; // the one the member runs
   cap: number; // cents, over 30 days
   left: number;
-  rate: number; // cents for one credit, at the dearest pack
 }
 /** A session of control that has just been paid (server: lib/atc_pay). */
 export interface AtcPaid {

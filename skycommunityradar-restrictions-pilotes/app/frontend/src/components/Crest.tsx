@@ -20,7 +20,7 @@ const CRESTS: Record<string, Def> = {
   ecusson_piste: ["#0A101A", "#26344A", "#E9FFF3", "#4CC98F", (m, d) => <><path d="M13.4 8H18.6L24 28.6H8Z" fill={m} /><path d="M16 9.8V12M16 14.4V17.6M16 20.4V25.4" stroke={d} strokeWidth="1.5" /><g fill={m}><circle cx="11" cy="9.8" r=".95" /><circle cx="21" cy="9.8" r=".95" /><circle cx="9.2" cy="15.8" r="1.05" /><circle cx="22.8" cy="15.8" r="1.05" /><circle cx="7.2" cy="22.4" r="1.15" /><circle cx="24.8" cy="22.4" r="1.15" /></g></>],
   ecusson_orage: ["#100E36", "#3C37A8", "#F1F3FF", "#939DF7", (m) => <path d="M19 6.8L9.2 19.8H14.8L12.6 29.6L23.2 15.6H17.2Z" fill={m} />],
   ecusson_canyon: ["#2A0B12", "#B5451F", "#FFE7C4", "#F2A15C", (m, d) => <><circle cx="19.8" cy="12.6" r="3.9" fill={m} /><path d="M4.4 16.4H11.6L12.4 19.6L14.2 20.2L14.8 24L16.2 25.4L16.6 30.4C10.4 27.6 5.6 24 4.4 17.6ZM27.6 14.8H22.4L21.6 18.6L20 19.4L19.2 24.2L17.8 25.6L17.6 30.4C23.8 27.4 27.8 22.6 27.6 14.8Z" fill={m} /><path d="M5 19.4H12.6M6.8 23H14.8M20.4 21.8H26.4M19 25.4H23.6" stroke={d} strokeWidth=".9" opacity=".6" /></>],
-  ecusson_aurore: ["#03212A", "#0D6464", "#D9FFF1", "#7FA6F2", (m) => <><path d="M8.8 21.6V14.4M12.4 23V10.4M16 22V12.4M19.6 23.4V9.6M23.2 21.6V14" {...line(m, 2)} /><path d="M7 26.6L12.4 24.4L16 26.4L20.4 24L25 26.6" {...line(m, 1.2)} opacity=".8" /></>],
+  ecusson_aurore: ["#03212A", "#0D6464", "#D9FFF1", "#7FA6F2", (m) => <>{["M7.4 14.6C10.2 10.4 12.6 10.6 15 13.2S20.4 16.2 24.6 10.6", "M7.6 20.2C10.6 16.4 13.4 17 16 19S21.6 20.6 24.4 16.6"].map((p, i) => <g key={p} className="sc-wave">{[0, 1, 2, 3].map((k) => <path key={k} d={p} transform={`translate(0 ${-1.15 * k})`} {...line(m, 1.5)} opacity={[1, 0.42, 0.22, 0.1][k] * (i ? 0.85 : 1)} />)}</g>)}<path d="M7 26.6L12.4 23.8L16 26.2L20.4 23.4L25 26.6" {...line(m, 1.2)} opacity=".8" /></>],
   ecusson_or: ["#1C1205", "#5B3A0C", "#FFF3C4", "#C2861F", (m) => <path d="M16 8.4L18.6 14.7L25.4 15.2L20.2 19.5L21.9 26.2L16 22.5L10.1 26.2L11.8 19.5L6.6 15.2L13.4 14.7Z" fill={m} />],
   ecusson_brume: ["#12211F", "#4B6A66", "#F1F7F4", "#9DB8B1", (m) => <><path d="M16 7.2L20.4 13.6H18.4L22.6 19H20.2L24.6 24.4H17.2V27.6H14.8V24.4H7.4L11.8 19H9.4L13.6 13.6H11.6Z" fill={m} /><path d="M6.4 27.2H11.6M20.4 27.2H25.6M10 30H22" {...line(m, 1.2)} opacity=".75" /></>],
   ecusson_desert: ["#4A220C", "#C07A33", "#FFF1D6", "#EDBB74", (m) => <><circle cx="20.6" cy="12.4" r="3.6" fill={m} /><path d="M5 23.4C9.4 22.4 12 17.6 15 17.2C17.6 17 17.4 20.6 27.4 22.4C25.8 26 23.6 28.6 20.8 30.6C18 26 15.4 24.4 5 23.4Z" fill={m} /><path d="M6.4 26.2C11 26.6 14.6 28.2 16.8 31.8" {...line(m, 1.2)} opacity=".8" /></>],
@@ -50,24 +50,26 @@ const CRESTS: Record<string, Def> = {
   ecusson_halloween: ["#120A14", "#4A1F22", "#FFDDB0", "#DE8238", (m, d) => <><path d="M15.2 12.4C15 10.4 14.2 9.2 12.8 8.4L15 7.2C16.9 8.4 17.6 10.2 17.6 12.4Z" fill={m} /><path d="M16 12.2C19 10.8 22 11.4 24.2 13.8C27 17.2 26.4 22.8 23.2 25.4C21 27 18.4 26.8 16 26C13.6 26.8 11 27 8.8 25.4C5.6 22.8 5 17.2 7.8 13.8C10 11.4 13 10.8 16 12.2Z" fill={m} /><path d="M10 18.6L12.2 14.8L14.6 18.6ZM22 18.6L19.8 14.8L17.4 18.6ZM9.2 20.6C12 21.8 20 21.8 22.8 20.6C21.8 24 19.6 25 17.6 25.1V23.6H14.8V25.1C12.4 25 10.2 24 9.2 20.6Z" fill={d} /></>],
   ecusson_noel: ["#3D060D", "#B01F2C", "#FFF6DC", "#E2B355", (m, d) => <><circle cx="16" cy="19.6" r="7.8" fill={m} /><path d="M14 9.8H18V12.4H14Z" fill={m} /><circle cx="16" cy="8.3" r="1.5" {...line(m, 0.9)} /><path d="M8.7 17.4L11.1 19.8L13.5 17.4L16 19.8L18.5 17.4L20.9 19.8L23.3 17.4M9.2 22.6Q16 25.4 22.8 22.6M9.8 15.2Q16 13.2 22.2 15.2" fill="none" stroke={d} strokeWidth="1.1" strokeLinejoin="round" opacity=".75" /></>],
   ecusson_volcan: ["#120807", "#4E170C", "#FFDDB0", "#F06A22", (m, d) => <><path d="M12.6 13.4L14.4 14.8L16 13.4L17.8 14.8L19.4 13.4L26 27H6Z" fill={m} /><path d="M16 14.6L14.8 18.4L17.2 21L15.4 26.6M17.2 21L20.4 25.2" fill="none" stroke={d} strokeWidth="1.2" strokeLinejoin="round" /><path d="M16 10.6V7.4M12.8 10.4L11.4 8.2M19.2 10.4L20.6 8.2" {...line(m, 1.3)} /></>],
-  ecusson_eclipse: ["#05070D", "#232C47", "#FFFFFF", "#94A8DC", (m) => <><path d="M16 8.4A9.6 9.6 0 1 1 15.9 8.4ZM15.2 11A7.5 7.5 0 1 0 15.3 11Z" fill={m} fillRule="evenodd" /><path d="M22.4 8.4L23.2 11L25.8 11.8L23.2 12.6L22.4 15.2L21.6 12.6L19 11.8L21.6 11Z" fill={m} /></>],
+  ecusson_eclipse: ["#05070D", "#232C47", "#FFFFFF", "#94A8DC", (m) => <><path d="M16 8.4A9.6 9.6 0 1 1 15.9 8.4ZM15.2 11A7.5 7.5 0 1 0 15.3 11Z" fill={m} fillRule="evenodd" /><path className="sc-glint" d="M22.4 8.4L23.2 11L25.8 11.8L23.2 12.6L22.4 15.2L21.6 12.6L19 11.8L21.6 11Z" fill="#FFFFFF" /></>],
   ecusson_orbite: ["#070B22", "#1C3A86", "#E8F6FF", "#7FB4F0", (m, d) => <><circle cx="16" cy="18" r="6" fill={m} /><path d="M8.2 22.6C4.8 25.6 6.4 27.4 13 23.8C19.6 20.2 27.2 14.2 25.6 11.8C24.8 10.8 22.6 11.6 20.4 12.9" {...line(d, 3)} /><path d="M8.4 22.4C5 25.4 6.6 27 13 23.6C19.4 20.2 26.8 14.2 25.4 12C24.6 11 22.6 11.8 20.6 13" {...line(m, 1.3)} /></>],
   ecusson_anniversaire: ["#1E1608", "#6A5122", "#FFF8E2", "#D9B565", (m) => <><path d="M16 10.4L17.5 14.4L21.8 14.6L18.4 17.2L19.6 21.4L16 19L12.4 21.4L13.6 17.2L10.2 14.6L14.5 14.4Z" fill={m} /><g fill={m}>{[-1, 1].map((s) => <g key={s} transform={s > 0 ? undefined : "translate(32 0) scale(-1 1)"}>{[[24.9, 13, 8], [25.4, 17, 24], [24.6, 21, 46], [22.4, 24.6, 66], [19.2, 27, 84]].map(([x, y, a]) => <ellipse key={y} cx={x} cy={y} rx="1.15" ry="2.5" transform={`rotate(${a} ${x} ${y})`} />)}</g>)}</g></>],
-  ecusson_obsidienne: ["#050507", "#23232B", "#FFE3D3", "#B8674A", (m) => <><path d="M5.4 11.4L11 13.6L13.4 18.4L19.4 17L22.6 21.8L20.8 27.6L23.4 30" {...line(m, 2)} /><path d="M13.4 18.4L11.4 23.4L12.8 31.6M19.4 17L21.4 11.4L18.6 3.6M22.6 21.8L28.6 20.2M11 13.6L12.6 7.6" {...line(m, 1)} /></>],
-  ecusson_supersonique: ["#050817", "#2456B8", "#FFFFFF", "#F39A5B", (m, d) => <><path d="M16 4.8L17.5 11.4L18.2 15.2L25 23.4L17.9 22L17.3 24.4H14.7L14.1 22L7 23.4L13.8 15.2L14.5 11.4Z" fill={m} /><path d="M16 6V23.8" stroke={d} strokeWidth=".7" opacity=".6" /><path d="M5.8 28.2Q16 22.6 26.2 28.2" {...line(m, 1.3)} /></>],
+  ecusson_obsidienne: ["#050507", "#23232B", "#FFE3D3", "#B8674A", (m) => <><path d="M5.4 11.4L11 13.6L13.4 18.4L19.4 17L22.6 21.8L20.8 27.6L23.4 30" {...line(m, 2)} /><path d="M13.4 18.4L11.4 23.4L12.8 31.6M19.4 17L21.4 11.4L18.6 3.6M22.6 21.8L28.6 20.2M11 13.6L12.6 7.6" {...line(m, 1)} />
+    <g className="sc-only" strokeDasharray="100">{["M5.4 11.4L11 13.6L13.4 18.4L19.4 17L22.6 21.8L20.8 27.6L23.4 30", "M13.4 18.4L11.4 23.4L12.8 31.6", "M19.4 17L21.4 11.4L18.6 3.6"].map((p, i) => <g key={p}><path className="sc-molten" pathLength="100" d={p} {...line("#FF7A22", i ? 2.2 : 3.4)} /><path className="sc-molten" pathLength="100" d={p} {...line("#FFE9A8", i ? 1 : 1.6)} /></g>)}</g></>],
+  ecusson_supersonique: ["#050817", "#2456B8", "#FFFFFF", "#F39A5B", (m, d) => <><g className="sc-fly"><g className="sc-only"><path className="sc-jet" d="M14.2 23.6H17.8L16.9 28.4L16 32.4L15.1 28.4Z" fill="#FF8A3D" /><path className="sc-jet" d="M15 23.6H17L16 29Z" fill="#FFF3D6" /></g><path d="M16 4.8L17.5 11.4L18.2 15.2L25 23.4L17.9 22L17.3 24.4H14.7L14.1 22L7 23.4L13.8 15.2L14.5 11.4Z" fill={m} /><path d="M16 6V23.8" stroke={d} strokeWidth=".7" opacity=".6" /></g><path d="M5.8 28.2Q16 22.6 26.2 28.2" {...line(m, 1.3)} /></>],
 };
 const WING = "M29.6 9C35 6.4 41 5.6 49 6.2C46.6 8.6 44.6 9.8 42 10.6C43.8 10.8 45 11.2 46 12C43 14.2 40.4 15.2 37.4 15.6C39 15.8 40 16.2 40.8 17C37 19.6 33.2 20.2 29.4 20Z";
 
 export const hasCrest = (key?: string): boolean => !!key && key in CRESTS;
 
 /** `className` gives the height; the golden one also has wings. */
-export default memo(function Crest({ crest, className }: { crest?: string; className?: string }) {
+/** `moving`: the crests sold in euros come alive (profile, shop); in the lists they do not. */
+export default memo(function Crest({ crest, className, moving }: { crest?: string; className?: string; moving?: boolean }) {
   const u = useId().replace(/[^\w-]/g, "");
   const def = crest ? CRESTS[crest] : undefined;
   if (!def) return null;
-  const [dark, light, e1, e2, art] = def, wings = crest === "ecusson_or", shape = PRESTIGE.has(crest!) ? HEX : SHIELD;
+  const [dark, light, e1, e2, art] = def, wings = crest === "ecusson_or", rare = PRESTIGE.has(crest!), shape = rare ? HEX : SHIELD;
   return (
-    <svg aria-hidden="true" viewBox={wings ? "-18 0 68 36" : "0 0 32 36"} className={cn("h-5 w-auto shrink-0", className)} data-crest={crest}>
+    <svg aria-hidden="true" viewBox={wings ? "-18 0 68 36" : "0 0 32 36"} className={cn("h-5 w-auto shrink-0", moving && rare && "sc-live", className)} data-crest={crest}>
       <defs>
         <radialGradient id={`${u}g`} cx=".5" cy=".18" r=".95"><stop stopColor={light} /><stop offset="1" stopColor={dark} /></radialGradient>
         <linearGradient id={`${u}e`} x1="0" y1="0" x2="1" y2="1"><stop stopColor={e1} /><stop offset=".38" stopColor={e2} /><stop offset=".55" stopColor={e1} /><stop offset="1" stopColor={e2} /></linearGradient>
@@ -78,6 +80,7 @@ export default memo(function Crest({ crest, className }: { crest?: string; class
       {art(`url(#${u}m)`, dark)}
       <path d={shape} fill="none" stroke={dark} strokeWidth="3.6" strokeLinejoin="round" opacity=".7" />
       <path d={shape} fill="none" stroke={`url(#${u}e)`} strokeWidth="2" strokeLinejoin="round" />
+      {rare && moving && <g className="sc-only" fill="none" stroke="#FFFFFF" strokeLinecap="round" strokeLinejoin="round"><path className="sc-run" d={shape} pathLength="100" strokeDasharray="16 84" strokeWidth="2" opacity=".55" /><path className="sc-run" d={shape} pathLength="100" strokeDasharray="6 94" strokeWidth="2.2" /></g>}
     </svg>
   );
 });

@@ -1,4 +1,4 @@
-// December 2026: winter, the lavender field, the taxiways at night, and the birthday, its emblem in gold.
+// December 2026: winter, the lavender field, and the birthday, its emblem in gold.
 Object.assign(SH,{
 // Winter: firs under the snow, the lake has frozen, a pale sun
 fond_hiver:FOREST+`void main(){vec2 u=(gl_FragCoord.xy-.5*R)/R.y;vec2 S=vec2(-.55,.075);float ds=length((u-S)*vec2(.55,1.));vec3 c=mix(vec3(.62,.50,.50),vec3(.115,.205,.37),smoothstep(-.06,.44,u.y));c+=vec3(1.05,.66,.42)*exp(-ds*4.4)*.62+vec3(1.4,1.15,.9)*exp(-ds*26.)*1.1;
@@ -23,8 +23,6 @@ void main(){vec2 u=(gl_FragCoord.xy-.5*R)/R.y;float hz=.015;vec2 S=vec2(.62,.075
   vec3 a=mix(soil,mix(leaf,fl,top),smoothstep(.02,.16,b));float back=pow(max(dot(rd,L),0.),3.);float df=max(dot(N,L),0.);a*=.30+.95*df+.34*N.y;a+=vec3(1.05,.42,.34)*top*top*fine*(.10+.62*back)*(.35+.9*df);a*=mix(.26,1.,smoothstep(.02,.40,h));a*=.62+.50*fine;
   vec3 hzc=mix(vec3(.36,.19,.40),vec3(1.0,.50,.36),exp(-abs(u.x-S.x)*1.3)*.85)*g*1.05;c=mix(a*1.18,hzc,clamp(far*.92,0.,1.));c=mix(c,hzc,smoothstep(.018,.0,hz-u.y)*.6);}
  fin(c*.66,u);}`,
-// The airport from above, at night: the ground only, everything else is lights
-fond_roulage:plain('0x0A1326','0x070C19','float gr=fbm(u*vec2(3.,3.)+5.);c*=.80+.42*gr;c+=vec3(.022,.040,.060)*exp(-length((u-vec2(.1,-.32))*vec2(.55,1.9))*2.4);'),
 });
 // ---------- winter ----------
 /** firs loaded with snow: six of them, drawn once, then planted by size. From the foot to the top, branch by branch: the wood, the
@@ -53,44 +51,6 @@ OVER.fond_lavande=c=>{seed=9;const f='#2A1830',b=Y(.020),cy=(x,h)=>{c.fillStyle=
  box(-.92,62,19,9);box(-.80,34,28,9);box(-1.0,40,13,6);c.fillStyle='#FFC98A';for(const[x,h]of[[-.90,11],[-.86,11],[-.775,18],[-.755,8]])c.fillRect(X(x),b-h,3.4,4.6);for(const[x,h]of[[-1.06,46],[-1.03,38],[-.70,52],[-.665,42],[-.64,34]])cy(x,h);
  const oak=(x,r)=>{c.fillStyle=f;c.fillRect(X(x)-r*.07,b-r*.8,r*.14,r*.85);for(let i=0;i<70;i++){const a=R_(0,6.283),q=Math.sqrt(rnd());c.beginPath();c.arc(X(x)+Math.cos(a)*q*r*.95,b-r*1.25+Math.sin(a)*q*r*.55,r*R_(.12,.26),0,7);c.fill()}};oak(1.42,34);oak(-1.72,18);oak(-1.62,14);oak(2.1,16);
  lighter(c,()=>{for(const[x,h]of[[-.90,9],[-.775,16]])glow(c,X(x)+2,b-h,17,'255,176,96',.45);shade(c,X(.62),Y(.045),900,40,'255,170,110',.26)});mist(c,.1,.006,1500,9,'255,176,150',.26)};
-// ---------- taxiways: follow the greens ----------
-const RWY=.205,TWY=.010,LANE=-.165,HOLD=1.62;
-const quarter=(x0,y0,x1,y1,first)=>{const o=[];for(let i=0;i<=14;i++){const t=i/14*Math.PI/2;o.push(first==='x'?[x0+(x1-x0)*Math.sin(t),y0+(y1-y0)*(1-Math.cos(t))]:[x0+(x1-x0)*(1-Math.cos(t)),y0+(y1-y0)*Math.sin(t)])}return o};
-const LINKS=[-1.72,-1.02,-.30,.52,1.10,HOLD],DOWN=[-1.38,-.62,.16,.92,1.40],STANDS=[-1.80,-1.52,-1.24,-.96,-.40,-.12,.16,.44,.72,1.24,1.52,1.80];
-const rounded=(a,r=.075)=>{const o=[a[0]];for(let i=1;i<a.length-1;i++){const[p,q,s]=[a[i-1],a[i],a[i+1]],d=(m,k)=>{const l=Math.hypot(k[0]-m[0],k[1]-m[1]);return[m[0]+(k[0]-m[0])*r/l,m[1]+(k[1]-m[1])*r/l]},b=d(q,p),e=d(q,s);for(let j=0;j<=10;j++){const t=j/10;o.push([(1-t)**2*b[0]+2*t*(1-t)*q[0]+t*t*e[0],(1-t)**2*b[1]+2*t*(1-t)*q[1]+t*t*e[1]])}}o.push(a[a.length-1]);return o};
-const spaced=(p,st)=>{const o=[];let left=0;for(let i=1;i<p.length;i++){const[a,b]=p[i-1],[x,y]=p[i],l=Math.hypot(x-a,y-b);let d=left;for(;d<l;d+=st)o.push([a+(x-a)*d/l,b+(y-b)*d/l]);left=d-l}return o};
-const ROUTE=rounded([[-.40,-.300],[-.40,LANE],[.16,LANE],[.16,TWY],[HOLD,TWY],[HOLD,.128]]);
-const PLAN=new Path2D('M0-20C1.7-18.5 2-15 2-11.5L2-5L18 6.5L18 9.2L2 4.4L1.5 13.5L6.6 17.6L6.6 19.4L0 18L-6.6 19.4L-6.6 17.6L-1.5 13.5L-2 4.4L-18 9.2L-18 6.5L-2-5L-2-11.5C-2-15-1.7-18.5 0-20Z');
-const NEAR=(c,f)=>{c.save();c.translate(X(.06),Y(0));c.scale(1.17,1.17);c.translate(-X(0),-Y(0));f();c.restore()};
-OVER.fond_roulage=c=>{NEAR(c,()=>AIRPORT(c));c.fillStyle=fade(c,-2.5,2.5,[0,'rgba(5,8,18,.85)'],[.12,'rgba(5,8,18,0)'],[.90,'rgba(5,8,18,0)'],[1,'rgba(5,8,18,.8)']);c.fillRect(0,0,W,H)};
-const AIRPORT=c=>{const road='#141D31',line=(p,w)=>path(c,p,road,w*H);
- // pavement
- c.fillStyle='#111929';c.fillRect(X(-2.05),Y(LANE+.03),4.1*H,.40*H);line([[-2.02,TWY],[1.92,TWY]],.052);line([[-2.02,LANE],[1.92,LANE]],.050);for(const x of LINKS)line([[x,TWY],[x,RWY]],.050);for(const x of DOWN)line([[x,TWY],[x,LANE]],.048);
- c.fillStyle='#1A2338';c.fillRect(X(-2.16),Y(RWY+.055),4.22*H,.110*H);
- // runway markings
- c.fillStyle='rgba(232,238,250,.82)';for(const s of[-1,1])for(let i=0;i<8;i++)c.fillRect(X(s<0?-2.12:1.95),Y(RWY+.043)+i*5.4,34,3);for(let i=0;i<27;i++)c.fillRect(X(-1.72+i*.129),Y(RWY)-1,30,2.4);for(const x of[-1.80,1.62])for(const y of[-15,10])c.fillRect(X(x),Y(RWY)+y,40,5);
- for(const[t,x,a]of[['09',-1.955,Math.PI/2],['27',1.855,-Math.PI/2]]){c.save();c.translate(X(x),Y(RWY));c.rotate(a);write(c,t,0,1,27,'rgba(232,238,250,.88)');c.restore()}
- // yellow lines of the taxiways
- c.globalAlpha=.42;for(const p of[[[-2.02,TWY],[1.92,TWY]],[[-2.02,LANE],[1.92,LANE]],...LINKS.map(x=>[[x,TWY],[x,RWY-.03]]),...DOWN.map(x=>[[x,TWY],[x,LANE]]),...STANDS.map(x=>[[x,LANE],[x,-.30]])])path(c,p,'#D9B13A',1.6);c.globalAlpha=1;
- // terminal and its aircraft
- for(const[a,b]of[[-1.95,-.80],[-.56,.88],[1.08,1.96]]){c.fillStyle='#202B44';c.beginPath();c.roundRect(X(a),Y(-.378),(b-a)*H,.10*H,10);c.fill();c.fillStyle='#2A3757';c.fillRect(X(a)+8,Y(-.386),(b-a)*H-16,3);for(let x=X(a)+12;x<X(b)-12;x+=9){if((x*7|0)%5===0)continue;c.fillStyle='rgba(255,214,150,.85)';c.fillRect(x,Y(-.392),5,4)}}
- STANDS.forEach((x,i)=>{if([4,8].includes(i))return;c.save();c.translate(X(x),Y(-.318));c.rotate(Math.PI);c.scale(1.05,1.05);c.fillStyle='rgba(4,8,18,.55)';c.translate(-2,-3);c.fill(PLAN);c.translate(2,3);c.fillStyle='#C3CDE2';c.fill(PLAN);c.restore()});
- // lights
- lighter(c,()=>{for(const x of STANDS)shade(c,X(x),Y(-.33),70,44,'255,206,140',.16);const dot=(x,y,r,col,a)=>glow(c,X(x),Y(y),r,col,a),B='70,130,255';
-  const edge=(p,w)=>{for(const[x,y]of spaced(p,.052))for(const s of[-1,1]){const v=p[0][0]===p[1][0];dot(x+(v?s*w:0),y+(v?0:s*w),7.5,B,.95)}};
-  edge([[-2.02,TWY],[1.92,TWY]],.031);for(const x of LINKS)edge([[x,TWY+.045],[x,RWY-.075]],.030);for(const x of DOWN)edge([[x,TWY-.045],[x,LANE+.045]],.029);for(const[x]of spaced([[-2.02,0],[1.92,0]],.052).map(p=>[p[0]]))dot(x,LANE+.030,7,B,.8);
-  for(let x=-2.10;x<=2.02;x+=.103)for(const s of[-1,1])dot(x,RWY+s*.062,12,x>1.45?'255,206,120':'255,244,224',1);for(let x=-2.05;x<2;x+=.0515)dot(x,RWY,5.5,'255,250,238',.75);
-  for(let i=0;i<9;i++){dot(-2.17,RWY-.052+i*.013,9,'80,255,150',1);dot(2.07,RWY-.052+i*.013,9,'255,70,60',1)}for(let k=1;k<6;k++)for(let i=-2;i<3;i++)dot(-2.20-k*.07,RWY+i*.012,8,'255,246,230',.9);
-  // stop bars: red everywhere, except where the greens lead
-  for(const x of LINKS)for(let i=-3;i<4;i++)dot(x+i*.0085,.118,8.5,'255,64,56',1);
-  // the greens, lit up to the runway
-  for(const[x,y]of spaced(ROUTE,.030))dot(x,y,11,'60,255,140',.62)});
- // the aircraft that follows them, seen from above like all the others
- const[ax,ay]=[.62,TWY];c.save();c.translate(X(ax),Y(ay));c.rotate(Math.PI/2);c.scale(1.28,1.28);c.fillStyle='#F2F6FF';c.shadowColor='rgba(120,255,190,.6)';c.shadowBlur=16;c.fill(PLAN);c.restore();lighter(c,()=>{glow(c,X(ax)-3,Y(ay)-25,13,'90,255,150',1);glow(c,X(ax)-3,Y(ay)+25,13,'255,80,70',1);shade(c,X(ax+.10),Y(ay),70,22,'255,248,226',.40)});
- // signs
- for(const[t,x,y,k]of[['A',-1.18,-.068,1],['27',1.735,.078,2],['B',-.42,-.068,1],['C',1.12,-.068,1]]){c.font='700 19px '+DIN;const w=c.measureText(t).width+15;c.fillStyle=k===2?'#C6202A':'#FFC81F';c.beginPath();c.roundRect(X(x)-w/2,Y(y)-12,w,24,4);c.fill();write(c,t,X(x),Y(y)+1,19,k===2?'#FFFFFF':'#14110A')}};
-// the lights run along the route: one out of three on each layer
-LAYERS.fond_roulage=[0,1,2].map(k=>c=>NEAR(c,()=>lighter(c,()=>spaced(ROUTE,.030).forEach(([x,y],i)=>{if(Math.floor(i/2)%3===k&&Math.hypot(x-.62,y-TWY)>.05)glow(c,X(x),Y(y),21,'96,255,166',1)}))));
 // ---------- birthday: SkyCommunity in gold, under a rain of confetti ----------
 /** out of focus lights: flat discs, a little brighter on the edge */
 const bokeh=(c,x,y,r,col,a)=>{const g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,`rgba(${col},${a*.62})`);g.addColorStop(.80,`rgba(${col},${a*.78})`);g.addColorStop(.92,`rgba(${col},${a})`);g.addColorStop(1,`rgba(${col},0)`);c.fillStyle=g;c.fillRect(x-r,y-r,r*2,r*2)};

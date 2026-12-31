@@ -8,7 +8,7 @@ import { Avatar, PageHead } from "@/components/Member";
 import { PayRules, useAtcPay } from "@/components/AtcPay";
 import Crest from "@/components/Crest";
 import CreditHistory from "@/components/CreditHistory";
-import { Checkout, EuroNote, Packs, Purchases, euros, useEuroReturn, worth } from "@/components/Euros";
+import { Checkout, EuroNote, Packs, Purchases, euros, useEuroReturn } from "@/components/Euros";
 import Banner from "@/components/Banner";
 import { MemberName, Money, credits, moves, nameStyle, type Look } from "@/components/Style";
 import { Button } from "@/components/ui/button";
@@ -44,7 +44,7 @@ export function Piece({ item, user }: { item: Pick<ShopItem, "key" | "kind">; us
   return (
     <span className="flex h-20 items-center justify-center px-2">
       {item.kind === "frame" ? <Avatar url={user.avatar_url} name={user.display_name} className="h-12 w-12 text-lg" look={{ frame: item.key }} moving />
-        : item.kind === "crest" ? <Crest crest={item.key} className="h-11 max-w-full shrink" />
+        : item.kind === "crest" ? <Crest crest={item.key} className="h-11 max-w-full shrink" moving />
           : <span className="max-w-full truncate text-sm font-bold sm:text-base" style={nameStyle({ name: item.key })}>{user.display_name}</span>}
     </span>
   );
@@ -60,7 +60,7 @@ function Assembled({ look, user, big }: { look: Look; user: Pick<User, "avatar_u
   return (
     <span className="flex min-w-0 items-center gap-3">
       <Avatar url={user.avatar_url} name={user.display_name} className={big ? "h-14 w-14 text-xl sm:h-16 sm:w-16" : "h-12 w-12 text-lg"} look={look} moving />
-      <span className={cn("min-w-0 font-bold [filter:drop-shadow(0_1px_3px_rgba(0,0,0,.85))]", big ? "text-lg sm:text-xl" : "text-base")}><MemberName name={user.display_name} look={look} crestClass={big ? "h-7" : "h-6"} /></span>
+      <span className={cn("min-w-0 font-bold [filter:drop-shadow(0_1px_3px_rgba(0,0,0,.85))]", big ? "text-lg sm:text-xl" : "text-base")}><MemberName moving name={user.display_name} look={look} crestClass={big ? "h-7" : "h-6"} /></span>
     </span>
   );
 }
@@ -106,12 +106,12 @@ function View({ user }: { user: User }) {
   const isTried = (i: ShopItem) => trying?.key === i.key || (!!set && set.key === i.collection);
   const isGone = (i: ShopItem) => !i.owned && i.left === 0;
   /** Worn, owned, sold out, or its price. */
-  const state = (i: ShopItem, more = false): ReactNode => {
-    const group = groupOf(i), lock = !i.owned && !!group?.locked, eur = worth(i.price, d!.euro);
+  const state = (i: ShopItem): ReactNode => {
+    const group = groupOf(i), lock = !i.owned && !!group?.locked;
     return isWorn(i) ? <span className="inline-flex items-center gap-1 font-semibold text-emerald-300"><Check className="h-3.5 w-3.5" />{tr("Porté")}</span>
       : i.owned ? <span className="font-semibold text-[color:var(--sc-accent)]">{tr("Porter")}</span>
         : isGone(i) ? tr("Épuisé") : group?.group === "prestige" ? tr("Avec l'ensemble")
-          : <span className={cn("inline-flex flex-wrap items-center gap-x-1.5", !(d!.wallet >= i.price && !lock) && "opacity-70")}><Money bare n={i.price} className="text-xs text-foreground" />{more && eur && <span className="font-mono text-[11px]">≈ {eur}</span>}</span>;
+          : <span className={cn("inline-flex flex-wrap items-center gap-x-1.5", !(d!.wallet >= i.price && !lock) && "opacity-70")}><Money bare n={i.price} className="text-xs text-foreground" /></span>;
   };
   const animated = (i: ShopItem) => moves(i.key) && <span className="inline-flex shrink-0 text-[color:var(--sc-accent)]" title={tr("Animé")}><Sparkles className="h-3 w-3" /><span className="sr-only">{tr("Animé")}</span></span>;
   /** « Il en reste 3 sur 30 », with what is left drawn. */
@@ -133,7 +133,7 @@ function View({ user }: { user: User }) {
       <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-md bg-background/70">
         {i.kind === "banner" ? <Banner banner={i.key} small className="h-full w-full" />
           : i.kind === "frame" ? <Avatar url={user.avatar_url} name={user.display_name} className="h-7 w-7 text-xs" look={{ frame: i.key }} />
-            : i.kind === "crest" ? <Crest crest={i.key} className="h-8" />
+            : i.kind === "crest" ? <Crest crest={i.key} className="h-8" moving />
               : <span className="text-lg font-bold" style={nameStyle({ name: i.key })}>{user.display_name.slice(0, 2)}</span>}
       </span>
       <span className="min-w-0 flex-1 text-xs text-muted-foreground">
@@ -151,7 +151,7 @@ function View({ user }: { user: User }) {
       <button key={i.key} type="button" disabled={busy || isGone(i)} aria-pressed={isWorn(i) || isTried(i)} data-testid={`shop-item-${i.key}`} onClick={() => act(i)}
         className={cn("group relative flex min-w-0 flex-col gap-2 rounded-lg border p-2 text-left transition-colors duration-150 hover:border-[color:var(--sc-accent)]/60 disabled:hover:border-border", title ? "border-border bg-card" : "border-transparent bg-background/45", (isWorn(i) || isTried(i)) && "border-[color:var(--sc-accent)]", isGone(i) && "opacity-55")}>
         <span className="relative block w-full overflow-hidden rounded-md">
-          <span className={cn("block transition-opacity duration-150", title && g !== "fixe" && i.kind !== "banner" && "pt-5", lock && "opacity-60 group-hover:opacity-85")}><Piece item={i} user={user} /></span>
+          <span className={cn("block transition-opacity duration-150", title && g !== "fixe" && i.kind !== "banner" && "pt-5", lock && "opacity-60 group-hover:opacity-85")}>{title && i.kind === "banner" ? <Banner banner={i.key} className="aspect-[5/1] w-full" /> : <Piece item={i} user={user} />}</span>
           {lock && <Lock className="absolute right-1 top-1 h-4 w-4 text-amber-300 [filter:drop-shadow(0_1px_3px_#000)]" data-testid={`shop-lock-${i.key}`} />}
           {title && g && g !== "fixe" && <span className="shop-ribbon left-0! top-0!" data-kind={g}><span className="py-0.5! pl-2! pr-5! text-[11px]! leading-4!">{tr(g === "limite" ? "Limitée" : g === "saison" ? "Saison" : "Prestige")}</span></span>}
         </span>
@@ -160,7 +160,7 @@ function View({ user }: { user: User }) {
           <span className="line-clamp-2 hyphens-auto break-words text-[13px] font-semibold leading-snug">{trServer(i.name)}</span>
           {title && lock && <span className="mt-0.5 block text-[11px] leading-tight text-amber-300">{levelName(lock)}</span>}
         </span>
-        <span className="mt-auto w-full px-0.5 text-xs text-muted-foreground">{state(i, true)}{stock(i)}</span>
+        <span className="mt-auto w-full px-0.5 text-xs text-muted-foreground">{state(i)}{stock(i)}</span>
       </button>
     );
   };
@@ -177,14 +177,14 @@ function View({ user }: { user: User }) {
   );
   /** What the whole set costs, and the buttons to try it on or to wear it. */
   const foot = (c: ShopCollection) => {
-    const { own, all, rest } = facts(c), eur = worth(rest, d!.euro), gold = c.group === "prestige", on = set?.key === c.key;
+    const { own, all, rest } = facts(c), gold = c.group === "prestige", on = set?.key === c.key;
     return (
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
         <div className="min-w-0 text-xs text-muted-foreground">
           {all ? <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-300"><Check className="h-4 w-4" />{tr("Collection complète")}</span>
             : !c.open ? <span className="inline-flex items-center gap-1.5"><Lock className="h-3.5 w-3.5 shrink-0" />{tr("Plus en vente, ce que vous avez reste à vous")}</span>
               : gold ? <span className="font-mono text-2xl font-bold text-foreground" data-testid={`shop-euro-${c.key}`}>{euros(d!.euro.products.find((p) => p.key === c.key)?.cents ?? 0)}</span>
-                : rest > 0 ? <><span className="block">{own.length ? tr("Pour finir l'ensemble") : tr("L'ensemble")}</span><span className="flex flex-wrap items-baseline gap-x-2"><Money bare n={rest} className="text-base text-foreground" />{eur && <span className="font-mono">≈ {eur}</span>}</span></> : tr("Épuisé")}
+                : rest > 0 ? <><span className="block">{own.length ? tr("Pour finir l'ensemble") : tr("L'ensemble")}</span><Money bare n={rest} className="text-base text-foreground" /></> : tr("Épuisé")}
         </div>
         <div className="flex flex-wrap gap-2">
           {own.length > 1 && !own.every(isWorn) && <Button size="lg" variant="outline" disabled={busy} onClick={() => wear.mutate({ collection: c.key })} data-testid={`shop-wear-${c.key}`}>{tr("Tout porter")}</Button>}
@@ -194,24 +194,23 @@ function View({ user }: { user: User }) {
     );
   };
 
-  /** Permanent collection. */
+  /** Permanent collection: one per line, its banner whole. */
   const card = (c: ShopCollection) => {
     const { ordered, look: worn_ } = facts(c);
     return (
       <li key={c.key} className={cn(PANEL, "flex min-w-0 flex-col overflow-hidden transition-colors duration-150", set?.key === c.key && "border-[color:var(--sc-accent)]")} data-testid={`shop-set-${c.key}`}>
-        <div className="relative h-32 overflow-hidden">
-          <Banner banner={worn_.banner} small className={cn("absolute! inset-0 h-full", !c.open && "opacity-70")} />
-          <span className="absolute inset-x-0 bottom-0 h-3/4 bg-gradient-to-t from-card via-card/55 to-transparent" />
-          <div className="absolute inset-x-4 bottom-2.5"><Assembled look={worn_} user={user} /></div>
-        </div>
-        <div className="flex flex-1 flex-col gap-3 px-4 pb-4 pt-2">
-          <div>
-            <h3 className="text-base font-bold">{trServer(c.name)}</h3>
-            <p className="text-[13px] leading-snug text-muted-foreground">{trServer(c.text)}</p>
-            {c.needs && <p className="mt-1.5">{level_(c)}</p>}
+        <Banner banner={worn_.banner} className={cn("aspect-[3/1] w-full sm:aspect-[5/1]", !c.open && "opacity-70")} />
+        <div className="space-y-3 px-4 pb-4 pt-3 sm:px-5">
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+            <div className="min-w-0">
+              <h3 className="text-lg font-bold">{trServer(c.name)}</h3>
+              <p className="text-[13px] leading-snug text-muted-foreground">{trServer(c.text)}</p>
+              {c.needs && <p className="mt-1.5">{level_(c)}</p>}
+            </div>
+            <Assembled look={worn_} user={user} />
           </div>
-          <div className="-mx-1.5 grid gap-0.5 min-[400px]:grid-cols-2">{ordered.map(row)}</div>
-          <div className="mt-auto border-t border-border/70 pt-3">{foot(c)}</div>
+          <div className="-mx-1.5 grid gap-0.5 min-[400px]:grid-cols-2 lg:grid-cols-4">{ordered.map(row)}</div>
+          <div className="border-t border-border/70 pt-3">{foot(c)}</div>
         </div>
       </li>
     );
@@ -290,19 +289,19 @@ function View({ user }: { user: User }) {
   const section = (id: string, title: string, text: string | null, list: ShopCollection[], large = false) => list.length > 0 && (
     <section className="space-y-4" data-testid={`shop-${id}`}>
       {head(title, text)}
-      <ul className={large ? "space-y-6" : "grid gap-4 md:grid-cols-2"}>{list.map(large ? feature : card)}</ul>
+      <ul className={large ? "space-y-6" : "space-y-5"}>{list.map(large ? feature : card)}</ul>
     </section>
   );
   const limited = section("limite", tr("Éditions limitées"), tr("Ces collections ne restent pas. Ce que vous achetez est à vous pour toujours."), lists.limite, true);
   const seasons = section("saison", tr("Éditions de saison"), tr("Elles arrivent avec la saison et repartent avec elle."), lists.saison, true);
   const prestige = section("prestige", tr("Prestige"), d?.euro.open ? tr("Nos quatre plus belles collections, animées. Vendues en euros, par ensemble, sans niveau à atteindre.") : null, lists.prestige, true);
-  /** Way into a shelf from the front page: a slice of its collections. */
+  /** Way into a shelf from the front page: three of its pictures, chosen because they go well together. */
   const doorway = (id: "aviation" | "paysages", title: string) => {
-    const list = lists[id], slices = [0, 0.5, 1].map((x) => list[Math.round(x * (list.length - 1))]);
+    const list = lists[id], slices = (id === "aviation" ? ["cockpit", "hublot", "piste"] : ["ciel", "lavande", "canyon"]).flatMap((k) => list.find((c) => c.key === k) ?? []);
     if (!list.length) return null;
     return (
       <button type="button" onClick={() => go(id)} className={cn(PANEL, "group min-w-0 overflow-hidden text-left transition-colors duration-150 hover:border-[color:var(--sc-accent)]/60")} data-testid={`shop-door-${id}`}>
-        <span className="grid h-36 grid-cols-3 gap-px">{[...new Set(slices)].map((c) => <Banner key={c.key} banner={facts(c).look.banner} small className="h-full" />)}</span>
+        <span className="grid h-36 grid-cols-3 gap-px">{slices.map((c) => <span key={c.key} className="overflow-hidden"><Banner banner={facts(c).look.banner} className={cn("h-full", c.key === "hublot" && "w-[150%]")} /></span>)}{/* hublot: moved to the right, the whole tail of the aircraft is seen */}</span>
         <span className="flex items-center justify-between gap-3 p-4">
           <span className="min-w-0"><span className="block text-lg font-bold">{title}</span><span className="block text-sm text-muted-foreground">{tr(list.length > 1 ? "{0} collections toute l'année" : "{0} collection toute l'année", [list.length])}</span></span>
           <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground transition-transform duration-150 group-hover:translate-x-1 group-hover:text-[color:var(--sc-accent)]" />
@@ -344,7 +343,8 @@ function View({ user }: { user: User }) {
                 <Banner banner={look.banner} className="h-16 sm:h-24 short:absolute! short:inset-0 short:h-full" />
                 <div className="flex flex-wrap items-end gap-x-4 gap-y-3 px-4 pb-3 sm:pb-4 short:relative short:items-center short:gap-y-1 short:bg-gradient-to-r short:from-card short:via-card/85 short:to-card/60 short:py-2">
                   <Avatar url={user.avatar_url} name={user.display_name} className="relative -mt-8 h-16 w-16 text-2xl ring-4 ring-[color:var(--card)] short:mt-0 short:h-10 short:w-10 short:text-base short:ring-0" look={look} moving />
-                  <div className="min-w-32 flex-1 pt-2 text-xl font-bold short:pt-0 rail:text-lg"><MemberName name={user.display_name} look={look} crestClass="h-6" /></div>
+                  {/* a long name takes the whole line under the picture, and a second one if needed: never cut */}
+                  <div className={cn("min-w-32 flex-1 pt-2 font-bold leading-snug short:pt-0", user.display_name.length > 11 ? "text-base rail:basis-full rail:pt-0" : "text-xl rail:text-lg")} data-testid="shop-preview-name"><MemberName name={user.display_name} look={look} crestClass="h-6" whole /></div>
                   {missing.length > 0 ? (
                     <span className="flex w-full flex-wrap items-center gap-2 short:w-auto sm:w-auto rail:w-full">
                       {product ? <Button size="lg" className="flex-1 sm:flex-none rail:flex-1" onClick={() => setPaying(true)} data-testid="shop-buy-euro">{tr("Acheter · {0}", [euros(product.cents)])}</Button> : <Button size="lg" className="flex-1 sm:flex-none rail:flex-1" disabled={busy || !!level || d.wallet < price} onClick={() => buy.mutate({ ...(trying ? { item: trying.key } : { collection: set!.key }), price, name: trying?.name ?? set!.name })} data-testid="shop-buy">
@@ -358,7 +358,7 @@ function View({ user }: { user: User }) {
             )}
           </aside>
           <Checkout product={paying ? product ?? null : null} onClose={() => setPaying(false)}>
-            <div className="overflow-hidden rounded-lg border border-border"><Banner banner={look.banner} className="h-20" /><div className="flex items-end gap-3 px-3 pb-3"><Avatar url={user.avatar_url} name={user.display_name} className="-mt-6 h-12 w-12 text-lg" look={look} moving /><MemberName name={user.display_name} look={look} className="font-bold" /></div></div>
+            <div className="overflow-hidden rounded-lg border border-border"><Banner banner={look.banner} className="h-20" /><div className="flex items-end gap-3 px-3 pb-3"><Avatar url={user.avatar_url} name={user.display_name} className="-mt-6 h-12 w-12 text-lg" look={look} moving /><MemberName name={user.display_name} look={look} className="font-bold" whole /></div></div>
           </Checkout>
           <div className="contents rail:col-start-2 rail:block rail:min-w-0 rail:space-y-10">
             {d.euro.open && (room === "une" || room === "packs") && (
@@ -386,7 +386,7 @@ function View({ user }: { user: User }) {
               {(room === "crest" || room === "name" || room === "frame" || room === "banner") && shelves(room).map((g) => (
                 <section key={g.id} className="space-y-4" data-testid={`shop-kind-${g.id}`}>
                   {head(g.title)}
-                  <div className={cn("grid grid-cols-2 gap-3", room === "banner" ? "lg:grid-cols-3" : "sm:grid-cols-3 lg:grid-cols-4")}>{g.items.map((i) => tile(i, true))}</div>
+                  <div className={cn("grid gap-3", room === "banner" ? "sm:grid-cols-2" : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4")}>{g.items.map((i) => tile(i, true))}</div>
                 </section>
               ))}
               {room === "compte" && (

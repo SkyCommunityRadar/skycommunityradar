@@ -40,7 +40,7 @@ _C = [
     ("crepuscule", "fixe", "Crépuscule", "La dernière lumière sur les montagnes.", None,
      ("ecusson_couchant", "Écusson soleil", 450), ("nom_corail", "Corail", 600), ("cadre_corail", "Cadre corail", 950), ("fond_couchant", "Coucher de soleil", 1_400)),
     ("horizon", "fixe", "Horizon artificiel", "Le ciel en haut, la terre en bas, même dans les nuages.", None,
-     ("ecusson_horizon", "Écusson horizon", 500), ("nom_horizon", "Ciel et terre", 700), ("cadre_horizon", "Cadre d'inclinaison", 1_100), ("fond_horizon", "Écran de pilotage", 1_700)),
+     ("ecusson_horizon", "Écusson horizon", 500), ("nom_horizon", "Ciel et terre", 700), ("cadre_horizon", "Cadre d'inclinaison", 1_100), ("fond_horizon", "Planche de bord", 1_700)),
     ("desert", "fixe", "Désert", "Les dunes à perte de vue, sous le soleil.", None,
      ("ecusson_desert", "Écusson dune", 550), ("nom_desert", "Sable", 750), ("cadre_desert", "Cadre sable", 1_200), ("fond_desert", "Mer de dunes", 1_900)),
     ("hublot", "fixe", "Côté hublot", "L'aile au-dessus des nuages, à la bonne place.", None,

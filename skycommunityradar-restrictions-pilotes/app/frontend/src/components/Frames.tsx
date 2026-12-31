@@ -1,4 +1,5 @@
-import { memo, type ReactNode } from "react";
+import { memo, useState, type ReactNode } from "react";
+import Living from "@/components/Living";
 
 /** Frames of the shop, drawn around a round picture of radius 50 (the ring sits on its edge, the ornaments go up to 64).
  *  Same keys as the server (lib/shop). `u`: prefix of the gradients of this drawing. Classes sf-*: movement (index.css). */
@@ -95,11 +96,6 @@ const FRAMES: Record<string, Draw> = {
       <Ring r={50.8} w={11} c="#26090A" /><Ring r={50.8} w={9.8} c={url(u)} />
       {([[47.2, "#F6C79A", 1], [49.1, "#5A1710", 0.9], [51, "#F0AE78", 0.7], [53, "#7A2415", 1.2], [54.8, "#FFD9AE", 0.6]] as const).map(([r, c, w], i) => <path key={r} d={strand(r, 0.34, 5 + i * 2, i * 1.3)} fill="none" stroke={c} strokeWidth={w} opacity=".85" />)}
       {around(30, (d, i) => <path key={i} d={`M${P(d + ((i * 7) % 5), 46.4)}L${P(d + ((i * 7) % 5) + 0.7, 46.4 + 3 + ((i * 5) % 6))}`} stroke="#2E0B0A" strokeWidth={i % 3 ? 0.5 : 0.9} opacity=".55" />)}</>
-  ),
-  cadre_aurore: () => (
-    <><g className="sf-spin"><Wheel cs={["#34F5B0", "#22D3EE", "#8B5CF6", "#F472B6", "#8B5CF6", "#22D3EE"]} w={7} />
-      {around(180, (d, i) => { const t = (i * Math.PI) / 90, h = 4 + 3 * Math.sin(3 * t) + 2.4 * Math.sin(7 * t + 1) + 1.3 * Math.sin(23 * t); return <path key={i} d={`M${P(d, 53)}L${P(d, 53 + Math.max(1, h))}`} stroke={mix(["#34F5B0", "#22D3EE", "#8B5CF6", "#F472B6", "#8B5CF6", "#22D3EE"], i / 180)} strokeWidth="1.9" opacity={0.42 + 0.22 * Math.sin(11 * t)} />; })}</g>
-      <Ring r={46.6} w={0.8} c="rgba(255,255,255,.7)" /></>
   ),
   cadre_or: (u) => (
     <><defs>{grad(u, GOLD)}{grad(`${u}b`, GOLD, 225)}{grad(`${u}c`, GOLD, 90)}</defs>
@@ -252,12 +248,6 @@ const FRAMES: Record<string, Draw> = {
         {[9, 44, 83, 121, 163, 204, 246, 287, 326].map((d, i) => <path key={d} d={`M${P(d, 51.5)}L${P(d + (i % 2 ? 4 : -3), i % 3 ? 54.6 : 48.6)}L${P(d + (i % 2 ? 6 : -6), i % 3 ? 57 : 46)}`} stroke="#FF9A3D" strokeWidth={i % 2 ? 1.1 : 0.8} />)}</g>
       {[8, 31, 52, 292, 318, 341].map((d, i) => <circle key={d} className={`sf-twinkle sf-d${i % 3}`} cx={at(d, 60 + (i % 3) * 1.3)[0]} cy={at(d, 60 + (i % 3) * 1.3)[1]} r={i % 2 ? 0.6 : 0.95} fill="#FFB066" />)}</>
   ),
-  cadre_eclipse: (u) => (
-    <><defs><radialGradient id={u}><stop offset=".73" stopColor="#FFFFFF" stopOpacity="0" /><stop offset=".74" stopColor="#FFFFFF" stopOpacity=".95" /><stop offset=".86" stopColor="#B8CBF5" stopOpacity=".5" /><stop offset="1" stopColor="#7C95D8" stopOpacity="0" /></radialGradient></defs>
-      <circle className="sf-glow" r="64" fill={url(u)} />{around(28, (d, i) => <path key={i} d={`M${P(d - 1.6, 52)}L${P(d, 57 + ((i * 7) % 5) * 1.7)}L${P(d + 1.6, 52)}Z`} fill="#EAF0FF" opacity=".55" />)}
-      <Ring r={50} w={7.5} c="#05070D" /><Ring r={53.8} w={0.9} c="#FFFFFF" />
-      <Put d={44} r={53}><circle r="7.5" fill="#FFFFFF" opacity=".35" /><path className="sf-glow" d={STAR} fill="#FFFFFF" transform="scale(2)" /><circle r="3" fill="#FFFFFF" /></Put></>
-  ),
   cadre_orbite: (u) => (
     <><defs>{grad(u, ["#D6EEFF", "#3E86DD", "#0D2150", "#7DB6F5", "#091632"])}</defs><Metal c={url(u)} w={5.6} r={50} /><circle r="58" fill="none" stroke="#BFE1FF" strokeWidth=".7" strokeDasharray="1.2 3" />
       <g className="sf-spin">{Array.from({ length: 14 }, (_, i) => <path key={i} d={arc(-8 - i * 4, -3.6 - i * 4, 58)} fill="none" stroke="#9CCBFF" strokeWidth={1.8 - i * 0.1} opacity={0.75 - i * 0.05} />)}<Put d={0} r={58}><circle r="4.6" fill="#0A1838" /><circle r="3.7" fill="#E9F4FF" /><path d="M-3.7 0A3.7 3.7 0 0 0 3.7 0A5 5 0 0 1-3.7 0Z" fill="#7FA6D8" /></Put></g></>
@@ -277,28 +267,26 @@ const FRAMES: Record<string, Draw> = {
       {around(30, (d, i) => { const h = 3.6 + ((i * 17) % 7) * 1.05; return <g key={i}><path d={`M${P(d - 6.4, 51)}L${P(d - 2.4 + (i % 3), 54 + h)}L${P(d + 6.4, 51)}Z`} fill={url(`${u}b`)} stroke="#2A7694" strokeWidth=".45" strokeLinejoin="round" opacity=".95" /><path d={`M${P(d - 2.4 + (i % 3), 54 + h)}L${P(d + 0.4, 51)}L${P(d + 6.4, 51)}Z`} fill="#3E9ABB" opacity=".4" /></g>; })}
       <Metal c={url(u)} w={7} r={50} hi="rgba(255,255,255,.9)" />{[38, 162, 276].map((d, i) => <Put key={d} d={d} r={55} s={1.1 - i * 0.15}><path className={`sf-twinkle sf-d${i}`} d={STAR} fill="#FFFFFF" /></Put>)}</>
   ),
-  // ---------- sold in euros (lib/premium) ----------
-  cadre_obsidienne: (u) => (
-    <><defs>{grad(u, ROSE)}{grad(`${u}b`, ROSE, 210)}{grad(`${u}c`, ["#2B2B34", "#08080B", "#1B1B22"])}</defs>
-      <Ring r={52.4} w={12} c={url(`${u}c`)} /><Ring r={58.6} w={1.7} c={url(u)} /><Ring r={46.6} w={1.3} c={url(`${u}b`)} />
-      <g fill="none" stroke={url(u)} strokeLinejoin="round" strokeLinecap="round">{[14, 58, 101, 150, 197, 239, 287, 328].map((d, i) => <g key={d}><path d={`M${P(d, 47)}L${P(d + 5, 50)}L${P(d + 3, 53)}L${P(d + 10, 55)}L${P(d + 9, 58.2)}`} strokeWidth={i % 2 ? 1 : 1.8} /><path d={`M${P(d + 3, 53)}L${P(d - 5, 54.4)}L${P(d - 8, 57.8)}M${P(d + 5, 50)}L${P(d + 14, 49.4)}`} strokeWidth=".7" /></g>)}</g>
-      <g className="sf-spin sf-quick"><path d={arc(-14, 14, 58.6)} fill="none" stroke="#FFF4EC" strokeWidth="1.9" opacity=".9" strokeLinecap="round" /><path d={arc(172, 188, 46.6)} fill="none" stroke="#FFF4EC" strokeWidth="1.4" opacity=".8" strokeLinecap="round" /></g>
-      <g transform="translate(0 55)"><path d="M-9 0L-4.5-7.4H4.5L9 0L4.5 7.4H-4.5Z" fill="#0B0B0F" stroke={url(u)} strokeWidth="1.7" strokeLinejoin="round" /><path d="M-9 0L-1.6-1.4L4.5-7.4M-1.6-1.4L1 3L-4.5 7.4M1 3L9 0" fill="none" stroke="#F3BBA0" strokeWidth=".9" strokeLinejoin="round" /></g></>
-  ),
-  cadre_supersonique: (u) => (
-    <><defs>{grad(u, ["#050817", "#2C66D6", "#8FC1FF"], 90)}<radialGradient id={`${u}s`}><stop stopColor="#FFFFFF" /><stop offset=".25" stopColor="#FFDCAE" stopOpacity=".9" /><stop offset="1" stopColor="#FF8A3D" stopOpacity="0" /></radialGradient></defs>
-      <Ring r={50} w={7} c={url(u)} /><Ring r={53.8} w={1} c="#CFE4FF" />
-      {[17, 52, 88, 268, 305, 341].map((d, i) => <circle key={d} className={`sf-twinkle sf-d${i % 3}`} cx={at(d, 50)[0]} cy={at(d, 50)[1]} r={i % 2 ? 0.8 : 1.2} fill="#FFFFFF" />)}
-      <path d={arc(104, 256, 53.8)} fill="none" stroke="#FFC48A" strokeWidth="2" strokeLinecap="round" /><circle className="sf-glow" cx="0" cy="53.8" r="13" fill={url(`${u}s`)} />
-      <g className="sf-spin sf-quick">{Array.from({ length: 26 }, (_, i) => <path key={i} d={arc(-8 - i * 3, -4.6 - i * 3, 58)} fill="none" stroke={i < 6 ? "#FFE2BD" : i < 13 ? "#FF9A5C" : "#8FA8FF"} strokeWidth={3 - i * 0.09} opacity={0.95 - i * 0.034} />)}
-        <Put d={0} r={58} turn={90} s={0.92}><path d="M0-11.5L1.5-5.4L2-1.8L8.6 5.8L2 5L1.4 7.4H-1.4L-2 5L-8.6 5.8L-2-1.8L-1.5-5.4Z" fill="#F8FAFF" stroke="#1B2C5C" strokeWidth=".9" strokeLinejoin="round" /><path d="M0-10V6" stroke="#8FA3CF" strokeWidth=".7" /></Put></g></>
-  ),
 };
 
-export const hasFrame = (key?: string): boolean => !!key && key in FRAMES;
+/** Frames sold in euros: living scenes (lib/scenes/frames), 1.44 times as large as the picture. In the lists, the picture of their first moment. */
+const FILES = import.meta.glob<string>("@/assets/cadres/*.webp", { eager: true, query: "?url", import: "default" });
+const LIVING = Object.fromEntries(Object.entries(FILES).map(([path, address]) => [path.slice(path.lastIndexOf("/") + 1, -5), address]));
+function LivingFrame({ frame, still }: { frame: string; still?: boolean }) {
+  const [on, setOn] = useState(false);
+  return (
+    <span aria-hidden="true" className="pointer-events-none absolute" style={{ inset: "-22%" }} data-frame={frame}>
+      <img src={LIVING[still ? `${frame}_s` : frame]} alt="" decoding="async" className="absolute inset-0 h-full w-full max-w-none" style={{ opacity: on && !still ? 0 : 1 }} />
+      {!still && <Living scene={frame} onReady={() => setOn(true)} />}
+    </span>
+  );
+}
+
+export const hasFrame = (key?: string): boolean => !!key && (key in FRAMES || key in LIVING);
 
 /** Drawn over the picture, larger than it; `still`: small pictures of the lists do not move. */
 export const FrameArt = memo(function FrameArt({ frame, id, still }: { frame: string; id: string; still?: boolean }) {
+  if (frame in LIVING) return <LivingFrame key={frame} frame={frame} still={still} />;
   const h = -FRAME_BOX / 2, out = `${-(FRAME_BOX - 100) / 2}%`;
   return (
     <svg aria-hidden="true" viewBox={`${h} ${h} ${FRAME_BOX} ${FRAME_BOX}`} className={still ? "pointer-events-none absolute max-w-none sf-still" : "pointer-events-none absolute max-w-none"}

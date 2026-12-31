@@ -19,6 +19,8 @@ export function Money({ n, className, testId, bare }: { n: number; className?: s
 const text = (image: string, moving = false): CSSProperties => ({ backgroundImage: image, WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent", ...(moving ? { backgroundSize: "300% 100%", animation: "sc-name 9s linear infinite" } : {}) });
 /** Colours that go round: the last one is the first one again, so the movement never jumps. */
 const flow = (...c: string[]) => text(`linear-gradient(100deg,${[...c, ...c, ...c, c[0]].join(",")})`, true);
+/** Metal that stays, and over it a light that crosses the name from left to right (keyframes sn-*, index.css). */
+const crossed = (animation: string, light: string, metal: string): CSSProperties => ({ ...text(`linear-gradient(90deg,${light}),linear-gradient(${metal})`), backgroundSize: "400% 100%,100% 100%", backgroundPosition: "100% 0,0 0", animation: `${animation} infinite` });
 const NAMES: Record<string, CSSProperties> = {
   // plain, then shaded, then moving
   nom_ciel: { color: "#7DD3FC" },
@@ -29,7 +31,6 @@ const NAMES: Record<string, CSSProperties> = {
   nom_orage: flow("#8E9BFF", "#C9D1FF", "#FFFFFF", "#A5B0FF", "#7480F5"),
   nom_emeraude: flow("#34D399", "#B9FBDD", "#2DD4BF", "#10B981"),
   nom_canyon: flow("#FFC27A", "#FF8A4C", "#E4572E", "#C2477A", "#8E6BE0", "#C2477A", "#FF8A4C"),
-  nom_aurore: flow("#4DF0B8", "#4FD6F5", "#A98BFF", "#F69AD0", "#A98BFF", "#4FD6F5"),
   nom_or: flow("#E9B949", "#FFF6D0", "#F3CD6A", "#C8922E", "#F8DD8D"),
   nom_brume: { color: "#B9CFC8" },
   nom_desert: { color: "#E9BE7E" },
@@ -59,21 +60,25 @@ const NAMES: Record<string, CSSProperties> = {
   nom_halloween: text("linear-gradient(100deg,#FFE0B0,#F2A25C 45%,#C9572F)"),
   nom_noel: text("linear-gradient(100deg,#FF6B63,#FFE9B8 36%,#F2C869 58%,#5FCB8A)"),
   nom_volcan: flow("#FF6B2C", "#FFD27A", "#FF8A33", "#E8431F"),
-  nom_eclipse: flow("#FFFFFF", "#C9D6FF", "#7F93CC", "#E4EBFF"),
   nom_orbite: flow("#7DD3FC", "#DFF4FF", "#5C9CFF", "#A5B4FC"),
   nom_anniversaire: flow("#F3D99B", "#FFFFFF", "#E8C57C", "#F8E6CF"),
   // sold in euros
-  nom_obsidienne: flow("#E59F80", "#FFEADF", "#F3BBA0", "#B9674A", "#F0B294"),
-  nom_supersonique: flow("#7FB2FF", "#E6F0FF", "#FFFFFF", "#FFD3A1", "#FF9A5C", "#A99BFF"),
+  nom_obsidienne: crossed("sn-molten 6.5s cubic-bezier(.35,.1,.45,1)", "transparent 22%,rgba(176,38,8,.75) 34%,#E2511B 48%,#FF9A35 60%,#FFDF8E 69%,#FFFFFF 73%,transparent 75%", "160deg,#FFEDE3 8%,#EFB295 34%,#B9674A 58%,#F6C6AE 80%"),
+  nom_supersonique: crossed("sn-burner 5s cubic-bezier(.6,0,.3,1)", "transparent 18%,rgba(92,120,255,.8) 34%,#A98BFF 45%,#FF9A5C 57%,#FFD9A8 67%,#FFFFFF 73%,transparent 75%", "168deg,#FFFFFF 12%,#CFE0FF 42%,#7FA6F2 66%,#DCE8FF 90%"),
+  nom_eclipse: crossed("sn-shadow 7s cubic-bezier(.45,0,.4,1)", "transparent 27%,rgba(74,90,146,.9) 38%,#5B6CA8 62%,#7D8FCB 69%,#FFF3D2 71%,#FFFFFF 73%,#FFE9B8 74%,transparent 77%", "168deg,#FFFFFF 10%,#DCE5FF 45%,#93A6DE 72%,#EEF2FF 92%"),
+  nom_aurore: {
+    ...text("radial-gradient(42% 120% at 50% 0%,rgba(222,255,242,.95),transparent),radial-gradient(46% 150% at 50% 50%,rgba(150,104,255,.95),transparent),linear-gradient(98deg,#3DF5B0,#46E0E6 22%,#5FB4FF 38%,#46E0E6 55%,#3DF5B0 72%,#8BFFD0 86%,#3DF5B0)"),
+    backgroundSize: "210% 100%,240% 100%,300% 100%", animation: "sn-curtain 11s linear infinite",
+  },
 };
 export const nameStyle = (look?: Look | null): CSSProperties | undefined => (look?.name ? NAMES[look.name] : undefined);
 
 /** Pieces that move, to say so in the shop. */
-const MOVING = new Set(["orage", "aurore", "or", "volcan", "eclipse", "orbite", "anniversaire", "turbine", "comete", "banquise", "obsidienne", "supersonique", "canyon", "routes"].flatMap((k) => [`nom_${k}`, `cadre_${k}`]).concat("nom_emeraude", "cadre_radar", "cadre_tour", "cadre_nouvel_an", "cadre_valentin", "cadre_noel", "cadre_hiver", "cadre_lavande", "cadre_roulage", ...movingBanners));
+const MOVING = new Set(["orage", "aurore", "or", "volcan", "eclipse", "orbite", "anniversaire", "turbine", "comete", "banquise", "obsidienne", "supersonique", "canyon", "routes"].flatMap((k) => [`nom_${k}`, `cadre_${k}`]).concat("ecusson_aurore", "ecusson_eclipse", "ecusson_obsidienne", "ecusson_supersonique", "nom_emeraude", "cadre_radar", "cadre_tour", "cadre_nouvel_an", "cadre_valentin", "cadre_noel", "cadre_hiver", "cadre_lavande", "cadre_roulage", ...movingBanners));
 export const moves = (key: string) => MOVING.has(key);
 
 /** Name of a member as they chose it, with their crest. */
-/** `whole`: on the page of the member, the name is written in full, on two lines if needed. */
-export function MemberName({ name, look, className, crestClass, whole }: { name: string; look?: Look | null; className?: string; crestClass?: string; whole?: boolean }) {
-  return <span className="flex min-w-0 items-center gap-1.5"><span className={cn("min-w-0", whole ? "[overflow-wrap:anywhere]" : "truncate", className)} style={nameStyle(look)}>{name}</span><Crest crest={look?.crest} className={crestClass} /></span>;
+/** `whole`: on the page of the member, the name is written in full, on two lines if needed, and the crests sold in euros move. */
+export function MemberName({ name, look, className, crestClass, whole, moving = whole }: { name: string; look?: Look | null; className?: string; crestClass?: string; whole?: boolean; moving?: boolean }) {
+  return <span className="flex min-w-0 items-center gap-1.5"><span className={cn("min-w-0", whole ? "[overflow-wrap:anywhere]" : "truncate", className)} style={nameStyle(look)}>{name}</span><Crest crest={look?.crest} className={crestClass} moving={moving} /></span>;
 }

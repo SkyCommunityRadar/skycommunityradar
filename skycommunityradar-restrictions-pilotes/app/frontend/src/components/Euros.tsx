@@ -19,8 +19,6 @@ const FILES = import.meta.glob<string>("@/assets/packs/*.webp", { eager: true, q
 const picture = Object.fromEntries(Object.entries(FILES).map(([path, address]) => [path.slice(path.lastIndexOf("/") + 1, -5), address]));
 
 export const euros = (cents: number) => (cents / 100).toLocaleString(locale(), { style: "currency", currency: "EUR" });
-/** « soit 0,64 € »: what a price in credits is worth, when credits can be bought. */
-export const worth = (n: number, e?: Euros) => (e?.rate && n > 0 ? euros(Math.max(1, Math.round(n * e.rate))) : null);
 
 const KEYS = ["shop", "euros", "company", "company-me", "credits", "profile", "leaderboard"];
 const label = (p: { kind: EuroProduct["kind"]; name: string }) => (p.kind === "set" ? tr("Collection {0}", [trServer(p.name)]) : tr("Pack {0}", [trServer(p.name)]));
@@ -97,6 +95,9 @@ export function Checkout({ product: p, onClose, children }: { product: EuroProdu
   );
 }
 
+/** The few words under a pack of the members. */
+const motto = (key: string) => ({ pack_1: tr("Pour bien commencer"), pack_2: tr("Pour prendre de la hauteur"), pack_3: tr("Pour se faire plaisir"), pack_4: tr("Pour voir les choses en grand") })[key];
+
 /** Credits for euros, for the member or for the company. `locked`: the collections that ask for a level the member does not have, told before paying. */
 export function Packs({ euro, kind, title, text, locked = [] }: { locked?: string[]; euro: Euros; kind: "credits" | "company"; title: string; text?: string }) {
   const [chosen, setChosen] = useState<EuroProduct | null>(null);
@@ -119,7 +120,7 @@ export function Packs({ euro, kind, title, text, locked = [] }: { locked?: strin
               <div className="relative -mt-1 flex flex-1 flex-col px-3 pb-3 sm:px-4 sm:pb-4">
                 <h3 className="text-sm font-bold [text-shadow:0_1px_6px_#000] sm:text-base">{trServer(p.name)}</h3>
                 <p className="mt-2 flex items-center gap-1.5 font-mono text-xl font-bold leading-none text-amber-200 max-[319px]:text-base sm:gap-2 sm:text-2xl rail:max-[1439px]:gap-1.5 rail:max-[1439px]:text-xl"><Coin className="h-5 w-5 text-xs sm:h-6 sm:w-6 sm:text-sm" />{p.credits.toLocaleString(locale())}<span className="sr-only">{tr("crédits")}</span></p>
-                <p className="mb-3 mt-2 min-h-4 text-xs font-semibold text-amber-300">{top && tr("Le plus avantageux")}</p>
+                <p className="mb-3 mt-2 min-h-4 text-xs text-muted-foreground">{motto(p.key)}{top && <span className="block font-semibold text-amber-300">{tr("Le plus avantageux")}</span>}</p>
                 <Button className="mt-auto w-full font-mono text-base font-bold" variant={top ? "default" : "outline"} onClick={() => setChosen(p)} data-testid={`euro-buy-${p.key}`}>{euros(p.cents)}</Button>
               </div>
             </li>

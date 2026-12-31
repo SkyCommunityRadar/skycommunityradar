@@ -41,14 +41,6 @@ fond_orage:`float L(vec2 u,vec2 p,float k){vec2 d=u-p;return exp(-length(d*vec2(
  for(int k=0;k<3;k++){float t=float(k)/2.;float m=mtn(u.x+float(k)*3.3+6.,mix(-.215,-.4,t),mix(.05,.16,t),mix(1.6,.9,t),float(k)*5.+1.);
   vec3 mc=mix(vec3(.018,.018,.032),vec3(.0015,.002,.005),pow(t,.6))+vec3(.03,.034,.07)*fl*(1.-t);c=mix(c,mc,smoothstep(-.0015,.0015,m-u.y));}
  fin(c*1.35,u);}`,
-fond_eclipse:CLOUDS+`void main(){vec2 u=(gl_FragCoord.xy-.5*R)/R.y;vec2 m=vec2(.3,.13);vec2 q=u-m;float d=length(q),a=atan(q.y,q.x);float R0=.105;
- vec3 c=mix(vec3(.10,.07,.075),vec3(.006,.012,.034),smoothstep(-.12,.34,u.y));c+=vec3(.9,.36,.1)*exp(-abs(u.y+.1)*13.)*.5;c+=(pow(stars(u,12.,.0011),vec3(1.6))*4.+pow(stars(u+3.,46.,.015),vec3(1.5))*.5)*smoothstep(.14,.45,d)*smoothstep(-.05,.15,u.y);
- float e=max(d-R0,0.);vec2 dir=vec2(cos(a),sin(a));float st=fbm(dir*2.6+vec2(2.,5.)+e*.8+T*.13);float fine=fbm(dir*13.+e*2.+T*.45);float eq=.55+.75*pow(abs(cos(a-.35)),2.);
- float cor=exp(-e*mix(20.,9.,smoothstep(.25,.85,st)*eq))*(.45+.9*fine);c+=vec3(.75,.85,1.1)*cor*.95+vec3(1.5,1.5,1.6)*exp(-e*70.)*1.3+vec3(.25,.33,.5)*exp(-e*4.)*.28;
- float dk=smoothstep(R0+.001,R0-.0015,d);float pr=pow(n(dir*7.+3.),5.);c+=vec3(2.4,.25,.32)*exp(-abs(d-R0-.001)*330.)*pr*2.2;
- // diamond ring
- vec2 b=m+R0*vec2(cos(.92),sin(.92));float bd=length(u-b);c+=vec3(1.,.97,.9)*(exp(-bd*85.)*9.+exp(-bd*20.)*.8);c=mix(c,vec3(.0015,.002,.004)+vec3(1.,.97,.9)*exp(-bd*150.)*5.,dk);
- c=sea(c,u,-.12,m,vec3(.16,.09,.085),vec3(.09,.075,.1),vec3(.02,.018,.036),vec3(.004,.006,.015),vec3(.4,.42,.55)*.35);fin(c*1.05,u);}`,
 fond_orbite:`void main(){vec2 u=(gl_FragCoord.xy-.5*R)/R.y;vec2 C=vec2(.1,-3.52);float RR=3.42;vec2 q=u-C;float r=length(q);float h=r-RR;float ang=atan(q.x,q.y);
  vec3 c=vec3(.0008,.0012,.004)+pow(stars(u,13.,.0011),vec3(1.7))*5.+pow(stars(u+6.,60.,.02),vec3(1.5))*.7;vec2 a2=u*1.1+3.;c+=vec3(.05,.045,.09)*pow(fbm(a2+fbm(a2*2.)),3.)*exp(-pow(u.y-.3+.2*u.x,2.)*18.)*1.3;
  float sx=1.02;float lit=exp(-abs(u.x-sx)*1.25);float day=smoothstep(-1.3,1.6,u.x);
@@ -90,7 +82,6 @@ Object.assign(OVER,{
  c.save();c.translate(X(x),Y(y));c.rotate(-a);c.scale(-.86,.86);c.translate(-50,0);const m=c.createLinearGradient(0,-19,0,13);m.addColorStop(0,'#FFF3CF');m.addColorStop(.5,'#F3C96A');m.addColorStop(.62,'#8A5714');m.addColorStop(1,'#E9B652');c.shadowColor='rgba(255,190,80,.55)';c.shadowBlur=16;c.fillStyle=m;c.fill(SIDE);c.restore()},
  fond_lune(c){},
  fond_orage(c){seed=41;lighter(c,()=>{c.lineCap='round';bolt(c,X(.72),Y(.16),1.5,205,3.2);bolt(c,X(-.92),Y(.2),1.75,215,2.4);bolt(c,X(1.75),Y(.22),1.4,190,1.5);glow(c,X(.72),Y(.16),120,'170,180,255',.35)});STORMY(c)},
- fond_eclipse(c){plane(c,-.52,.015,62,.05,'#120E1A')},
  fond_orbite(c){}, // the station is a layer: animees.js
  fond_anniversaire(c){shore(c);lanterns(c,d=>d<.12);mirror(c,-.2,.30,1.3)}, // the nearest ones rise: animees.js
 });
