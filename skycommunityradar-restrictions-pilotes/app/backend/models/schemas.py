@@ -224,6 +224,7 @@ class ActionInfo(BaseModel):
 
 class FlightSummary(BaseModel):
     returned_to_stand: bool = False  # back at its departure stand after an interrupted take-off
+    control: str | None = None  # "oui" / "non" / "court" once finished (lib/hours.control_mark)
     id: str
     callsign: str
     pilot_id: str
@@ -762,11 +763,14 @@ class PublicProfile(BaseModel):
     discord_username: str | None
     atc_allowed: bool
     atc_flights: int = 0  # « vols contrôlés »
+    atc_sessions: int = 0  # closed sessions with at least one flight of another member
+    atc_sessions_empty: int = 0  # and without any
     level: str | None
     stars: int
     pilot_hours: float
     atc_hours: float
-    flights: int
+    flights: int  # controlled: those that count
+    flights_uncontrolled: int = 0
     flights_cancelled: int
     rating: float | None
     reviews_count: int
@@ -803,7 +807,7 @@ class HistoryEntry(BaseModel):
     arrived_at: datetime | None
     duration_min: int | None
     created_at: datetime
-    controlled: bool = True  # by another member (lib/hours): a flight without a controller does not count
+    control: str | None = None  # "oui" / "non" / "court" once finished (lib/hours.control_mark)
 
 
 # ---------- ATC planning ----------

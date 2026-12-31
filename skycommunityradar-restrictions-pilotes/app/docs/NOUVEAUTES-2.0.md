@@ -518,6 +518,9 @@ Le site reste en « Version 2.0 ».
 - **Anciens vols** : ils sont jugés de la même façon. Les heures, le titre et la place au classement peuvent donc baisser. Les crédits déjà gagnés restent.
 - **Badges de vol** : ceux qui rapportent des crédits demandent maintenant des vols contrôlés, et c'est écrit dessus (« Terminer 10 vols contrôlés »). Un badge gagné sans contrôleur, dont les crédits attendaient encore, redevient « à gagner » avec le vrai compte (1/10). Le cadre jaune « crédits à débloquer » n'existe plus. Un badge dont les crédits ont été reçus reste gagné. Même chose pour les badges des compagnies. La reprise se fait une seule fois, au premier démarrage du site, et ce qui est repris est gardé de côté (`badges_before`).
 - **Le pilote est prévenu** : avant de créer son vol, sur la fiche du vol à l'arrivée, et dans l'historique (« Non contrôlé »). La règle est aussi écrite dans le classement et au-dessus des badges.
+- **Textes des badges** : tous les badges de vol, pilotes et compagnies, disent maintenant qu'il faut des vols contrôlés (« Voler 500 heures contrôlées, tous pilotes confondus »). Le calcul ne change pas.
+- **Contrôlé ou non, écrit partout** : chaque vol terminé porte « Contrôlé », « Non contrôlé » ou « Trop court » (contrôlé, mais terminé bien trop vite, il ne compte pas). C'est visible dans les vols d'un profil, dans Mes vols, dans l'Historique et en haut du replay.
+- **Compteurs du profil** : côté pilote, vols contrôlés, vols non contrôlés et vols annulés. Côté ATC, vols contrôlés, sessions contrôlées (au moins un trafic) et sessions non contrôlées (aucun trafic). Une session est comptée à sa fermeture.
 - **Absences et suspensions** : rien ne change. Un vol non contrôlé montre toujours que le pilote est actif.
 - **Formation** : rien ne change.
 - **Phrase des avis** : elle ne parle plus seulement de « parfait ». « Un avis sert à progresser. Dites ce qui était bien, ce qui l'était moins, les erreurs s'il y en a eu, et un conseil pour la prochaine fois. »
@@ -560,6 +563,7 @@ Le site reste en « Version 2.0 ».
 - **Aviation, un seul style** : cinq bannières refaites en réaliste. Tour de contrôle (tour au crépuscule), Courte finale (l'arrivée vue du poste, ville allumée), Roulage de nuit (taxiway mouillé, lumières vertes à suivre, panneaux), Horizon artificiel (vrais instruments sous verre, article renommé « Planche de bord »), Écran radar (poste d'un contrôleur, le balayage tourne dans l'écran).
 - **Noms longs** : dans l'aperçu de la boutique, un nom long passe sous la photo et sur deux lignes au lieu d'être coupé.
 - **Éditions limitées** : la boutique affiche « Reste 3 unités », sans dire sur combien. Le total n'est visible que dans l'Administration.
+- **Achat d'une collection en euros** : la mention du remboursement pendant 24 heures n'est plus affichée au moment d'acheter. La règle elle-même ne change pas, elle reste dans les conditions de vente.
 - **Prix en crédits seuls** : l'équivalent « ≈ » en euros à côté des prix en crédits est retiré.
 - **Nouvelle saison : Hiver** (proposée du 7 janvier au 10 mars), un lac gelé, des sapins sous la neige, un chalet éclairé, la neige qui tombe.
 - **Nouvel An** : de vraies fusées montent, éclatent et retombent, avec leur reflet dans l'eau. Rien n'est calculé quand la bannière n'est pas à l'écran, et l'image reste fixe pour ceux qui ont coupé les animations.

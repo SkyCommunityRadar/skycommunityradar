@@ -66,6 +66,14 @@ async def hours(user_id: str | None = None) -> dict[str, float]:
     return {u: _seconds(s) / 3600 for u, s in spans.items()}
 
 
+async def sessions(user_id: str) -> tuple[int, int]:
+    """Closed sessions of this controller: with at least one flight of another member, and without any. Those closed too early
+    are there too: they happened, even if they bring nothing."""
+    rows = [bool(r["flights"]) or r["controlled"] async for r in
+            real_db.atc_time.find({"user_id": user_id, "state": {"$ne": "open"}}, {"_id": 0, "flights": 1, "controlled": 1})]
+    return sum(rows), len(rows) - sum(rows)
+
+
 async def ranking(since: datetime) -> dict[str, dict]:
     """{member: hours, flights, days since `since`}. A flight had only in a session closed too early, or in one that is
     still going on, brings no points."""

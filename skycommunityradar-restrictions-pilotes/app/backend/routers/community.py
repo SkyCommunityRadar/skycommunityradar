@@ -14,7 +14,7 @@ from lib.auth import is_creator, require
 from lib.db import db, set_world, world
 from lib.discord_roles import access_of, held_roles
 from lib.engine import aware, utcnow
-from lib.hours import PROJECTION as HOURS_PROJECTION, controlled, counted_hours, counts
+from lib.hours import PROJECTION as HOURS_PROJECTION, control_mark, counted_hours, counts
 from lib.events import log_event
 from models.schemas import (HistoryEntry, Interaction, PublicProfile, PublicReview, Review, ReviewDecisionIn,
                             ReviewIn, ReviewSent)
@@ -180,6 +180,7 @@ async def public_profile(user_id: str, user: dict = Depends(require("flight:read
     rating, count = await rating_of(user_id)
     from routers.leaderboard import LEVELS_ATC, level_for, next_level  # local import: avoids a cycle
     atc_hours = (await atc_time.hours(user_id)).get(user_id, 0.0)
+    held = await atc_time.sessions(user_id)
     reviews = await db.reviews.find({"target_id": user_id, "status": "accepted"}, {"_id": 0}).sort("created_at", -1).to_list(50)
     controlled = await atc_levels.controlled_ids(user_id)  # flights of others, their part finished
     company, m = await companies.membership(user_id)
@@ -196,6 +197,8 @@ async def public_profile(user_id: str, user: dict = Depends(require("flight:read
         atc_allowed=bool(u.get("atc_allowed")), atc_flights=len(controlled), level=level_for(hours),
         stars=min(5, int(hours // 10)), pilot_hours=round(hours, 1), atc_hours=round(atc_hours, 1),
         flights=sum(map(counts, flights)),
+        flights_uncontrolled=sum(control_mark(f) == "non" for f in flights),
+        atc_sessions=held[0], atc_sessions_empty=held[1],
         flights_cancelled=sum(1 for f in flights if f["phase"] == "annule"), rating=rating, reviews_count=count,
         reviews=[PublicReview(id=r["id"], author_name=r["author_name"], callsign=r["callsign"], target_role=r["target_role"],
                               rating=r["rating"], comment=r["comment"], created_at=aware(r["created_at"])) for r in reviews],
@@ -214,7 +217,7 @@ async def public_profile(user_id: str, user: dict = Depends(require("flight:read
 async def user_flights(user_id: str, user: dict = Depends(require("flight:read"))):
     set_world(None)
     """Flights of one member with their replay, open to every member."""
-    docs = await db.flights.find({"pilot_id": user_id}, {"_id": 0, "route": 0, "taxi_out": 0, "taxi_in": 0}) \
+    docs = await db.flights.find({"pilot_id": user_id}, {"_id": 0, "route": {"$slice": -1}, "taxi_out": 0, "taxi_in": 0}) \
         .sort("created_at", -1).to_list(100)
     out = []
     for f in docs:
@@ -223,7 +226,7 @@ async def user_flights(user_id: str, user: dict = Depends(require("flight:read")
                                 aircraft_type=f.get("aircraft_type") or "?", departure=f["departure"], arrival=f["arrival"],
                                 phase=f["phase"], departed_at=off, arrived_at=on,
                                 duration_min=int((on - off).total_seconds() // 60) if off and on else None,
-                                created_at=aware(f["created_at"]), controlled=controlled(f)))
+                                created_at=aware(f["created_at"]), control=control_mark(f)))
     return out
 
 
@@ -239,7 +242,7 @@ async def history(q: str = Query("", max_length=40), status: str = Query("all", 
     if airport.strip():
         ap = airport.strip().upper()
         flt.setdefault("$and", []).append({"$or": [{"departure": ap}, {"arrival": ap}]})
-    docs = await db.flights.find(flt, {"_id": 0, "route": 0, "taxi_out": 0, "taxi_in": 0}).sort("updated_at", -1).to_list(500)
+    docs = await db.flights.find(flt, {"_id": 0, "route": {"$slice": -1}, "taxi_out": 0, "taxi_in": 0}).sort("updated_at", -1).to_list(500)
     out = []
     for f in docs:
         off, on = aware(f.get("block_off_at")), aware(f.get("block_on_at"))
@@ -247,7 +250,7 @@ async def history(q: str = Query("", max_length=40), status: str = Query("all", 
                                 aircraft_type=f.get("aircraft_type") or "?", departure=f["departure"], arrival=f["arrival"],
                                 phase=f["phase"], departed_at=off, arrived_at=on,
                                 duration_min=int((on - off).total_seconds() // 60) if off and on else None,
-                                created_at=aware(f["created_at"]), controlled=controlled(f)))
+                                created_at=aware(f["created_at"]), control=control_mark(f)))
     return out
 
 

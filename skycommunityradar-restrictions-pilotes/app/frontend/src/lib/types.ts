@@ -264,6 +264,7 @@ export interface AtcMove {
   id: string; at: string; by: string; answer: "ok" | "wrong" | "refused" | null; mine: boolean; ask: boolean; pending: PendingMove | null;
 }
 export interface FlightSummary {
+  control?: ControlMark;
   /** aircraft moved by its controller; `ask`: this pilot has not said yet whether the place is right */
   atc_move?: AtcMove | null;
   pilot_fixed?: { at: string; nm: number } | null; // responsible controller: last move made by the pilot
@@ -934,7 +935,10 @@ export interface PublicProfile {
   pilot_hours: number;
   atc_hours: number;
   atc_flights: number; // « vols contrôlés »
-  flights: number;
+  atc_sessions: number; // closed, with at least one flight of another member
+  atc_sessions_empty: number;
+  flights: number; // controlled
+  flights_uncontrolled: number;
   flights_cancelled: number;
   rating: number | null;
   reviews_count: number;
@@ -956,6 +960,9 @@ export interface PublicProfile {
   company?: (CompanyCard & { ceo: boolean; joined_at: string; hours: number; flights: number }) | null;
 }
 
+/** Finished flight: controlled, not controlled, or controlled but too short to count (null: cancelled, or not finished). */
+export type ControlMark = "oui" | "non" | "court" | null;
+
 export interface HistoryEntry {
   id: string;
   callsign: string;
@@ -969,7 +976,7 @@ export interface HistoryEntry {
   arrived_at: string | null;
   duration_min: number | null;
   created_at: string;
-  controlled: boolean; // a flight without a controller does not count
+  control: ControlMark; // once finished
 }
 
 export interface LeaderEntry {
@@ -1130,6 +1137,7 @@ export interface ReplayEvent {
   actor_role: string | null;
 }
 export interface FlightReplay {
+  control: ControlMark;
   id: string;
   callsign: string;
   pilot_id: string;

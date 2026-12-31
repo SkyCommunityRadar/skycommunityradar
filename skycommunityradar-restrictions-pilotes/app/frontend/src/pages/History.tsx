@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { History as HistoryIcon, Plane, X } from "lucide-react";
 import AppShell from "@/components/AppShell";
-import { PhaseBadge } from "@/components/Badges";
+import { ControlBadge, PhaseBadge } from "@/components/Badges";
 import { Empty, SearchBox } from "@/components/Manage";
 import { PageHead, Segmented } from "@/components/Member";
 import { fmtDur } from "@/components/RouteBar";
@@ -36,7 +36,7 @@ export function FlightTable({ flights, testId }: { flights: FlightSummary[]; tes
               <Link to={`/flights/${f.id}`} className="text-[color:var(--sc-accent)] hover:underline">{f.callsign}</Link>
             </td>
             <td className="font-mono">{f.departure} → {f.arrival}</td>
-            <td><PhaseBadge phase={f.phase} /></td>
+            <td><span className="flex flex-wrap items-center gap-x-2 gap-y-1"><PhaseBadge phase={f.phase} /><ControlBadge control={f.control} /></span></td>
             <td className="font-mono text-muted-foreground">{fmtDateTime(f.updated_at)}</td>
             <td><ReplayLink flightId={f.id} /></td>
           </tr>
@@ -85,7 +85,7 @@ function Row({ f }: { f: HistoryEntry }) {
       <Link to={`/pilotes/${f.pilot_id}`} className="row-start-3 min-w-0 truncate font-semibold hover:text-[color:var(--sc-accent)] lg:col-start-3 lg:row-start-1">{f.pilot_name}</Link>
       <span className="col-start-2 row-start-1 justify-self-end lg:col-start-4 lg:justify-self-start">
         <PhaseBadge phase={f.phase} />
-        {f.phase === "termine" && !f.controlled && <span className="mt-1 block text-right text-[11px] text-muted-foreground lg:text-left" data-testid="history-uncontrolled">{tr("Non contrôlé")}</span>}
+        <ControlBadge control={f.control} className="mt-1 flex justify-end lg:justify-start" />
       </span>
       <span className="col-start-2 row-start-3 justify-self-end lg:col-start-5 lg:row-start-1"><ReplayLink flightId={f.id} label /></span>
     </li>

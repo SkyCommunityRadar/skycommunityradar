@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from lib.auth import PERMS, authorize, require
+from lib.hours import control_mark
 from lib.db import db, world
 from lib.engine import abandon_at, arrival_taxi_open, back_on_taxi, pilot_fix_block, record_pilot_fix, fmt_alt, give_vector, go_around, go_around_possible, hold_lap_s, place_in_hold, reconcile_holding, reject_window_open, ask_hold_exit, hold_entered_at, start_holding, lined_up_since, marker_nm, move_marker, PUSH_MAX_M, PUSH_MIN_M, push_distance_m, TAXI_PHASES, ACTIONS, ACTIVE, AIR_PHASES, PHASES, taxi_origin, direct_to, taxi_block, enter_phase, rebase, snap_distance, \
     step_for, step_target, track_length, utcnow, aware
@@ -320,7 +321,7 @@ async def flight_replay(flight_id: str, user: dict = Depends(require("flight:rea
               async for e in db.events.find({"flight_id": flight_id}, {"_id": 0}).sort("at", 1)]
     return {"id": f["id"], "callsign": f["callsign"], "pilot_id": f["pilot_id"], "pilot_name": f.get("pilot_name"),
             "aircraft_type": f.get("aircraft_type"), "departure": f["departure"], "arrival": f["arrival"],
-            "phase": f["phase"], "route": [[w["lat"], w["lon"], w.get("ident")] for w in f.get("route") or []],
+            "phase": f["phase"], "control": control_mark(f) if world() is None else None, "route": [[w["lat"], w["lon"], w.get("ident")] for w in f.get("route") or []],
             "samples": refine(samples, f, readable(events, samples)), "events": events}
 
 

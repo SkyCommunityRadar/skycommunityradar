@@ -3,6 +3,7 @@ import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, FastForward, ListEnd, LocateFixed, Maximize, Pause, Play, Rewind, RotateCcw } from "lucide-react";
 import AppShell from "@/components/AppShell";
+import { ControlBadge } from "@/components/Badges";
 import RadarMap from "@/components/RadarMap";
 import { apiGet } from "@/lib/api";
 import { errMsg, useGround } from "@/lib/hooks";
@@ -248,6 +249,7 @@ function ReplayView({ id }: { id: string }) {
           <div>
             <div className="font-mono text-2xl font-bold text-[color:var(--sc-accent)]" data-testid="replay-callsign">{r.callsign}</div>
             <div className="text-sm text-muted-foreground">{r.departure} → {r.arrival} · {r.aircraft_type} · {r.pilot_name}</div>
+            <ControlBadge control={r.control} className="mt-1.5" />
           </div>
         </div>
         <Actions events={r.events} t={t} playable={!!s.length} onSeek={seek} />
@@ -257,6 +259,7 @@ function ReplayView({ id }: { id: string }) {
           <button type="button" onClick={back} title={backText} aria-label={backText} className="-m-1 rounded-md p-1.5 text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" /></button>
           <span className="font-mono text-base font-bold text-[color:var(--sc-accent)]">{r.callsign}</span>
           <span className="min-w-0 truncate text-xs text-muted-foreground">{r.departure} → {r.arrival} · {r.aircraft_type}</span>
+          <ControlBadge control={r.control} className="ml-auto" />
         </div>
         <div
           className="replay-map relative min-h-[10rem] flex-1"

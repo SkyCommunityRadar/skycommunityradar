@@ -18,7 +18,7 @@ from lib.engine import abandon_warned, REJECT_WINDOW_S, ACTIONS, ACTIVE, step_fo
 from lib.runways import change_runways, find as find_runway, runway_idents
 from routers.moves import pending_view
 from lib.engine import RUNWAY_STEPS, direct_limit, backtrack_useful, runway_step, resume_point, PILOT_CONFIRMS, pilot_may, pilot_fix_info, confirm_block, taxi_waits, track_length, controller_may_confirm_at, pilot_moves_left
-from lib.hours import controlled, skipped
+from lib.hours import control_mark, controlled, skipped
 from models.schemas import Access, FlightDetail, FlightSummary, Position, TaxiRoute, UserOut
 
 
@@ -96,7 +96,7 @@ def summary(f: dict, now: datetime, ctx: Ctx | None = None) -> FlightSummary:
     return FlightSummary(
         controller_callsign=r["callsign"] if r else None,
         id=f["id"], callsign=f["callsign"], pilot_id=f["pilot_id"], pilot_name=f["pilot_name"],
-        returned_to_stand=bool(f.get("returned_to_stand")),
+        returned_to_stand=bool(f.get("returned_to_stand")), control=control_mark(f) if world() is None else None,
         aircraft_type=f["aircraft_type"], departure=f["departure"], arrival=f["arrival"], phase=f["phase"],
         prev_phase=f.get("prev_phase"), source="simbrief", version=f["version"],
         hold=bool(f["progress"].get("hold")), position=Position(**pos),

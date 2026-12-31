@@ -65,6 +65,14 @@ def counts(f: dict) -> bool:
     return flown(f) and controlled(f)
 
 
+def control_mark(f: dict) -> str | None:
+    """Said next to a finished flight: "oui" (controlled, it counts), "non" (nobody controlled it), "court" (controlled, but
+    moved along its route to arrive at once: it does not count). None: not finished, cancelled, or back at its stand."""
+    if not finished(f):
+        return None
+    return "non" if not controlled(f) else "court" if skipped(f) else "oui"
+
+
 def counted_hours(f: dict) -> float:
     return _block_hours(f) if counts(f) else 0.0
 

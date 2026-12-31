@@ -14,7 +14,7 @@ import { apiGet } from "@/lib/api";
 import { errMsg } from "@/lib/hooks";
 import { fmtDateTime } from "@/lib/phases";
 import type { AtcLevel, HistoryEntry, PublicProfile, User } from "@/lib/types";
-import { PhaseBadge } from "@/components/Badges";
+import { ControlBadge, PhaseBadge } from "@/components/Badges";
 import { Rating, Stars } from "@/components/Rating";
 import { ReplayLink } from "@/lib/replay";
 
@@ -40,9 +40,9 @@ function Side({ icon: Icon, title, color, level, grade, hours, next, stats, test
         <div className="h-2 overflow-hidden rounded-sm bg-secondary"><div className="h-full rounded-sm" style={{ width: `${pct}%`, background: color }} /></div>
         <p className="text-xs text-muted-foreground">{next ? tr("Prochain titre : {0}, à {1} h", [tr(next[2]), next[1]]) : tr("Dernier titre atteint")}</p>
       </div>
-      <dl className="mt-auto grid grid-cols-2 gap-3 border-t border-border pt-3">
+      <dl className="mt-auto grid grid-cols-3 gap-3 border-t border-border pt-3">
         {stats.map(([l, v, id]) => (
-          <div key={id}>
+          <div key={id} className="flex flex-col justify-between">
             <dt className="text-xs text-muted-foreground">{l}</dt>
             <dd className="font-mono text-lg font-semibold" data-testid={`profile-stat-${id}`}>{v}</dd>
           </div>
@@ -95,11 +95,11 @@ export function ProfileCard({ p, wallet = false }: { p: PublicProfile; wallet?: 
       <div className={cn("grid gap-4", pilot && atc && "md:grid-cols-2")}>
         {pilot && (
           <Side testId="side-pilot" icon={Plane} title={tr("Heures de vol")} color="#4AA8F0" level={p.level} hours={p.pilot_hours} next={p.next_level}
-            stats={[[tr("Vols contrôlés"), String(p.flights), "flights"], [tr("Vols annulés"), String(p.flights_cancelled), "cancelled"]]} />
+            stats={[[tr("Vols contrôlés"), String(p.flights), "flights"], [tr("Vols non contrôlés"), String(p.flights_uncontrolled), "uncontrolled"], [tr("Vols annulés"), String(p.flights_cancelled), "cancelled"]]} />
         )}
         {atc && (
           <Side testId="side-atc" icon={RadioTower} title={tr("Heures de contrôle")} color="#34D399" level={p.level_atc} grade={p.atc_grade} hours={p.atc_hours} next={p.next_level_atc}
-            stats={[[tr("Vols contrôlés"), String(p.atc_flights), "atc-flights"]]} />
+            stats={[[tr("Vols contrôlés"), String(p.atc_flights), "atc-flights"], [tr("Sessions contrôlées"), String(p.atc_sessions), "atc-sessions"], [tr("Sessions non contrôlées"), String(p.atc_sessions_empty), "atc-sessions-empty"]]} />
         )}
       </div>
       <BadgeWall badges={p.badges ?? []} pilot={pilot} atc={atc} company={!!p.company} />
@@ -147,6 +147,8 @@ function MemberFlights({ id }: { id: string }) {
               <Link to={`/flights/${f.id}`} className="font-mono font-semibold text-[color:var(--sc-accent)] hover:underline">{f.callsign}</Link>
               <span className="font-mono">{f.departure} → {f.arrival}</span>
               <PhaseBadge phase={f.phase} />
+              <span className="basis-full sm:hidden" />
+              <ControlBadge control={f.control} />
               <span className="ml-auto font-mono text-xs text-muted-foreground">{fmtDateTime(f.departed_at ?? f.created_at)}</span>
               {f.phase !== "preparation" && <ReplayLink flightId={f.id} label />}
             </li>
