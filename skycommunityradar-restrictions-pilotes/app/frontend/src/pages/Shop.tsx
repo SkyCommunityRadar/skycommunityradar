@@ -114,17 +114,8 @@ function View({ user }: { user: User }) {
           : <span className={cn("inline-flex flex-wrap items-center gap-x-1.5", !(d!.wallet >= i.price && !lock) && "opacity-70")}><Money bare n={i.price} className="text-xs text-foreground" /></span>;
   };
   const animated = (i: ShopItem) => moves(i.key) && <span className="inline-flex shrink-0 text-[color:var(--sc-accent)]" title={tr("Animé")}><Sparkles className="h-3 w-3" /><span className="sr-only">{tr("Animé")}</span></span>;
-  /** « Il en reste 3 sur 30 », with what is left drawn. */
-  const stock = (i: ShopItem) => {
-    const all = groupOf(i)?.stock;
-    if (i.owned || !i.left) return null;
-    return (
-      <span className="mt-1.5 block" data-testid={`shop-left-${i.key}`}>
-        {!!all && <span className="block h-1 overflow-hidden rounded-sm bg-secondary"><span className="block h-full rounded-sm bg-amber-300" style={{ width: `${(i.left / all) * 100}%` }} /></span>}
-        <span className="mt-1 block text-[11px] leading-tight text-amber-300">{all ? tr("Reste {0} sur {1}", [i.left, all]) : tr(i.left > 1 ? "Il en reste {0}" : "Il en reste {0} seul", [i.left])}</span>
-      </span>
-    );
-  };
+  /** What is left of a limited piece; never out of how many. */
+  const stock = (i: ShopItem) => !i.owned && !!i.left && <span className="mt-1.5 block text-[11px] leading-tight text-amber-300" data-testid={`shop-left-${i.key}`}>{tr(i.left > 1 ? "Reste {0} unités" : "Reste {0} unité", [i.left])}</span>;
 
   /** A piece in the card of its collection: small picture, name, price. */
   const row = (i: ShopItem) => (

@@ -5,8 +5,8 @@ import { OBSIDIAN } from "./obsidian";
 import { SUPERSONIC } from "./supersonic";
 
 /** `still`: what does not move, computed once (textures A, B, C). `soft`: a pass at half size before each picture (F), for what is blurred
- *  by nature; `mesh`: ribbons of light added to it, real surfaces bent by their own vertex shader. `live`: the picture itself. In all of them u goes from -2.5 to 2.5 across the whole stage and from -0.5 to 0.5 upwards. */
-export type Scene = { still?: string[]; soft?: string; mesh?: { vertex: string; fragment: string; points: number; copies: number }; live: string };
+ *  by nature; `mesh`: ribbons of light added to it, real surfaces bent by their own vertex shader. `live`: the picture itself. `fine`: the soft part is computed at full size. In all of them u goes from -2.5 to 2.5 across the whole stage and from -0.5 to 0.5 upwards. */
+export type Scene = { still?: string[]; soft?: string; mesh?: { vertex: string; fragment: string; points: number; copies: number }; live: string; fine?: boolean };
 export const SCENES: Record<string, Scene> = { fond_aurore: AURORA, fond_eclipse: ECLIPSE, fond_obsidienne: OBSIDIAN, fond_supersonique: SUPERSONIC, ...FRAMES };
 
 export const COMMON = `#version 300 es
@@ -24,7 +24,7 @@ float tf(vec2 p,int k){float a=.5,s=0.;for(int i=0;i<k;i++){s+=a*tn(p);p=mat2(1.
 vec3 stars(vec2 p,float dens,float sz){vec3 c=vec3(0);vec2 g=p*dens,i=floor(g);for(int x=-1;x<2;x++)for(int y=-1;y<2;y++){vec2 q=i+vec2(x,y);vec2 r=h2(q);float m=pow(h1(q+9.),7.);float d=length(g-q-r);float b=m*exp(-d*d/(sz*(.4+m)));vec3 t=mix(vec3(1.,.82,.66),vec3(.68,.82,1.),h1(q+3.));c+=b*t;}return c;}
 float mtn(float x,float base,float amp,float f,float s){return base+amp*(ridge(vec2(x*f,s))-.5);}
 vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
-void fin(vec3 c){c=pow(aces(max(c,0.)),vec3(1./2.2));c+=(h1(gl_FragCoord.xy+fract(T)*71.)-.5)/160.;o=vec4(c,1.);}
+void fin(vec3 c){c=pow(aces(max(c,0.)),vec3(1./2.2));c+=(h1(gl_FragCoord.xy)-.5)/200.;o=vec4(c,1.);}
 // for a frame: a piece that hides what is behind it (cover), and light added over it
 void ring(vec3 solid,float cover,vec3 light){vec3 c=pow(aces(max(solid*cover+light,0.)),vec3(1./2.2));c=max(c-.012,0.)*1.012;o=vec4(c,max(cover,max(c.r,max(c.g,c.b))));}
 `;

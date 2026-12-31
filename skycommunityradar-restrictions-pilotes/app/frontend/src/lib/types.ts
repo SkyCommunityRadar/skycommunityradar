@@ -815,12 +815,12 @@ export interface ShopCollection {
   text: string;
   open: boolean; // false: has left the shop, shown because the member has a piece of it
   until: string | null; // last day
-  stock: number | null;
   needs: ShopLevel | null;
   locked?: boolean; // the member does not have that level yet
 }
 /** A seasonal or limited collection, for the Créateur. */
 export interface ShopRelease extends ShopCollection {
+  stock: number | null; // of each piece; the members only know what is left
   period: [string, string] | null; // usual first and last day, « 12-01 »
   sold: number; // since it was last put in the shop
   opened_at: string | null;

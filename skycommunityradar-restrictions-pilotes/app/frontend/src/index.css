@@ -547,14 +547,15 @@ html[data-theme="paques"] [data-testid="sidebar"] a[aria-current="page"]::before
 .sc-live .sc-only { opacity: 1; }
 .sc-live .sc-run { animation: sc-run 4.2s linear infinite; }
 .sc-live .sc-molten { animation: sc-molten 5s ease-in-out infinite; }
-.sc-live .sc-wave { transform-box: fill-box; transform-origin: 50% 60%; animation: sc-wave 4.6s ease-in-out infinite alternate; }
-.sc-live .sc-wave:nth-of-type(2n) { animation-duration: 3.7s; animation-direction: alternate-reverse; }
+.sc-live .sc-wave { transform-origin: 16px 14px; animation: sc-wave 4.6s ease-in-out infinite alternate; }
+.sc-live .sc-gleam { animation: sc-gleam 2.3s ease-in-out infinite alternate; }
 .sc-live .sc-glint { transform-box: fill-box; transform-origin: center; animation: sc-glint 3.6s ease-in-out infinite; }
 .sc-live .sc-jet { transform-box: fill-box; transform-origin: 50% 0; animation: sc-jet 0.16s linear infinite alternate; }
 .sc-live .sc-fly { animation: sc-fly 3.2s ease-in-out infinite; }
 @keyframes sc-run { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
 @keyframes sc-molten { 0%, 8% { stroke-dashoffset: 100; opacity: 1; } 55% { stroke-dashoffset: 0; opacity: 1; } 92%, 100% { stroke-dashoffset: 0; opacity: 0; } }
-@keyframes sc-wave { from { transform: translateX(-3%) skewY(-7deg) scaleY(0.86); opacity: 0.72; } to { transform: translateX(3%) skewY(6deg) scaleY(1.1); opacity: 1; } }
+@keyframes sc-wave { from { transform: translate(-1.6px, 0.7px) skewY(6deg); } to { transform: translate(1.6px, -0.5px) skewY(-5deg); } }
+@keyframes sc-gleam { from { opacity: 0.45; } to { opacity: 0.95; } }
 @keyframes sc-glint { 0%, 55%, 100% { transform: scale(0.55) rotate(0deg); } 74% { transform: scale(1.5) rotate(45deg); } }
 @keyframes sc-jet { from { transform: scaleY(0.72); opacity: 0.8; } to { transform: scaleY(1.1); opacity: 1; } }
 @keyframes sc-fly { 0%, 100% { transform: translateY(0.7px); } 45% { transform: translateY(-1.3px); } }

@@ -2,8 +2,8 @@ import { memo, useId, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 /** Crests of the shop: a small metal badge beside the name, one tint each, the emblem engraved in the same metal as the edge.
- *  Same keys as the server (lib/shop). [ground, light of the ground, metal (light, dark), emblem inside a box of 32 × 36] */
-type Def = [string, string, string, string, (m: string, dark: string) => ReactNode];
+ *  Same keys as the server (lib/shop). [ground, light of the ground, metal (light, dark), emblem inside a box of 32 × 36 (`u`: prefix of its own gradients)] */
+type Def = [string, string, string, string, (m: string, dark: string, u: string) => ReactNode];
 const SHIELD = "M16 1.6L29.6 5.4V18C29.6 26.4 24 31.6 16 34.4C8 31.6 2.4 26.4 2.4 18V5.4Z";
 const HEX = "M16 1.2L29.6 9V27L16 34.8L2.4 27V9Z"; // the ones sold in euros have a shape of their own
 const PRESTIGE = new Set(["ecusson_obsidienne", "ecusson_supersonique", "ecusson_eclipse", "ecusson_aurore"]);
@@ -20,7 +20,17 @@ const CRESTS: Record<string, Def> = {
   ecusson_piste: ["#0A101A", "#26344A", "#E9FFF3", "#4CC98F", (m, d) => <><path d="M13.4 8H18.6L24 28.6H8Z" fill={m} /><path d="M16 9.8V12M16 14.4V17.6M16 20.4V25.4" stroke={d} strokeWidth="1.5" /><g fill={m}><circle cx="11" cy="9.8" r=".95" /><circle cx="21" cy="9.8" r=".95" /><circle cx="9.2" cy="15.8" r="1.05" /><circle cx="22.8" cy="15.8" r="1.05" /><circle cx="7.2" cy="22.4" r="1.15" /><circle cx="24.8" cy="22.4" r="1.15" /></g></>],
   ecusson_orage: ["#100E36", "#3C37A8", "#F1F3FF", "#939DF7", (m) => <path d="M19 6.8L9.2 19.8H14.8L12.6 29.6L23.2 15.6H17.2Z" fill={m} />],
   ecusson_canyon: ["#2A0B12", "#B5451F", "#FFE7C4", "#F2A15C", (m, d) => <><circle cx="19.8" cy="12.6" r="3.9" fill={m} /><path d="M4.4 16.4H11.6L12.4 19.6L14.2 20.2L14.8 24L16.2 25.4L16.6 30.4C10.4 27.6 5.6 24 4.4 17.6ZM27.6 14.8H22.4L21.6 18.6L20 19.4L19.2 24.2L17.8 25.6L17.6 30.4C23.8 27.4 27.8 22.6 27.6 14.8Z" fill={m} /><path d="M5 19.4H12.6M6.8 23H14.8M20.4 21.8H26.4M19 25.4H23.6" stroke={d} strokeWidth=".9" opacity=".6" /></>],
-  ecusson_aurore: ["#03212A", "#0D6464", "#D9FFF1", "#7FA6F2", (m) => <>{["M7.4 14.6C10.2 10.4 12.6 10.6 15 13.2S20.4 16.2 24.6 10.6", "M7.6 20.2C10.6 16.4 13.4 17 16 19S21.6 20.6 24.4 16.6"].map((p, i) => <g key={p} className="sc-wave">{[0, 1, 2, 3].map((k) => <path key={k} d={p} transform={`translate(0 ${-1.15 * k})`} {...line(m, 1.5)} opacity={[1, 0.42, 0.22, 0.1][k] * (i ? 0.85 : 1)} />)}</g>)}<path d="M7 26.6L12.4 23.8L16 26.2L20.4 23.4L25 26.6" {...line(m, 1.2)} opacity=".8" /></>],
+  ecusson_aurore: ["#03141F", "#0D5560", "#D9FFF1", "#7FA6F2", (m, _, u) => <>
+    <defs>
+      <linearGradient id={`${u}z`} gradientUnits="userSpaceOnUse" x1="17" y1="18" x2="13" y2="4"><stop stopColor="#5CF7A6" /><stop offset=".34" stopColor="#25C79B" /><stop offset=".66" stopColor="#8159EA" /><stop offset="1" stopColor="#E56CC6" /></linearGradient>
+      <clipPath id={`${u}k`}><path d={HEX} /></clipPath>
+    </defs>
+    <g clipPath={`url(#${u}k)`}>
+      <g className="sc-wave"><path d="M-4 20C2.6 22.4 7 21 9.6 17.2C12 13.6 14.4 12.2 17.6 13.8C21.6 15.8 25.6 16 36 8.6V-6H-4Z" fill={`url(#${u}z)`} /><path d="M-4 16C4 17.2 6.4 13 10.4 11C14.6 9 18.4 12 22.4 11.2C26 10.4 29 8 36 4.4V-6H-4Z" fill="#F3B6F0" opacity=".2" /><path d="M-4 20C2.6 22.4 7 21 9.6 17.2C12 13.6 14.4 12.2 17.6 13.8C21.6 15.8 25.6 16 36 8.6" {...line("#E9FFF4", 1.2)} /></g>
+      <path d="M1 26.2L9.6 20.4L12.4 22.4L17.8 16.2L23.2 21.6L25 20.4L31 25V26.2Z" fill={m} />
+      <path d="M17.8 16.2L23.2 21.6L25 20.4L31 25V26.2H21.4L19.6 22.6L20.4 20ZM9.6 20.4L12.4 22.4L13.8 26.2H10.8L9 23.4Z" fill="#0E3F55" opacity=".72" />
+      <path className="sc-gleam" d="M9.4 28.6H22.6M13 30.9H19" {...line("#5CF7A6", 1.1)} opacity=".8" />
+    </g></>],
   ecusson_or: ["#1C1205", "#5B3A0C", "#FFF3C4", "#C2861F", (m) => <path d="M16 8.4L18.6 14.7L25.4 15.2L20.2 19.5L21.9 26.2L16 22.5L10.1 26.2L11.8 19.5L6.6 15.2L13.4 14.7Z" fill={m} />],
   ecusson_brume: ["#12211F", "#4B6A66", "#F1F7F4", "#9DB8B1", (m) => <><path d="M16 7.2L20.4 13.6H18.4L22.6 19H20.2L24.6 24.4H17.2V27.6H14.8V24.4H7.4L11.8 19H9.4L13.6 13.6H11.6Z" fill={m} /><path d="M6.4 27.2H11.6M20.4 27.2H25.6M10 30H22" {...line(m, 1.2)} opacity=".75" /></>],
   ecusson_desert: ["#4A220C", "#C07A33", "#FFF1D6", "#EDBB74", (m) => <><circle cx="20.6" cy="12.4" r="3.6" fill={m} /><path d="M5 23.4C9.4 22.4 12 17.6 15 17.2C17.6 17 17.4 20.6 27.4 22.4C25.8 26 23.6 28.6 20.8 30.6C18 26 15.4 24.4 5 23.4Z" fill={m} /><path d="M6.4 26.2C11 26.6 14.6 28.2 16.8 31.8" {...line(m, 1.2)} opacity=".8" /></>],
@@ -77,7 +87,7 @@ export default memo(function Crest({ crest, className, moving }: { crest?: strin
       </defs>
       {wings && <g fill={`url(#${u}e)`} stroke="#5B3A0C" strokeWidth=".8" strokeLinejoin="round"><path d={WING} /><path d={WING} transform="translate(32 0) scale(-1 1)" /></g>}
       <path d={shape} fill={`url(#${u}g)`} />
-      {art(`url(#${u}m)`, dark)}
+      {art(`url(#${u}m)`, dark, u)}
       <path d={shape} fill="none" stroke={dark} strokeWidth="3.6" strokeLinejoin="round" opacity=".7" />
       <path d={shape} fill="none" stroke={`url(#${u}e)`} strokeWidth="2" strokeLinejoin="round" />
       {rare && moving && <g className="sc-only" fill="none" stroke="#FFFFFF" strokeLinecap="round" strokeLinejoin="round"><path className="sc-run" d={shape} pathLength="100" strokeDasharray="16 84" strokeWidth="2" opacity=".55" /><path className="sc-run" d={shape} pathLength="100" strokeDasharray="6 94" strokeWidth="2.2" /></g>}

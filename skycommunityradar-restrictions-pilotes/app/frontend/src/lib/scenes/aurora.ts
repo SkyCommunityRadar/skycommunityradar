@@ -1,12 +1,12 @@
 /** Northern lights over a lake. Each curtain is a real ribbon that winds over the ground, a hundred kilometres up: it makes large bends,
  *  folds back on itself, comes over our heads and goes down to the horizon. Seen edge on, where it folds, it shines brighter; its lower edge
  *  is clean, its top melts into the night. The mountains, the water and the snow are lit by what is above them at that moment. */
-const STEPS = 460;
+const STEPS = 420;
 const HEAD = `#version 300 es
 precision highp float;precision highp sampler2D;uniform vec2 R,O,V;uniform float T;uniform sampler2D N;
 float tn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return textureLod(N,(i+f+.5)/256.,0.).r;}`;
 /** A ribbon has some thickness: it is drawn as several sheets side by side, the middle ones brighter, so that a fold ends softly. */
-const SHEETS = 13;
+const SHEETS = 19;
 const RIBBON = `${HEAD}
 out vec3 q;out vec3 k; // q: along the ribbon, up the ribbon, which ribbon; k: brightness, distance, sheet
 // where the ribbon stands on the ground: x to the right, y away from us
@@ -33,7 +33,7 @@ void main(){float s=q.x,v=q.y,f=q.z;float L=mix(16.,24.,step(.5,f)*step(f,1.5));
  vec3 hem=vec3(.95,.24,.52)*smoothstep(0.,.018,v)*smoothstep(.075,.025,v)*(.06+.55*run);
  float far=exp(-k.y*.13);c=mix(c*vec3(1.35,.95,.55),c,far); // low on the horizon the air turns it yellow
  float l=k.x*patch_*ray*(.78+.80*run)*mix(1.,.62,step(1.5,f))*mix(1.,.80,step(.5,f)*step(f,1.5))*far;l*=smoothstep(0.,.06,s)*smoothstep(1.,.94,s);
- o=vec4((c*body+hem*.5)*l*.056,0.);}`;
+ o=vec4((c*body+hem*.5)*l*.0385,0.);}`;
 
 export const AURORA = {
   still: [
@@ -51,21 +51,27 @@ export const AURORA = {
   // a faint green breath above the horizon; the ribbons are added to it
   soft: `void main(){vec2 u=here();o=vec4(vec3(.003,.013,.012)*exp(-abs(u.y+.03)*7.)*(.7+.6*tf(vec2(u.x*.8+T*.02,u.y*2.),3)),1.);}`,
   mesh: { vertex: RIBBON, fragment: LIGHT, points: (STEPS + 1) * 2, copies: 3 * SHEETS },
+  fine: true,
   live: `
-vec3 light(vec2 q,float blur){return textureLod(F,q,blur).rgb*.74+textureLod(F,q,blur+1.6).rgb*.26+textureLod(F,q,4.2).rgb*.16+textureLod(F,q,5.6).rgb*.06;}
-vec3 above(vec2 p,float blur){vec2 q=UV(p);vec4 a=textureLod(A,q,0.),b=textureLod(B,q,0.);vec3 l=light(q,blur);float tw=.62+.38*sin(T*(1.5+3.*h1(floor(p*11.)))+40.*h1(floor(p*11.)+3.));
- vec3 g=textureLod(F,vec2(q.x,.74),4.5).rgb;vec3 land=a.rgb+b.a*(g*.42+vec3(.0050,.0085,.0150));land+=g*.018;vec3 sky=a.rgb+b.rgb*tw*(1.-min(1.,dot(l,vec3(.9))))+l;return mix(sky,land,a.a);}
+// a blurred level read with a smooth curve: read plainly, its large pixels would show as the light moves
+vec3 haze(vec2 q,float l){vec2 n=vec2(textureSize(F,int(l))),p=q*n-.5,f=fract(p);p-=f;vec2 a=f*f,b=a*f,w0=(1.-3.*f+3.*a-b)/6.,w1=(4.-6.*a+3.*b)/6.,w3=b/6.,w2=1.-w0-w1-w3,g0=w0+w1,g1=w2+w3,h0=(p-.5+w1/g0)/n,h1_=(p+1.5+w3/g1)/n;
+ return (textureLod(F,vec2(h0.x,h0.y),l).rgb*g0.x+textureLod(F,vec2(h1_.x,h0.y),l).rgb*g1.x)*g0.y+(textureLod(F,vec2(h0.x,h1_.y),l).rgb*g0.x+textureLod(F,vec2(h1_.x,h1_.y),l).rgb*g1.x)*g1.y;}
+vec3 light(vec2 q,float blur){return haze(q,floor(max(blur,1.)+.5))*.74+haze(q,3.)*.26+haze(q,5.)*.16+haze(q,6.)*.06;}
+vec3 above(vec2 p,float blur){vec2 q=UV(p);vec4 a=textureLod(A,q,min(blur,1.)),b=textureLod(B,q,min(blur,2.));vec3 l=light(q,blur);float tw=.62+.38*sin(T*(1.5+3.*h1(floor(p*11.)))+40.*h1(floor(p*11.)+3.));
+ vec3 g=haze(vec2(q.x,.74),5.);vec3 land=a.rgb+b.a*(g*.42+vec3(.0050,.0085,.0150));land+=g*.018;vec3 sky=a.rgb+b.rgb*tw*(1.-min(1.,dot(l,vec3(.9))))+l;return mix(sky,land,a.a);}
 void main(){vec2 u=here();float wl=-.165;vec3 c;
- if(u.y>wl){c=above(u,.35);
+ if(u.y>wl){c=above(u,0.);
   // a star that falls, now and then
   float s=mod(T+3.,9.5);if(s<.8){float id=floor((T+3.)/9.5);vec2 a=vec2(mix(-1.7,1.9,h1(vec2(id,2.))),.47),dir=normalize(vec2(h1(vec2(id,5.))<.5?-1.:1.,-.46));vec2 q=u-a-dir*s*.95;float al=dot(q,dir),ac=abs(dot(q,vec2(-dir.y,dir.x)));c+=vec3(.85,.95,1.)*exp(-ac*ac*2.6e5)*smoothstep(-.26,0.,al)*step(al,0.)*1.5*sin(s/.8*3.1416)*(1.-textureLod(A,UV(u),0.).a);}}
  else{float dy=wl-u.y;float z=1./(dy+.045);c=vec3(0.);
   // small waves that come towards us; each point gives back a stretched piece of sky
-  vec2 w=vec2(u.x*z*.62,z*2.1);float ph=tn(w*vec2(.9,.55)+T*.06)*5.;float tx=sin(w.x*5.1+w.y*3.7+T*1.10+ph)+.7*sin(w.x*-8.3+w.y*6.1+T*1.65+ph*1.7)+.45*sin(w.x*15.+w.y*11.-T*2.3+ph*.6);float ty=sin(w.y*5.3+w.x*1.1+T*1.35+ph*1.2)+.7*sin(w.y*9.7-w.x*2.3+T*1.95+ph)+.5*sin(w.y*17.+w.x*4.+T*2.9-ph);float calm=.35+.65*smoothstep(.30,.65,tn(w*vec2(.35,.30)-T*.03));
+  vec2 w=vec2(u.x*z*.62,z*2.1);float ph=tn(w*vec2(.9,.55)+T*.06)*5.;
+  // a wave thinner than a pixel is not drawn: it would only crackle
+  float px=2.1*z*z/R.y;vec4 see=exp(-pow(vec4(4.,6.,10.,17.)*px*.75,vec4(2.)));float tx=see.x*sin(w.x*5.1+w.y*3.7+T*1.10+ph)+see.y*.7*sin(w.x*-8.3+w.y*6.1+T*1.65+ph*1.7)+see.z*.45*sin(w.x*15.+w.y*11.-T*2.3+ph*.6);float ty=see.y*sin(w.y*5.3+w.x*1.1+T*1.35+ph*1.2)+see.z*.7*sin(w.y*9.7-w.x*2.3+T*1.95+ph)+see.w*.5*sin(w.y*17.+w.x*4.+T*2.9-ph);float calm=.35+.65*smoothstep(.30,.65,tn(w*vec2(.35,.30)-T*.03));
   vec2 off=vec2(tx*.0065,ty*.0135)*calm*(.35+dy*5.2);
-  for(int i=0;i<5;i++){float k=(float(i)-2.)*.4;vec2 p=vec2(u.x,wl+dy*1.32)+off+vec2(0.,k*(.006+dy*.12));c+=above(vec2(p.x,max(p.y,wl+.002)),.6+dy*2.6)*.2;}
-  c*=mix(.82,.52,smoothstep(0.,.33,dy));c+=vec3(.0012,.0030,.0062);vec3 g=textureLod(F,vec2(UV(u).x,.72),3.5).rgb;c+=g*pow(max(0.,ty*.30+tx*.10),4.)*.10*calm*smoothstep(.01,.12,dy);}
+  for(int i=0;i<5;i++){float k=(float(i)-2.)*.4;vec2 p=vec2(u.x,wl+dy*1.32)+off+vec2(0.,k*(.006+dy*.12));c+=above(vec2(p.x,max(p.y,wl+.002)),1.6+dy*2.6)*.2;}
+  c*=mix(.82,.52,smoothstep(0.,.33,dy));c+=vec3(.0012,.0030,.0062);vec3 g=haze(vec2(UV(u).x,.72),4.);c+=g*pow(max(0.,ty*.30+tx*.10),4.)*.10*calm*smoothstep(.01,.12,dy);}
  // mist that slides on the water
- float ms=tf(vec2(u.x*1.5-T*.035,u.y*9.+T*.02),4);vec3 g2=textureLod(F,vec2(UV(u).x,.70),5.).rgb;c+=(g2*.20+vec3(.005,.009,.015))*exp(-pow((u.y-wl-.004)*34.,2.))*smoothstep(.25,.75,ms)*1.3;
+ float ms=tf(vec2(u.x*1.5-T*.035,u.y*9.+T*.02),4);vec3 g2=haze(vec2(UV(u).x,.70),6.);c+=(g2*.20+vec3(.005,.009,.015))*exp(-pow((u.y-wl-.004)*34.,2.))*smoothstep(.25,.75,ms)*1.3;
  fin(c*1.30);}`,
 };

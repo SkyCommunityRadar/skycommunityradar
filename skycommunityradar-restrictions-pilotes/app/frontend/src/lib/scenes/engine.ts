@@ -132,7 +132,7 @@ class Engine {
         gl.generateMipmap(gl.TEXTURE_2D);
         set.stills.push(to);
       }
-      if (scene.soft) set.soft = this.target(Math.ceil(view.w / 2), Math.ceil(view.h / 2), true);
+      if (scene.soft) set.soft = scene.fine ? this.target(view.w, view.h, true) : this.target(Math.ceil(view.w / 2), Math.ceil(view.h / 2), true);
       this.sets.set(id, set);
     }
     set.used = performance.now();
@@ -182,9 +182,10 @@ const awake = () => { touched = performance.now(); };
 const SIGNS = ["pointermove", "pointerdown", "wheel", "touchmove", "keydown", "focus"] as const;
 
 /** A machine that struggles gets a slightly less sharp picture rather than one that jerks. The rhythm of the screen is learnt first (some
- *  give 30 pictures a second whatever is on them), and a step that changes nothing is taken back: the scenes were not the cause. */
+ *  give 30 pictures a second whatever is on them), and a step that changes nothing is taken back: the scenes were not the cause. Never
+ *  under one point per pixel of the page, where it would show; and once the machine breathes again, full sharpness comes back. */
 const STEPS = [1, 0.8, 0.64];
-let sharp = 0, beat = 0, before = 0, stuck = 0, over = false, gaps: number[] = [];
+let sharp = 0, beat = 0, before = 0, calm = 0, wait = 6, stuck = 0, over = false, gaps: number[] = [];
 function pace(gap: number) {
   stuck = gap > 200 ? stuck + 1 : 0;
   if (stuck > 5) over = true; // nothing helps here: the scenes stay on their last picture
@@ -196,7 +197,8 @@ function pace(gap: number) {
   if (!beat) { beat = usual; return; }
   if (before && usual > before * 0.85) { sharp = Math.max(0, sharp - 1); beat = Math.max(beat, usual); before = 0; return; }
   before = 0;
-  if (usual > Math.max(22, beat * 1.4) && sharp < STEPS.length - 1) { before = usual; sharp++; }
+  if (usual > Math.max(22, beat * 1.4)) { calm = 0; if (sharp < STEPS.length - 1) { before = usual; sharp++; wait = Math.min(wait * 2, 90); } }
+  else if (sharp && ++calm >= wait) { calm = 0; sharp--; }
 }
 
 function tick(now: number) {
@@ -216,7 +218,7 @@ function tick(now: number) {
   for (let i = 0; i < on.length && spent < BUDGET; i++) {
     const a = on[(turn + i) % on.length], frame = isFrame(a.key), bw = a.box.clientWidth, bh = a.box.clientHeight;
     if (!bw || !bh || !e.ready(a.key)) continue;
-    const ratio = frame ? 1 : 5, sw = Math.max(bw, bh * ratio), k = frame ? density : Math.min(density * STEPS[sharp], 1800 / bw), w = Math.round(bw * k), h = Math.round(bh * k);
+    const ratio = frame ? 1 : 5, sw = Math.max(bw, bh * ratio), k = frame ? density : Math.min(Math.max(density * STEPS[sharp], Math.min(density, 1)), 2400 / bw), w = Math.round(bw * k), h = Math.round(bh * k);
     if (a.out.width !== w || a.out.height !== h) { a.out.width = w; a.out.height = h; }
     // time stands still with the scene: after a pause, it goes on from where it was
     a.t += a.drawn ? Math.min(0.1, (now - a.drawn) / 1000) : 0;

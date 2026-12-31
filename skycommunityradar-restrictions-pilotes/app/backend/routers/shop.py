@@ -55,10 +55,9 @@ async def _page(user: dict) -> dict:
               for k, kind, name, _, c in shop.PRESTIGE_ITEMS if euro["open"] or k in own]
     shown = {i["collection"] for i in items}
     return {"wallet": u.get("wallet", 0), "style": shop.style(u), "items": items, "level": me, "euro": euro,
-            "collections": [*({**c, "open": euro["open"], "until": None, "stock": None, "needs": None, "locked": False} for c in shop.PRESTIGE if c["key"] in shown), *({"key": c["key"], "group": c["group"], "name": c["name"], "text": c["text"], "shelf": c["shelf"], "open": on[c["key"]],
+            "collections": [*({**c, "open": euro["open"], "until": None, "needs": None, "locked": False} for c in shop.PRESTIGE if c["key"] in shown), *({"key": c["key"], "group": c["group"], "name": c["name"], "text": c["text"], "shelf": c["shelf"], "open": on[c["key"]],
                              "needs": shop.needs(steps[c["key"]]), "locked": steps[c["key"]] > me["step"],
-                             "until": (rel.get(c["key"]) or {}).get("until") and shop.last_day(rel[c["key"]]["until"]) if on[c["key"]] else None,
-                             "stock": (rel.get(c["key"]) or {}).get("stock") if on[c["key"]] else None} for c in shop.COLLECTIONS if c["key"] in shown)]}
+                             "until": (rel.get(c["key"]) or {}).get("until") and shop.last_day(rel[c["key"]]["until"]) if on[c["key"]] else None} for c in shop.COLLECTIONS if c["key"] in shown)]}
 
 
 @router.get("")
