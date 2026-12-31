@@ -1017,6 +1017,8 @@ export interface PlanningRule {
   can_edit: boolean;
 }
 
+/** An availability as it is, or as it is asked. */
+export type PlanningAsked = Pick<PlanningSlot, "date" | "icao" | "position" | "callsign" | "frequency" | "start" | "end" | "name">;
 export interface PlanningRequest {
   id: string;
   slot_id: string;
@@ -1025,8 +1027,8 @@ export interface PlanningRequest {
   requested_by_id: string;
   requested_at: string;
   reason: string | null;
-  before: Record<string, string>;
-  changes: Record<string, string>;
+  before: PlanningAsked;
+  changes: PlanningAsked;
   status: "pending" | "accepted" | "refused";
   decided_by: string | null;
   decided_at: string | null;

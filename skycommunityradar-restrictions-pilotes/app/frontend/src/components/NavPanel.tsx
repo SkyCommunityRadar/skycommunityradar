@@ -89,7 +89,7 @@ function VectorPanel({ flight: f, ed }: { flight: FlightDetail; ed?: FlightEditi
       {v && <VectorStatus v={v} />}
       <div className="space-y-2 rounded-lg border border-border bg-background/40 p-3">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{v ? tr("Nouveau vecteur") : tr("Donner un vecteur")}</span>
+          <span className="font-heading text-xs font-semibold text-muted-foreground">{v ? tr("Nouveau vecteur") : tr("Donner un vecteur")}</span>
           {ed && (
             <Button size="xs" variant={ed.mode === "vector" ? "default" : "outline"} onClick={() => { ed.setVectorHdg(null); ed.setMode(ed.mode === "vector" ? "view" : "vector"); }} data-testid="vector-pick">
               <MousePointerClick className="h-3.5 w-3.5" />{" "}{ed.mode === "vector" ? tr("Annuler") : tr("Viser sur la carte")}
@@ -158,7 +158,7 @@ export default function NavPanel({ flight: f, ed }: { flight: FlightDetail; ed?:
     m.mutate({ fn: () => apiPost<FlightDetail>(`/flights/${f.id}/nav`, { version: f.version, ...body }), success });
   const h = f.holding;
   const pastTod = wp !== "" && f.direct_max != null && Number(wp) > f.direct_max; // a hold there stays possible
-  const tLabel = (n: number | null) => (n ? (n > 1 ? tr("{0} tours", [n]) : tr("1 tour")) : tr("jusqu'à nouvel ordre"));
+  const tLabel = (n: number | null) => (n ? (n > 1 ? tr("{0} tours", [n]) : tr("1 tour")) : tr("Jusqu'à nouvel ordre"));
 
   return (
     <div className="space-y-3" data-testid="nav-panel">

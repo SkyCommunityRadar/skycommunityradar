@@ -27,7 +27,7 @@ function Card({ icon: Icon, title, icao, children, testId }: { icon: typeof Plan
 function Row({ label, children, action }: { label: string; children: ReactNode; action?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-start gap-x-3 gap-y-1.5 px-3 py-2.5">
-      <div className="w-28 shrink-0 pt-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</div>
+      <div className="w-28 shrink-0 pt-0.5 font-heading text-xs font-semibold text-muted-foreground">{label}</div>
       <div className="min-w-0 flex-1 text-xs">{children}</div>
       {action && <div className="shrink-0">{action}</div>}
     </div>
@@ -55,7 +55,7 @@ function GateRow({ f, side, ed }: { f: FlightDetail; side: "dep" | "arr"; ed: Fl
     ? f.phase !== "preparation" || !f.can_edit_dep_gate
     : !f.can_edit_arr_gate || (f.is_owner && !f.is_controller && f.arr_gate_by === "atc" && !f.can_control);
   const picking = ed.mode === (dep ? "gate_dep" : "gate_arr");
-  const note = !dep && saved ? (f.arr_gate_by === "atc" ? tr("assigné par l'ATC") : f.arr_gate_by === "pilote" ? tr("souhaité par le pilote") : null) : null;
+  const note = !dep && saved ? (f.arr_gate_by === "atc" ? tr("Assigné par l'ATC") : f.arr_gate_by === "pilote" ? tr("Souhaité par le pilote") : null) : null;
   const action = !locked && (
     <Button size="sm" variant={picking ? "default" : "outline"} onClick={() => (picking ? ed.setMode("view") : ed.startGatePick(side))} data-testid={`gate-${side}-pick-on-map`}>
       <MapPin className="h-3.5 w-3.5" /> {picking ? tr("Cliquez sur la carte…") : saved ? tr("Changer") : tr("Choisir sur la carte")}

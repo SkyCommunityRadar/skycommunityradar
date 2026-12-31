@@ -253,7 +253,8 @@ function RadarView({ user, mode }: { user: User; mode: UiMode }) {
           selectedId={selectedId}
           onSelect={(id) => select(id)}
           route={selected?.route}
-          flownIndex={selected?.position.track === "air" ? selected.position.wp_index : undefined}
+          flownIndex={selected?.position.track === "air" ? selected.position.wp_index
+            : selected?.position.track === "taxi_in" ? selected.route.length - 1 : undefined /* landed: the whole route is behind */}
           aircraftPos={selected?.position.track === "air" && !selected.vector ? (selected.holding?.entered ? (selected.holding.path[0] as [number, number]) : [selected.position.lat, selected.position.lon]) : undefined}
           vectors={list.filter((fl) => (fl.id === selected?.id ? selected.vector : fl.vector)).map((fl) => {
             const v = (fl.id === selected?.id ? selected!.vector : fl.vector)!;

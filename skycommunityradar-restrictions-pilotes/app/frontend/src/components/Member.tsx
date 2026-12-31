@@ -76,12 +76,12 @@ export function Segmented<T extends string>({ value, onChange, options, testId, 
           type="button"
           aria-pressed={value === id}
           onClick={() => onChange(id)}
-          className={cn("flex h-9 items-center gap-2 whitespace-nowrap rounded-md px-3 text-sm font-semibold transition-colors duration-150 sm:px-4", stack && "min-w-0 max-sm:justify-center max-sm:px-1.5 max-[374px]:whitespace-normal max-[374px]:text-xs max-[374px]:leading-tight", value === id ? "bg-[color:var(--sc-primary)] text-white" : "text-muted-foreground hover:bg-secondary hover:text-foreground")}
+          className={cn("flex h-9 items-center gap-2 whitespace-nowrap rounded-md px-3 text-sm font-semibold transition-colors duration-150 sm:px-4", stack && "min-w-0 max-[374px]:gap-1 max-sm:justify-center max-sm:px-1.5 max-[374px]:whitespace-normal max-[374px]:text-xs max-[374px]:leading-tight", value === id ? "bg-[color:var(--sc-primary)] text-white" : "text-muted-foreground hover:bg-secondary hover:text-foreground")}
           data-testid={`${testId}-${id}`}
         >
           {Icon && <Icon className="h-4 w-4" />}
           {label}
-          {count != null && <span className={cn("rounded px-1.5 font-mono text-xs", value === id ? "bg-white/20" : "bg-secondary")}>{count}</span>}
+          {count != null && <span className={cn("rounded px-1.5 font-mono text-xs max-[374px]:px-1 max-[299px]:hidden", value === id ? "bg-white/20" : "bg-secondary")}>{count}</span>}
         </button>
       ))}
     </div>

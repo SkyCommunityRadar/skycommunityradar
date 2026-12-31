@@ -80,7 +80,7 @@ async def _bell(u: dict) -> list[dict]:
                                        {"_id": 0, "id": 1, "callsign": 1, "abandoned_at": 1, "abandoned_dep": 1}):
             items.append({"id": f"abandoned-{f['id']}", "title": f"Vol {f['callsign']} annulé",
                           "body": "Resté au départ pendant 1 heure sans aucune action : le vol a été annulé." if f.get("abandoned_dep")
-                          else "Posé mais sans aucun mouvement pendant 20 minutes : le vol a été annulé.",
+                          else "Arrivé mais pas terminé, sans aucune action pendant 20 minutes : le vol a été annulé.",
                           "at": f["abandoned_at"], "href": f"/flights/{f['id']}"})
 
     async def won_badges() -> None:
@@ -136,8 +136,11 @@ async def _stopped_flights(members: dict[str, dict]) -> None:
         if not gone or not u or not (timedelta(0) < gone - now <= timedelta(seconds=ABANDON_S - WARN_AFTER_S)):
             continue
         minutes = max(1, round((gone - now).total_seconds() / 60))
+        state = ("Ton vol attend toujours au départ" if waiting_departure(f)
+                 else "Tu es arrivé au parking, mais ton vol n'est pas terminé" if f["phase"] == "parking"
+                 else "Ton avion est posé et ne bouge plus")
         await push(f"stopped-{f['id']}-{int(gone.timestamp())}", u["discord_id"], f"⏱️ Vol {f['callsign']} à l'arrêt",
-                   f"{'Ton vol attend toujours au départ' if waiting_departure(f) else 'Ton avion est posé et ne bouge plus'}. Sans action de ta part, le vol sera annulé dans "
+                   f"{state}. Sans action de ta part, le vol sera annulé dans "
                    f"environ {minutes} min.", f"/flights/{f['id']}")
 
 

@@ -26,7 +26,7 @@ export function PayRules({ pay }: { pay: Pay }) {
       <dl className="divide-y divide-border/60">
         {LEVELS.map((name, i) => (
           <div key={name} className={cn("flex items-baseline justify-between gap-3 py-1.5", pay.level === i + 1 && "font-semibold text-foreground")}>
-            <dt>{tr(name)}{pay.level === i + 1 && ` · ${tr("votre niveau")}`}</dt><dd className="shrink-0">{tr("{0} par heure", [credits(pay.rates[i])])}</dd>
+            <dt>{tr(name)}{pay.level === i + 1 && ` · ${tr("Votre niveau")}`}</dt><dd className="shrink-0">{tr("{0} par heure", [credits(pay.rates[i])])}</dd>
           </div>
         ))}
         <div className="flex items-baseline justify-between gap-3 py-1.5"><dt>{tr("Chaque vol contrôlé")}</dt><dd className="shrink-0">+{credits(pay.flight)}</dd></div>

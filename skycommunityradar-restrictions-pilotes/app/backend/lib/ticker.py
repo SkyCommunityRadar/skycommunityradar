@@ -100,9 +100,11 @@ async def tick_once() -> None:
         gone = abandon_at(f) if world() is None else None
         if gone and now >= max(gone, _started + timedelta(seconds=RESTART_S)):
             at_departure = waiting_departure(f)
+            parked = f["phase"] == "parking"
             f["abandoned_at"], f["abandoned_dep"] = now, at_departure
             await _auto(f, "annule", "Vol annulé automatiquement", now,
                         " : toujours au départ, sans aucune action depuis 1 heure" if at_departure
+                        else " : arrivé au poste, mais pas terminé par son pilote depuis 20 minutes" if parked
                         else " : posé, mais plus aucun mouvement depuis 20 minutes")
     await _transfers(now)
     await _contacts(now)

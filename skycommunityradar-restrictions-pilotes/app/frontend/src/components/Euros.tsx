@@ -118,7 +118,7 @@ export function Packs({ euro, kind, title, text, locked = [] }: { locked?: strin
               </div>
               <div className="relative -mt-1 flex flex-1 flex-col px-3 pb-3 sm:px-4 sm:pb-4">
                 <h3 className="text-sm font-bold [text-shadow:0_1px_6px_#000] sm:text-base">{trServer(p.name)}</h3>
-                <p className="mt-2 flex items-center gap-1.5 font-mono text-xl font-bold leading-none text-amber-200 sm:gap-2 sm:text-2xl"><Coin className="h-5 w-5 text-xs sm:h-6 sm:w-6 sm:text-sm" />{p.credits.toLocaleString(locale())}<span className="sr-only">{tr("crédits")}</span></p>
+                <p className="mt-2 flex items-center gap-1.5 font-mono text-xl font-bold leading-none text-amber-200 max-[319px]:text-base sm:gap-2 sm:text-2xl rail:max-[1439px]:gap-1.5 rail:max-[1439px]:text-xl"><Coin className="h-5 w-5 text-xs sm:h-6 sm:w-6 sm:text-sm" />{p.credits.toLocaleString(locale())}<span className="sr-only">{tr("crédits")}</span></p>
                 <p className="mb-3 mt-2 text-xs text-muted-foreground">{tr("{0} crédits pour 1 €", [Math.round(rate(p) * 100).toLocaleString(locale())])}{top && <span className="block font-semibold text-amber-300">{tr("Le plus avantageux")}</span>}</p>
                 <Button className="mt-auto w-full font-mono text-base font-bold" variant={top ? "default" : "outline"} onClick={() => setChosen(p)} data-testid={`euro-buy-${p.key}`}>{euros(p.cents)}</Button>
               </div>

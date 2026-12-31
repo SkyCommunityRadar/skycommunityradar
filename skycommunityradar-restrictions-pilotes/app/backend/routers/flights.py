@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 from lib.auth import PERMS, authorize, require
 from lib.db import db, world
-from lib.engine import abandon_at, arrival_taxi_open, pilot_fix_block, record_pilot_fix, fmt_alt, give_vector, go_around, go_around_possible, hold_lap_s, place_in_hold, reconcile_holding, reject_window_open, ask_hold_exit, hold_entered_at, start_holding, lined_up_since, marker_nm, move_marker, PUSH_MAX_M, PUSH_MIN_M, push_distance_m, TAXI_PHASES, ACTIONS, ACTIVE, AIR_PHASES, PHASES, taxi_origin, direct_to, taxi_block, enter_phase, rebase, snap_distance, \
+from lib.engine import abandon_at, arrival_taxi_open, back_on_taxi, pilot_fix_block, record_pilot_fix, fmt_alt, give_vector, go_around, go_around_possible, hold_lap_s, place_in_hold, reconcile_holding, reject_window_open, ask_hold_exit, hold_entered_at, start_holding, lined_up_since, marker_nm, move_marker, PUSH_MAX_M, PUSH_MIN_M, push_distance_m, TAXI_PHASES, ACTIONS, ACTIVE, AIR_PHASES, PHASES, taxi_origin, direct_to, taxi_block, enter_phase, rebase, snap_distance, \
     step_for, step_target, track_length, utcnow, aware
 from lib.engine import direct_limit, resume_point, pilot_move_block, record_pilot_move, pilot_action_block
 from lib.engine import RUNWAY_STEPS, backtrack_useful, PILOT_CONFIRMS, pilot_may, add_backtrack, confirm_block, set_track
@@ -547,6 +547,7 @@ async def control(flight_id: str, body: ControlIn, user: dict = Depends(require(
         p["hold"], label = True, "Pause de la progression"
     elif body.op == "resume":
         p["hold"], label = False, "Reprise de la progression"
+        back_on_taxi(f)
     elif body.op in ("set_waypoint", "set_progress", "set_position"):
         if pilot_confirms_first(f, user, ctx.responsible(f)):
             propose(f, user, ctx.responsible(f)["callsign"], now, lambda g: move_aircraft(g, body, now), body)
@@ -574,7 +575,8 @@ async def control(flight_id: str, body: ControlIn, user: dict = Depends(require(
             reconcile_holding(f, snapped, now)
             p["anchor_dist"] = snapped
             details = "reprend sa trajectoire depuis le point placé"
-        f["manual_position"], p["hold"] = None, False
+        f["manual_position"], p["hold"] = None, f["phase"] == "point_attente"
+        back_on_taxi(f)
     elif body.op == "direct_to":
         if f["phase"] not in AIR_PHASES or body.waypoint_index is None:
             raise HTTPException(409, "Le changement de route n'est possible qu'en vol.")

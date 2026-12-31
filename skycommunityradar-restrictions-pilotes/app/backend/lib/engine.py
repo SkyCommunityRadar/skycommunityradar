@@ -195,7 +195,7 @@ def arrival_taxi_open(f: dict) -> bool:
     return (f.get("prev_phase") if f["phase"] == "suspendu" else f["phase"]) in ("atterrissage", "roulage_arrivee")
 
 
-ABANDON_S = 20 * 60  # landed, then nothing: the pilot has left
+ABANDON_S = 20 * 60  # landed (or at the arrival stand and never ended), then nothing: the pilot has left
 
 
 DEPARTURE_ABANDON_S = 60 * 60  # not taken off yet, then nothing: longer, preparing the aircraft in the simulator takes time
@@ -213,11 +213,12 @@ def waiting_departure(f: dict) -> bool:
 
 def abandon_at(f: dict) -> datetime | None:
     """When a flight nobody takes care of any more will be cancelled; None when it does not apply: 20 minutes without
-    moving once landed, 1 hour at the departure. Any action on the flight, by its pilot or its controller, starts the time
-    again. A flight at its arrival stand is not concerned."""
+    moving once landed, at its arrival stand included (its pilot never ended it), 1 hour at the departure. Any action on
+    the flight, by its pilot or its controller, starts the time again."""
+    phase = f.get("prev_phase") if f["phase"] == "suspendu" else f["phase"]
     if waiting_departure(f):
         delay = DEPARTURE_ABANDON_S
-    elif f["phase"] == "atterrissage" or (f["phase"] == "roulage_arrivee" and not is_moving(f)):
+    elif phase in ("atterrissage", "parking") or (phase == "roulage_arrivee" and not is_moving(f)):
         delay = ABANDON_S
     else:
         return None
@@ -284,6 +285,20 @@ def rebase(f: dict, now: datetime) -> None:
 
 def set_track(f: dict, track: str | None, dist: float, now: datetime) -> None:
     f["progress"].update(track=track, anchor_dist=dist, anchor_at=now)
+
+
+AT_HOLDING_NM = 0.015  # about 30 m: still at the holding point
+
+
+def back_on_taxi(f: dict) -> None:
+    """After a move by hand: an aircraft said to be at the holding point and brought back on its taxi route is taxiing
+    again, and goes on to the holding point. Otherwise it stayed there, stopped for good in the middle of a taxiway."""
+    p = f["progress"]
+    if f["phase"] != "point_attente" or p.get("track") != "taxi_out" or f.get("manual_position"):
+        return
+    if track_length(f, "taxi_out") - p["anchor_dist"] > AT_HOLDING_NM:
+        f["phase"], f["runway_plan"], f["takeoff_cleared"] = "roulage", None, False  # the runway is given again once there
+        p["hold"] = False
 
 
 def _rolling_view(f: dict, now: datetime) -> dict:

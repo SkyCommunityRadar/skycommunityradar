@@ -68,7 +68,7 @@ export default function HandoverNotice() {
                     <Radio className="mr-1.5 inline h-3.5 w-3.5 text-[color:var(--sc-accent)]" />
                     <b className="font-mono">{h.callsign}</b>
                     <span className="ml-2 text-xs text-muted-foreground">
-                      {h.from_controller} - {h.reason === "fermeture" ? tr("position fermée") : tr("connexion perdue")}
+                      {h.from_controller} - {h.reason === "fermeture" ? tr("Position fermée") : tr("Connexion perdue")}
                     </span>
                   </span>
                   <span className="font-mono text-amber-200">{h.frequency}</span>

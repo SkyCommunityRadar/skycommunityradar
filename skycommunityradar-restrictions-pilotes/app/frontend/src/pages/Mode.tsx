@@ -5,7 +5,7 @@ import { RoleBadges } from "@/components/Member";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Plane, RadioTower, Lock, Moon, GraduationCap } from "lucide-react";
+import { ArrowRight, Plane, RadioTower, Lock, Moon, GraduationCap } from "lucide-react";
 import { apiPost, getModeLock } from "@/lib/api";
 import { canTrain, errMsg, useMe } from "@/lib/hooks";
 import { EarlyCloseDialog, useEarlyCheck, type Early } from "@/components/EarlyClose";
@@ -25,6 +25,13 @@ const COLOR: Record<M, string> = {
   atc: "border-emerald-400/40 bg-emerald-500/10 text-emerald-300",
   instructeur: "border-orange-400/40 bg-orange-500/10 text-orange-300",
   formation_pilote: "border-orange-400/40 bg-orange-500/10 text-orange-300",
+};
+
+const ENTER: Record<M, string> = {
+  pilote: "Commencer à voler",
+  atc: "Commencer à contrôler",
+  instructeur: "Ouvrir la formation ATC",
+  formation_pilote: "Ouvrir la formation Pilote",
 };
 
 const fmtDay = (iso: string) => new Date(iso).toLocaleDateString(locale(), { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" });
@@ -214,7 +221,7 @@ export default function Mode() {
                 aria-disabled={locked}
                 data-testid={`mode-${mode}-button`}
                 className={cn(
-                  "group relative overflow-hidden rounded-xl border p-4 text-left transition-[transform,border-color,box-shadow] duration-200 sm:p-5 sm:last:odd:col-span-2",
+                  "group relative flex flex-col overflow-hidden rounded-xl border p-4 text-left transition-[transform,border-color,box-shadow] duration-200 sm:p-5 sm:last:odd:col-span-2",
                   // hauteur adaptée au contenu (plus de carré forcé)
                   locked
                     ? "cursor-not-allowed border-border bg-card/60"
@@ -232,18 +239,26 @@ export default function Mode() {
                   <p className={cn("mt-3 leading-snug text-muted-foreground", isFormation ? "text-xs" : "text-sm")}>{text}</p>
                 </div>
                 {noRole && (
-                  <div className="mt-3 rounded-lg border border-border bg-background/50 p-3 text-xs" data-testid={`mode-${mode}-locked`}>
+                  <div className="mt-auto pt-4"><div className="flex min-h-15 flex-col justify-center rounded-lg border border-border bg-background/50 px-3 py-2.5 text-xs" data-testid={`mode-${mode}-locked`}>
                     <p className="font-semibold text-foreground">{tr("Vous n'avez pas accès au mode {0}.", [title])}</p>
                     <p className="mt-0.5 text-muted-foreground">{tr("Il faut le rôle {0} sur le serveur Discord SkyCommunity.", [title])}</p>
-                  </div>
+                  </div></div>
                 )}
                 {busyReason && (
-                  <div className="mt-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs" data-testid={`mode-${mode}-busy`}>
+                  <div className="mt-auto pt-4"><div className="flex min-h-15 flex-col justify-center rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 text-xs" data-testid={`mode-${mode}-busy`}>
                     <p className="text-amber-100/90">{trServer(busyReason)}</p>
-                  </div>
+                  </div></div>
                 )}
                 {suspended && st && !isFormation && <Suspended mode={mode as AM} st={st} onSent={(nu) => qc.setQueryData(["me"], nu)} />}
-                {busy === mode && <p className="mt-3 text-xs text-[color:var(--sc-accent)]">{tr("Activation…")}</p>}
+                {/* same place and height as the notice of a locked card: no hole at the bottom of the open one */}
+                {!locked && (
+                  <div className="mt-auto pt-4">
+                    <div className="flex min-h-11 items-center justify-between rounded-lg border border-[color:var(--sc-primary)]/60 bg-[color:var(--sc-primary)]/20 px-4 text-sm font-semibold text-foreground transition-colors group-hover:bg-[color:var(--sc-primary)] sm:min-h-15" data-testid={`mode-${mode}-enter`}>
+                      {busy === mode ? tr("Activation…") : tr(ENTER[mode])}
+                      <ArrowRight className="h-4 w-4 shrink-0 transition-transform group-hover:translate-x-1 motion-reduce:transform-none" />
+                    </div>
+                  </div>
+                )}
               </div>
             );
           })}

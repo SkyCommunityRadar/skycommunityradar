@@ -108,7 +108,7 @@ function IdentityFields({ v, set }: { v: Identity; set: (p: Partial<Identity>) =
   return (
     <>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1fr)_9rem]">
-        <div className="space-y-1.5"><Label htmlFor="co-name">{tr("Nom")}</Label><Input id="co-name" value={v.name} maxLength={40} onChange={(e) => set({ name: e.target.value })} placeholder={tr("ex. easyJet")} data-testid="company-name" /></div>
+        <div className="space-y-1.5"><Label htmlFor="co-name">{tr("Nom")}</Label><Input id="co-name" value={v.name} maxLength={40} onChange={(e) => set({ name: e.target.value })} placeholder={tr("Ex. easyJet")} data-testid="company-name" /></div>
         <div className="space-y-1.5"><Label htmlFor="co-code">{tr("Code de vol")}</Label><Input id="co-code" value={v.code} maxLength={3} onChange={(e) => set({ code: e.target.value.replace(/[^a-z]/gi, "").toUpperCase() })} placeholder="EZY" className="font-mono uppercase" data-testid="company-code" /></div>
       </div>
       <div className="space-y-1.5">
@@ -179,7 +179,7 @@ function RealAirlinePick({ onPick }: { onPick: (a: RealAirline) => void }) {
       <Label htmlFor="co-real">{tr("Vraie compagnie")}</Label>
       <div className="relative">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <Input id="co-real" autoFocus value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (list.data?.[0] && term === q.trim()) pick(list.data[0]); } }} placeholder={tr("ex. easyJet ou EZY")} className="pl-9" data-testid="company-real-search" />
+        <Input id="co-real" autoFocus value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (list.data?.[0] && term === q.trim()) pick(list.data[0]); } }} placeholder={tr("Ex. easyJet ou EZY")} className="pl-9" data-testid="company-real-search" />
       </div>
       {term.length > 1 && q.trim() !== "" && (
         <ul className="divide-y divide-border/60" data-testid="company-real-list">

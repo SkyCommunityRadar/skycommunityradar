@@ -1,20 +1,21 @@
 import { hours as inWords } from "@/lib/format";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
+import { Link } from "react-router-dom";
 import { toast } from "sonner";
-import { Building2, CalendarClock, CalendarDays, Check, ChevronLeft, ChevronRight, Clock, Globe2, Pencil, Radio, Trash2, X } from "lucide-react";
+import { ArrowRight, Building2, CalendarClock, CalendarDays, Check, ChevronLeft, ChevronRight, Clock, Globe2, Pencil, Radio, Trash2, X } from "lucide-react";
 import AppShell from "@/components/AppShell";
 import { PageHead } from "@/components/Member";
 import { LevelBlock } from "@/components/AtcLevel";
 import { Button } from "@/components/ui/button";
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from "@/lib/api";
 import { errMsg } from "@/lib/hooks";
-import { fmtDateTime } from "@/lib/phases";
+import { cap, fmtDateTime } from "@/lib/phases";
 import type { FrequencyInfo, PlanningIn, PlanningRequest, PlanningRule, PlanningSlot, PlanningWeek, User } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-import { getLang, labels, locale, tr } from "@/lib/i18n";
+import { getLang, locale, tr } from "@/lib/i18n";
 const FREQ_RE = /^1(1[89]|2\d|3[0-6])\.\d{2,3}$/;
 const DAY_FR = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
 // same letters and colours as the frequency tags on the map
@@ -45,7 +46,9 @@ function useDebounced<T>(v: T, ms = 350) {
 }
 
 /** Availability form - used to publish a new one, or to request a change of a published one. */
-function SlotForm({ slotId, initial, submitLabel, busy, onSubmit, onCancel, withReason, lateWeeks }: {
+function SlotForm({ slotId, initial, submitLabel, busy, onSubmit, onCancel, withReason, lateWeeks, tall }: {
+  /** fills the height it is given: taller fields, evenly spread */
+  tall?: boolean;
   slotId?: string; // the availability being changed
   initial?: Partial<PlanningIn>;
   submitLabel: string;
@@ -87,11 +90,11 @@ function SlotForm({ slotId, initial, submitLabel, busy, onSubmit, onCancel, with
     enabled: under,
   });
   const alone = under ? (above.data ?? []).filter((r) => !r.controller).map((r) => r.position) : [];
-  const valid = ready && !!info.data && FREQ_RE.test(freq) && end > start && alone.length === 0;
+  const valid = ready && !!info.data && FREQ_RE.test(freq) && end > start && alone.length === 0 && (!withReason || reason.trim().length >= 3);
 
   return (
     <form
-      className="space-y-3"
+      className={tall ? "flex flex-1 flex-col justify-between gap-3 xl:gap-4 xl:[&_input]:h-11 xl:[&_[data-size]]:h-11 xl:[&_label>span]:text-xs" : "space-y-3"}
       onSubmit={(e) => {
         e.preventDefault();
         if (valid) onSubmit({ date, kind, icao: code, position: pos, frequency: freq, start, end, ...(withReason ? { reason } : {}) });
@@ -107,7 +110,7 @@ function SlotForm({ slotId, initial, submitLabel, busy, onSubmit, onCancel, with
             key={k}
             type="button"
             onClick={() => setKind(k)}
-            className={cn("flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 font-semibold transition-colors", kind === k ? "bg-[color:var(--sc-primary)] text-white" : "text-muted-foreground hover:text-foreground")}
+            data-size className={cn("flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 font-semibold transition-colors", kind === k ? "bg-[color:var(--sc-primary)] text-white" : "text-muted-foreground hover:text-foreground")}
           >
             <Icon className="h-3.5 w-3.5" /> {tr(l)}
           </button>
@@ -130,7 +133,7 @@ function SlotForm({ slotId, initial, submitLabel, busy, onSubmit, onCancel, with
               key={p}
               type="button"
               onClick={() => setPosition(p)}
-              className={cn("rounded-md border px-2 py-1.5 text-xs font-semibold transition-colors", position === p ? "border-[color:var(--sc-accent)] bg-[color:var(--sc-primary)]/25 text-white" : "border-border text-muted-foreground hover:text-foreground")}
+              data-size className={cn("rounded-md border px-2 py-1.5 text-xs font-semibold transition-colors", position === p ? "border-[color:var(--sc-accent)] bg-[color:var(--sc-primary)]/25 text-white" : "border-border text-muted-foreground hover:text-foreground")}
               data-testid={`planning-position-${p}`}
             >
               {p}
@@ -169,7 +172,7 @@ function SlotForm({ slotId, initial, submitLabel, busy, onSubmit, onCancel, with
       {info.data && (
         <p className="text-[11px] text-muted-foreground">
           <span className="font-mono text-[color:var(--sc-accent-soft)]">{info.data.icao}_{pos}</span> · {info.data.name}
-          {!info.data.frequency && tr(" · aucune fréquence connue : saisissez-la")}
+          {!info.data.frequency && tr(" · Aucune fréquence connue : saisissez-la")}
         </p>
       )}
       {end <= start && <p className="text-xs text-red-400">{tr("L'heure de fin doit être après l'heure de début.")}</p>}
@@ -189,13 +192,16 @@ function SlotForm({ slotId, initial, submitLabel, busy, onSubmit, onCancel, with
         </ul>
       )}
       {withReason && (
-        <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} placeholder={tr("Motif de la modification (facultatif)")} className="w-full rounded-md border border-border bg-card px-2 py-1.5 text-sm outline-none focus:border-[color:var(--sc-accent)]" data-testid="planning-reason" />
+        <label className="block space-y-1">
+          <span className="text-[11px] text-muted-foreground">{tr("Motif (obligatoire)")}</span>
+          <input value={reason} onChange={(e) => setReason(e.target.value)} required minLength={3} maxLength={200} placeholder={tr("Pourquoi cette modification ?")} className="w-full rounded-md border border-border bg-card px-2 py-1.5 text-sm outline-none focus:border-[color:var(--sc-accent)]" data-testid="planning-reason" />
+        </label>
       )}
       <div className="flex gap-2">
         {onCancel && (
           <Button type="button" variant="outline" size="lg" onClick={onCancel}>{tr("Annuler")}</Button>
         )}
-        <Button type="submit" size="lg" className="flex-1" disabled={!valid || busy} data-testid="planning-submit">
+        <Button type="submit" size="lg" data-size className="flex-1" disabled={!valid || busy} data-testid="planning-submit">
           {busy ? tr("Envoi…") : submitLabel}
         </Button>
       </div>
@@ -203,19 +209,33 @@ function SlotForm({ slotId, initial, submitLabel, busy, onSubmit, onCancel, with
   );
 }
 
-const CHANGE_LABEL: Record<string, string> = labels({ date: "jour", callsign: "position", frequency: "fréquence", start: "début", end: "fin" });
+const POSITION: Record<string, string> = { APP: "Approche", TWR: "Tour", GND: "Sol", CTR: "Centre" };
+const longDay = (d: string) => cap(new Date(`${d}T00:00:00Z`).toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }));
+
+/** What the request changes, line by line: how it was, how it would be. What does not move is said once. */
+const LINES: { label: string; of: (v: PlanningRequest["before"]) => string; show: (v: PlanningRequest["before"]) => ReactNode }[] = [
+  { label: "Aéroport", of: (v) => v.icao, show: (v) => <><b className="font-mono text-base">{v.icao}</b>{v.name && <span className="block text-xs opacity-80">{v.name}</span>}</> },
+  { label: "Position", of: (v) => v.position, show: (v) => <span className="inline-flex items-center gap-2"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-xs font-bold text-white" style={{ background: POS_COLOR[v.position] }}>{posLetter(v.position)}</span><span><b>{tr(POSITION[v.position] ?? v.position)}</b> <span className="font-mono text-xs opacity-80">{v.position}</span></span></span> },
+  { label: "Jour", of: (v) => v.date, show: (v) => <b>{longDay(v.date)}</b> },
+  { label: "Horaire", of: (v) => `${v.start}${v.end}`, show: (v) => <><b className="font-mono text-sm min-[360px]:whitespace-nowrap sm:text-base">{v.start} - {v.end}</b><span className="block text-xs opacity-80">UTC · {lasts(v)}</span>{atHome(v) && <span className="block text-xs opacity-80">{atHome(v)}</span>}</> },
+  { label: "Fréquence", of: (v) => v.frequency, show: (v) => <b className="font-mono text-base">{v.frequency}</b> },
+];
 
 function Diff({ r }: { r: PlanningRequest }) {
-  const keys = ["date", "callsign", "start", "end", "frequency"].filter((k) => r.before[k] !== r.changes[k]);
   return (
-    <ul className="space-y-0.5 text-xs">
-      {keys.map((k) => (
-        <li key={k}>
-          <span className="text-muted-foreground">{CHANGE_LABEL[k]} :</span> <s className="text-muted-foreground">{r.before[k]}</s> →{" "}
-          <b className="font-mono text-foreground">{r.changes[k]}</b>
-        </li>
-      ))}
-    </ul>
+    <div className="overflow-hidden rounded-lg border border-border text-sm" data-testid={`planning-diff-${r.id}`}>
+      <div className="grid grid-cols-2 gap-x-3 bg-secondary/50 px-3 py-1.5 text-xs font-semibold text-muted-foreground sm:grid-cols-[6rem_minmax(0,1fr)_minmax(0,1fr)]"><span className="hidden sm:block" /><span>{tr("Avant")}</span><span className="text-foreground">{tr("Après")}</span></div>
+      {LINES.map((l) => {
+        const moved = l.of(r.before) !== l.of(r.changes);
+        return (
+          <div key={l.label} className={cn("grid grid-cols-2 items-center gap-x-3 gap-y-1 border-t border-border px-3 py-2 sm:grid-cols-[6rem_minmax(0,1fr)_minmax(0,1fr)]", moved && "bg-amber-400/8")} data-testid={`planning-diff-${l.label}`} data-moved={moved}>
+            <span className={cn("col-span-2 text-xs sm:col-span-1", moved ? "font-semibold text-amber-200" : "text-muted-foreground")}>{tr(l.label)}</span>
+            <span className="min-w-0 leading-snug text-muted-foreground [overflow-wrap:anywhere]">{l.show(r.before)}</span>
+            {moved ? <span className="flex min-w-0 items-center gap-2 leading-snug text-foreground"><ArrowRight className="hidden h-4 w-4 shrink-0 text-amber-300 sm:block" /><span className="min-w-0 [overflow-wrap:anywhere]">{l.show(r.changes)}</span></span> : <span className="text-xs text-muted-foreground">{tr("Inchangé")}</span>}
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -235,49 +255,54 @@ function RequestsPanel({ lead }: { lead: boolean }) {
     },
   });
   const list = pending.data ?? [];
+  const moved = (r: PlanningRequest) => LINES.filter((l) => l.of(r.before) !== l.of(r.changes));
   return (
-    <section className="space-y-3 rounded-xl border border-border bg-card p-4" data-testid="planning-requests">
-      <h2 className="flex items-center justify-between text-sm font-semibold">
+    <section className={cn("space-y-4 rounded-xl border bg-card p-4 sm:p-5", list.length ? "border-amber-400/45" : "border-border")} data-testid="planning-requests">
+      <h2 className="flex items-center gap-3 text-lg font-bold leading-tight">
         {lead ? tr("Demandes de modification à valider") : tr("Mes demandes de modification")}
-        <span className={cn("rounded-md px-2 py-0.5 font-mono text-xs", list.length ? "bg-amber-500/20 text-amber-300" : "bg-secondary text-muted-foreground")}>{list.length}</span>
+        {list.length > 0 && <span className="rounded-md bg-amber-400 px-2 py-0.5 font-mono text-sm text-amber-950">{list.length}</span>}
       </h2>
       {list.length === 0 && <p className="text-xs text-muted-foreground">{tr("Aucune demande en attente.")}</p>}
-      <AnimatePresence initial={false}>
-        {list.map((r) => (
-          <motion.div key={r.id} layout initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 20 }} className="space-y-2 rounded-xl border border-amber-500/40 bg-amber-500/5 p-3" data-testid={`planning-request-${r.id}`}>
-            <div className="flex items-center justify-between gap-2 text-sm">
-              <b className="font-mono text-[color:var(--sc-accent-soft)]">{r.callsign}</b>
-              <span className="rounded-md bg-amber-500/20 px-2 py-0.5 text-[11px] font-semibold text-amber-300">{tr("En attente")}</span>
-            </div>
-            <div className="text-[11px] text-muted-foreground [overflow-wrap:anywhere]">{tr("Demandée par")}{" "}<b className="text-foreground">{r.requested_by}</b>{" "}{tr("le")}{" "}{fmtDateTime(r.requested_at)}
-            </div>
-            <Diff r={r} />
-            {r.reason && <p className="text-xs italic text-muted-foreground">« {r.reason} »</p>}
-            {lead && (
-              <div className="space-y-2">
-                <input value={comment[r.id] ?? ""} onChange={(e) => setComment({ ...comment, [r.id]: e.target.value })} maxLength={200} placeholder={tr("Commentaire (facultatif)")} className="w-full rounded-md border border-border bg-card px-2 py-1 text-xs outline-none focus:border-[color:var(--sc-accent)]" />
-                <div className="grid grid-cols-2 gap-2">
-                  <Button size="lg" variant="destructive" disabled={decide.isPending} onClick={() => decide.mutate({ id: r.id, decision: "refuse" })} data-testid={`planning-refuse-${r.id}`}>
+      <div className={cn("grid items-start gap-6", list.length > 1 && "xl:grid-cols-2")}>
+        <AnimatePresence initial={false}>
+          {list.map((r) => (
+            <motion.article key={r.id} layout initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 20 }} className="min-w-0 space-y-3" data-testid={`planning-request-${r.id}`}>
+              <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+                <div className="min-w-0">
+                  <h3 className="text-base font-bold [overflow-wrap:anywhere]"><Link to={`/pilotes/${r.requested_by_id}`} className="hover:text-[color:var(--sc-accent)]">{r.requested_by}</Link></h3>
+                  <p className="text-xs text-muted-foreground">{tr("Demandée le {0}", [fmtDateTime(r.requested_at)])}</p>
+                </div>
+                <p className="text-xs font-semibold text-amber-200">{lead ? tr("Change : {0}", [moved(r).map((l) => tr(l.label)).join(", ")]) : tr("En attente")}</p>
+              </header>
+              <Diff r={r} />
+              <p className="text-sm [overflow-wrap:anywhere]"><span className="text-muted-foreground">{tr("Motif")} : </span>{r.reason ?? tr("Non précisé")}</p>
+              {lead && (
+                <div className="flex flex-wrap gap-2">
+                  <input value={comment[r.id] ?? ""} onChange={(e) => setComment({ ...comment, [r.id]: e.target.value })} maxLength={200} placeholder={tr("Commentaire (facultatif)")} aria-label={tr("Commentaire (facultatif)")} className="h-10 min-w-0 flex-1 basis-52 rounded-lg border border-border bg-background px-3 text-sm outline-none focus:border-[color:var(--sc-accent)]" />
+                  <Button className="h-10 flex-1 px-4 sm:flex-none" variant="destructive" disabled={decide.isPending} onClick={() => decide.mutate({ id: r.id, decision: "refuse" })} data-testid={`planning-refuse-${r.id}`}>
                     <X className="h-4 w-4" />{" "}{tr("Refuser")}</Button>
-                  <Button size="lg" disabled={decide.isPending} onClick={() => decide.mutate({ id: r.id, decision: "accept" })} data-testid={`planning-accept-${r.id}`}>
+                  <Button className="h-10 flex-1 px-4 sm:flex-none" disabled={decide.isPending} onClick={() => decide.mutate({ id: r.id, decision: "accept" })} data-testid={`planning-accept-${r.id}`}>
                     <Check className="h-4 w-4" />{" "}{tr("Accepter")}</Button>
                 </div>
-              </div>
-            )}
-          </motion.div>
-        ))}
-      </AnimatePresence>
+              )}
+            </motion.article>
+          ))}
+        </AnimatePresence>
+      </div>
       {(decided.data ?? []).length > 0 && (
-        <details className="text-xs">
+        <details className="text-sm">
           <summary className="cursor-pointer text-muted-foreground hover:text-foreground">{tr("Demandes traitées ({0})", [decided.data!.length])}</summary>
-          <ul className="mt-2 space-y-1.5">
+          <ul className="mt-2 divide-y divide-border/60">
             {decided.data!.slice(0, 20).map((r) => (
-              <li key={r.id} className="rounded-md bg-background/50 px-2 py-1.5" data-testid={`planning-decided-${r.id}`}>
-                <b className="font-mono">{r.callsign}</b> · {r.requested_by} -{" "}
-                <span className={r.status === "accepted" ? "text-emerald-300" : "text-red-300"}>{r.status === "accepted" ? tr("acceptée") : tr("refusée")}</span>{" "}{tr("par")}{" "}
-                <b>{r.decided_by}</b>
-                {r.decided_at && <>{" "}{tr("le {0}", [fmtDateTime(r.decided_at)])}</>}
-                {r.comment && <span className="text-muted-foreground"> · « {r.comment} »</span>}
+              <li key={r.id} className="py-2.5" data-testid={`planning-decided-${r.id}`}>
+                <details>
+                  <summary className="cursor-pointer">
+                    <b>{r.requested_by}</b> · <span className="font-mono">{r.callsign}</span> · <span className={cn("font-semibold", r.status === "accepted" ? "text-emerald-300" : "text-red-300")}>{r.status === "accepted" ? tr("Acceptée") : tr("Refusée")}</span>
+                    <span className="block pl-4 text-xs text-muted-foreground">{tr("Par {0}", [r.decided_by ?? "-"])}{r.decided_at && ` · ${fmtDateTime(r.decided_at)}`}{r.comment && ` · « ${r.comment} »`}</span>
+                  </summary>
+                  <div className="mt-2.5"><Diff r={r} /></div>
+                  {r.reason && <p className="mt-2 text-xs [overflow-wrap:anywhere]"><span className="text-muted-foreground">{tr("Motif")} : </span>{r.reason}</p>}
+                </details>
               </li>
             ))}
           </ul>
@@ -289,12 +314,13 @@ function RequestsPanel({ lead }: { lead: boolean }) {
 
 const toH = (t: string) => Number(t.slice(0, 2)) + Number(t.slice(3)) / 60;
 /** "2 h", "1 h 30", "45 min" */
-const lasts = (s: PlanningSlot) => {
+type Hours = { date: string; start: string; end: string };
+const lasts = (s: Hours) => {
   const m = Math.round((toH(s.end) - toH(s.start)) * 60), h = Math.floor(m / 60);
   return h ? `${h} h${m % 60 ? ` ${String(m % 60).padStart(2, "0")}` : ""}` : `${m} min`;
 };
 /** Same hours on the reader's own clock, with the day when it is no longer the same one. Null when they live in UTC. */
-function atHome(s: PlanningSlot): string | null {
+function atHome(s: Hours): string | null {
   const at = (h: number) => new Date(Date.parse(`${s.date}T00:00:00Z`) + h * 3_600_000);
   const a = at(toH(s.start)), b = at(toH(s.end));
   if (a.getTimezoneOffset() === 0 && b.getTimezoneOffset() === 0) return null;
@@ -463,7 +489,7 @@ function Outlook({ slots }: { slots: PlanningSlot[] }) {
   const next = slots.filter((s) => s.date > today || (s.date === today && s.start > hm)).sort((a, b) => `${a.date}${a.start}`.localeCompare(`${b.date}${b.start}`))[0];
   const hours = slots.reduce((n, s) => n + toH(s.end) - toH(s.start), 0);
   const tiles: [typeof Clock, string, string, string][] = [
-    [Radio, tr("Prévu en ce moment"), now.length ? now.map((s) => s.callsign).join(" · ") : tr("Personne"), now.length ? tr("jusqu'à {0} UTC", [now.map((s) => s.end).sort().at(-1)]) : tr("Aucune ouverture annoncée à cette heure")],
+    [Radio, tr("Prévu en ce moment"), now.length ? now.map((s) => s.callsign).join(" · ") : tr("Personne"), now.length ? tr("Jusqu'à {0} UTC", [now.map((s) => s.end).sort().at(-1)]) : tr("Aucune ouverture annoncée à cette heure")],
     [Clock, tr("Prochaine ouverture"), next ? next.callsign : "-", next ? `${next.date === today ? tr("Aujourd'hui") : label(next.date)} · ${next.start} - ${next.end} UTC · ${next.controller}` : tr("Rien d'annoncé")],
     [CalendarDays, tr("Cette semaine"), tr(slots.length > 1 ? "{0} ouvertures" : "{0} ouverture", [slots.length]), tr("{0} de contrôle annoncées", [inWords(hours)])],
   ];
@@ -490,6 +516,8 @@ function PlanningView({ user }: { user: User }) {
   const rule = useQuery<PlanningRule>({ queryKey: ["planning-week"], queryFn: () => apiGet("/planning/week"), refetchInterval: 60_000 });
   const canPublish = user.role === "atc" || user.role === "admin" || user.role === "instructeur";
   const lead = user.access.atc_lead || user.access.admin;
+  const asked = useQuery<PlanningRequest[]>({ queryKey: ["planning-requests", "pending"], queryFn: () => apiGet("/planning/requests?status=pending"), refetchInterval: 15_000, enabled: canPublish });
+  const waiting = canPublish && !!asked.data?.length;
   const refresh = () => {
     for (const k of ["planning", "planning-requests", "planning-week"]) qc.invalidateQueries({ queryKey: [k] });
   };
@@ -519,24 +547,30 @@ function PlanningView({ user }: { user: User }) {
       <Outlook slots={current.data ?? []} />
       {rule.data && <WeekRule rule={rule.data} />}
 
+      {/* something to decide: before the week, over the whole width */}
+      {waiting && <RequestsPanel lead={lead} />}
+
       {/* pilots have nothing to publish: the week takes the whole width */}
-      <div className={cn("grid grid-cols-1 items-start gap-4", canPublish && "xl:grid-cols-[20rem_minmax(0,1fr)]")}>
+      <div className={cn("grid grid-cols-1 gap-4", canPublish && "xl:grid-cols-[22rem_minmax(0,1fr)]")}>
         {canPublish && (
-          <div className="space-y-4">
-            <section className="space-y-3 rounded-xl border border-[color:var(--sc-primary)]/40 bg-gradient-to-b from-[color:var(--sc-glow)] to-card p-4" data-testid="planning-create">
+          <div className="flex min-w-0 flex-col gap-4">
+            {/* computer: as tall as the week. What is inside spreads over the height, up to a point; a very long week, it follows */}
+            <section className="flex-1 rounded-xl border border-[color:var(--sc-primary)]/40 bg-gradient-to-b from-[color:var(--sc-glow)] to-card p-4 xl:p-5" data-testid="planning-create">
+              <div className="flex h-full flex-col gap-4 xl:sticky xl:top-5 xl:max-h-[36rem]">
               <h2 className="flex items-center gap-2 text-sm font-semibold"><Radio className="h-4 w-4 text-[color:var(--sc-accent)]" />{" "}{tr("Annoncer une disponibilité")}</h2>
-              <SlotForm lateWeeks={rule.data?.weeks.filter((w) => w.closed && w.mine === "manquee").map((w) => w.monday)} submitLabel={tr("Publier")} busy={create.isPending} onSubmit={(b) => create.mutate(b)} />
+              <SlotForm tall lateWeeks={rule.data?.weeks.filter((w) => w.closed && w.mine === "manquee").map((w) => w.monday)} submitLabel={tr("Publier")} busy={create.isPending} onSubmit={(b) => create.mutate(b)} />
               <p className="text-xs text-muted-foreground">{user.access.creator ? tr("Vos modifications sont appliquées tout de suite, sans validation.") : tr("Une fois publiée, toute modification passe par une demande validée par un administrateur ou le Responsable ATC.")}</p>
+              </div>
             </section>
-            <RequestsPanel lead={lead} />
+            {!waiting && <RequestsPanel lead={lead} />}
           </div>
         )}
 
-        <div className="min-w-0 overflow-hidden rounded-xl border border-border bg-card" data-testid="planning-week">
+        <div className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card" data-testid="planning-week">
           {days.map((d, i) => {
             const list = slots.filter((s) => s.date === d);
             return (
-              <div key={d} className={cn("flex flex-col gap-2 border-b border-border px-4 py-3 last:border-b-0 sm:flex-row sm:gap-0", d === today && "bg-[color:var(--sc-primary)]/12 shadow-[inset_3px_0_0_var(--sc-accent)]", d < today && "opacity-55", d < today && week === thisWeek && "hidden sm:flex")} data-testid={`planning-day-${d}`}>
+              <div key={d} className={cn("flex flex-1 flex-col gap-2 border-b border-border px-4 py-3 last:border-b-0 sm:flex-row sm:gap-0", d === today && "bg-[color:var(--sc-primary)]/12 shadow-[inset_3px_0_0_var(--sc-accent)]", d < today && "opacity-55", d < today && week === thisWeek && "hidden sm:flex")} data-testid={`planning-day-${d}`}>
                 <div className="flex shrink-0 items-baseline gap-2 sm:w-28 sm:flex-col sm:gap-0 sm:pt-1.5">
                   <span className="text-sm font-semibold">{tr(DAY_FR[i])}</span>
                   <span className={cn("text-xs", d === today ? "font-semibold text-[color:var(--sc-accent)]" : "text-muted-foreground")}>{d === today ? tr("Aujourd'hui") : label(d)}</span>

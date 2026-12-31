@@ -89,7 +89,7 @@ function Board({ rows, kind, me, children }: { rows: LeaderEntry[]; kind: Kind; 
         <section className="space-y-3" data-testid={`leader-${kind}-unranked`}>
           <h2 className="flex items-baseline gap-2 text-sm font-semibold">
             {tr("Pas encore classés")} <span className="font-mono text-xs font-normal text-muted-foreground">{others.length}</span>
-            <span className="text-xs font-normal text-muted-foreground">· {kind === "pilots" ? tr("aucune heure de vol pour l'instant") : tr("aucune heure de contrôle pour l'instant")}</span>
+            <span className="text-xs font-normal text-muted-foreground">· {kind === "pilots" ? tr("Aucune heure de vol pour l'instant") : tr("Aucune heure de contrôle pour l'instant")}</span>
           </h2>
           <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {others.map((r) => (
@@ -120,7 +120,7 @@ function PointsHelp({ kind }: { kind: Kind }) {
       [tr("Chaque vol terminé"), tr("{0} points", [4])],
       [tr("Chaque jour où vous avez volé, sur les 30 derniers jours"), tr("{0} points", [3])],
     ] as [string, string][] : []),
-    [tr("Vos avis : un bonus au-dessus de 3 sur 5, un malus en dessous"), tr("jusqu'à {0} points", [40])],
+    [tr("Vos avis : un bonus au-dessus de 3 sur 5, un malus en dessous"), tr("Jusqu'à {0} points", [40])],
   ];
   return (
     <details className="rounded-lg border border-border bg-card/60 px-4 py-3 text-sm" data-testid="points-help">
@@ -158,7 +158,7 @@ function Bonus({ kind, rank }: { kind: Kind; rank?: number | null }) {
         {rows.map(([name, n], i) => (
           <div key={name} className={cn("bg-card px-3 py-2.5", i === at && "bg-[color:color-mix(in_srgb,var(--sc-primary)_22%,var(--card))]")} data-mine={i === at}>
             <dt className="text-xs text-muted-foreground">{name}</dt>
-            <dd className="mt-0.5 text-sm"><Money n={n} bare /><span className="block text-xs text-muted-foreground">{tr("crédits par jour")}</span></dd>
+            <dd className="mt-0.5 text-sm"><Money n={n} bare /><span className="block text-xs text-muted-foreground">{tr("Crédits par jour")}</span></dd>
           </div>
         ))}
       </dl>

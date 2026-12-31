@@ -58,9 +58,9 @@ function groupByAirport(list: AtcPosition[]): [string, AtcPosition[]][] {
 }
 function onlineFor(iso: string): string {
   const min = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60_000));
-  if (min < 1) return tr("en ligne à l'instant");
-  if (min < 60) return tr("en ligne depuis {0} min", [min]);
-  return tr("en ligne depuis {0} h {1}", [Math.floor(min / 60), String(min % 60).padStart(2, "0")]);
+  if (min < 1) return tr("En ligne à l'instant");
+  if (min < 60) return tr("En ligne depuis {0} min", [min]);
+  return tr("En ligne depuis {0} h {1}", [Math.floor(min / 60), String(min % 60).padStart(2, "0")]);
 }
 /** « dans 2 h 15 » before a pre-opening; it stays listed for 30 minutes after its time. */
 function startsIn(iso: string): { text: string; now: boolean } {
@@ -546,7 +546,7 @@ export default function AtcPositionPanel({ user, canOpen: allowed = true, traini
   return (
     <div className="space-y-3 text-sm" data-testid="atc-position-panel">
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+        <div className="flex items-center gap-2 font-heading text-sm font-bold text-foreground">
           <Radio className="h-3.5 w-3.5" />{" "}{training ? tr("Fréquences fictives") : tr("Fréquences ouvertes")}
         </div>
         <span className={cn("flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] font-semibold", (q.data?.length ?? 0) > 0 ? "bg-emerald-500/15 text-emerald-300" : "bg-secondary text-muted-foreground")} data-testid="atc-online-count">
@@ -635,7 +635,7 @@ export default function AtcPositionPanel({ user, canOpen: allowed = true, traini
       {(preq.data?.length ?? 0) > 0 && (
         <div className="space-y-2.5 pt-1" data-testid="atc-preopenings">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <div className="flex items-center gap-2 font-heading text-sm font-bold text-foreground">
               <CalendarClock className="h-3.5 w-3.5" /> {tr("Pré-ouvertures")}
             </div>
             <span className="rounded-md bg-secondary px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">{tr("{0} à venir", [preq.data!.length])}</span>

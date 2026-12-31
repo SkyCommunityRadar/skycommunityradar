@@ -314,7 +314,7 @@ async def my_notifications(user: dict = Depends(require("flight:read"))):
                                        {"_id": 0, "id": 1, "callsign": 1, "departure": 1, "arrival": 1, "abandoned_at": 1, "abandoned_dep": 1}).sort("abandoned_at", -1).limit(5):
             items.append({"id": f"abandoned-{f['id']}", "kind": "cancelled", "title": f"Vol {f['callsign']} annulé",
                           "body": f"Votre vol est resté 1 heure au départ de {f['departure']} sans aucune action, il a été annulé." if f.get("abandoned_dep")
-                          else f"Vous vous êtes posé à {f['arrival']} sans terminer votre vol. Sans mouvement pendant 20 minutes, il a été annulé.",
+                          else f"Vous vous êtes posé à {f['arrival']} sans terminer votre vol. Sans aucune action pendant 20 minutes, il a été annulé.",
                           "at": f["abandoned_at"], "href": f"/flights/{f['id']}"})
         items += await companies.notifications(user)
         items += await meetings.notifications(user)

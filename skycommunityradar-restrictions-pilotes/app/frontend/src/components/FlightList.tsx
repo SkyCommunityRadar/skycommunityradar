@@ -1,8 +1,7 @@
 import { aircraftName } from "@/lib/aircraft";
 import { useMemo, useState } from "react";
-import { Search } from "lucide-react";
+import { MapPin, Search } from "lucide-react";
 import RouteBar from "@/components/RouteBar";
-import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PhaseBadge } from "@/components/Badges";
 import { ACTIVE_PHASES, PHASE_COLORS, PHASE_LABELS } from "@/lib/phases";
@@ -41,47 +40,41 @@ export default function FlightList({
 
   return (
     <div className="flex h-full flex-col">
-      <div className="space-y-2 border-b border-border p-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tr("Vols actifs")}</h2>
-          <span className="rounded bg-[color:var(--sc-primary)]/15 px-2 py-0.5 font-mono text-[11px] text-[color:var(--sc-accent-soft)]" data-testid="active-flights-count">
-            {shown.length}/{flights.length}
-          </span>
+      {/* the tab above already says « Vols actifs » and how many: here, only what helps to find one */}
+      <div className="border-b border-border p-3">
+        <div className="overflow-hidden rounded-lg border border-border bg-background/50 transition-colors duration-150 focus-within:border-[color:var(--sc-accent)]/70">
+          <label className="flex h-11 items-center gap-2.5 px-3">
+            <Search className="h-4 w-4 shrink-0 text-[color:var(--sc-accent)]" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr("Indicatif ou pilote")} aria-label={tr("Indicatif ou pilote")} autoComplete="off" spellCheck={false}
+              className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground sm:text-sm" data-testid="flight-search-input" />
+          </label>
+          <div className="grid grid-cols-[minmax(0,1fr)_8.5rem] border-t border-border">
+            <Select value={phase} onValueChange={(v: string) => setPhase(v)}>
+              <SelectTrigger className="h-10! w-full min-w-0 rounded-none border-0 bg-transparent! px-3 text-sm" aria-label={tr("Phase de vol")} data-testid="flight-filter-phase">
+                <SelectValue>{(v) => (v === "all" ? tr("Toutes les phases") : PHASE_LABELS[v as string])}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{tr("Toutes les phases")}</SelectItem>
+                {ACTIVE_PHASES.map((p) => (
+                  <SelectItem key={p} value={p}>
+                    {PHASE_LABELS[p]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <label className="flex h-10 items-center gap-2 border-l border-border px-3">
+              <MapPin className="h-4 w-4 shrink-0 text-muted-foreground" />
+              <input value={airport} onChange={(e) => setAirport(e.target.value.toUpperCase())} placeholder={tr("Aéroport")} maxLength={4} title={tr("Aéroport (ICAO)")} aria-label={tr("Aéroport (ICAO)")} autoComplete="off" spellCheck={false}
+                className="w-full min-w-0 bg-transparent font-mono text-base uppercase outline-none placeholder:font-sans placeholder:normal-case placeholder:text-muted-foreground sm:text-sm" data-testid="flight-filter-airport" />
+            </label>
+          </div>
         </div>
-        <div className="relative">
-          <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
-          <Input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder={tr("Indicatif ou pilote")}
-            className="h-9 pl-8 text-xs"
-            data-testid="flight-search-input"
-          />
-        </div>
-        <div className="flex gap-2">
-          <Select value={phase} onValueChange={(v: string) => setPhase(v)}>
-            <SelectTrigger className="min-w-0 flex-1 text-xs" data-testid="flight-filter-phase">
-              <SelectValue>{(v) => (v === "all" ? tr("Toutes phases") : PHASE_LABELS[v as string])}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">{tr("Toutes phases")}</SelectItem>
-              {ACTIVE_PHASES.map((p) => (
-                <SelectItem key={p} value={p}>
-                  {PHASE_LABELS[p]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Input
-            value={airport}
-            onChange={(e) => setAirport(e.target.value.toUpperCase())}
-            placeholder={tr("OACI")}
-            className="h-8 w-20 shrink-0 text-center font-mono text-xs uppercase"
-            maxLength={4}
-            title={tr("Aéroport (ICAO)")}
-            data-testid="flight-filter-airport"
-          />
-        </div>
+        {(q.trim() || phase !== "all" || airport.trim()) && (
+          <p className="mt-2 flex items-center justify-between gap-3 text-xs text-muted-foreground">
+            <span data-testid="active-flights-count">{tr(shown.length > 1 ? "{0} vols sur {1}" : "{0} vol sur {1}", [shown.length, flights.length])}</span>
+            <button type="button" onClick={() => { setQ(""); setPhase("all"); setAirport(""); }} className="font-semibold text-[color:var(--sc-accent)] hover:underline" data-testid="flight-filter-clear">{tr("Effacer les filtres")}</button>
+          </p>
+        )}
       </div>
       <div className="flex-1 space-y-2 overflow-y-auto p-2" data-testid="flight-list">
         {loading && <p className="p-2 text-xs text-muted-foreground">{tr("Chargement…")}</p>}

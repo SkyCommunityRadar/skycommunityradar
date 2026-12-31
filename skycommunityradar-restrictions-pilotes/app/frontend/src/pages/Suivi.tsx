@@ -80,7 +80,7 @@ function RuleCard({ kind, s }: { kind: Kind; s: ActivitySettings }) {
           ) : (
             <p className="text-amber-300">{tr("Règle désactivée : personne n'est suspendu automatiquement.")}</p>
           )}
-          <p className="mt-1 text-xs">{tr("Comptée à partir du {0}", [day(s.since)])}{rule.by ? tr(" · modifiée par {0}", [rule.by]) : ""}</p>
+          <p className="mt-1 text-xs">{tr("Comptée à partir du {0}", [day(s.since)])}{rule.by ? tr(" · Modifiée par {0}", [rule.by]) : ""}</p>
         </>
       }
       right={!edit && <Button size="sm" variant="outline" onClick={() => setEdit(true)} data-testid={`rule-${kind}-edit`}><Settings2 className="h-3.5 w-3.5" />{" "}{tr("Modifier")}</Button>}

@@ -45,7 +45,7 @@ function Card({ icon: Icon, title, children, testId }: { icon: typeof Gauge; tit
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="space-y-2">
-      <h3 className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{title}</h3>
+      <h3 className="font-heading text-xs font-semibold text-muted-foreground">{title}</h3>
       {children}
     </section>
   );
@@ -214,7 +214,7 @@ export default function FlightPanel({
                   <FlightActions flight={f} ed={ed} part="end" />
                   {f.can_delete && (
                     <div className="space-y-1.5 border-t border-red-500/15 pt-3">
-                      <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{tr("Administration")}</div>
+                      <div className="font-heading text-xs font-semibold text-muted-foreground">{tr("Administration")}</div>
                       <DeleteButton
                         path={`/flights/${f.id}`}
                         what={tr("le vol {0}", [f.callsign])}

@@ -48,7 +48,7 @@ Notes tenues au fur et à mesure, pour préparer le compte rendu de sortie.
 - **Pré-ouvertures** : nouvelle présentation, avec l'heure en grand, le temps restant, la fréquence et les trois positions de l'aéroport (approche, tour, sol) : déjà ouverte, pré-ouverte, au planning ou à prendre.
 - **Pré-ouvrir une tour ou un sol** : possible seulement si les positions au-dessus sont ouvertes, pré-ouvertes ou au planning ATC à cette heure-là, par quelqu'un d'autre. Sinon le site l'explique et propose de pré-ouvrir l'approche (ou la tour), qui gère aussi ce qu'il y a en dessous.
 - **Roulage d'arrivée** : proposé seulement à partir de l'atterrissage, au pilote comme au contrôleur. Avant, ni bouton ni rappel. Après une remise de gaz, il est à refaire au nouvel atterrissage.
-- **Vol abandonné sur la piste** : si un avion posé ne bouge plus et que personne ne fait rien pendant 20 minutes, le vol est annulé tout seul et le pilote est prévenu dans la cloche. Dans les 15 dernières minutes, une alerte lui permet de dire « Je suis toujours là ». Un vol déjà au parking n'est pas concerné. Après un redémarrage du site, le délai repart de zéro.
+- **Vol abandonné sur la piste** : si un avion posé ne bouge plus et que personne ne fait rien pendant 20 minutes, le vol est annulé tout seul et le pilote est prévenu dans la cloche. Dans les 15 dernières minutes, une alerte lui permet de dire « Je suis toujours là ». Depuis le 31 décembre, un vol arrivé au parking mais jamais terminé est aussi concerné. Après un redémarrage du site, le délai repart de zéro.
 - **Étiquettes des approches** : chacune reste au milieu de sa propre zone, sans empiéter sur la voisine ; quand la zone est petite à l'écran, l'étiquette rétrécit.
 - **Zones d'approche dans le monde** : Strasbourg, Chicago, Dallas, Toronto, Rome, Milan, Doha, São Paulo… ont maintenant leur vraie zone au lieu d'un cercle. L'étiquette d'une approche se place dans sa zone, partout.
 - **Fermer sa fréquence** : un vrai bouton « Fermer », à côté de « Verrouiller », remplace la petite croix. Il demande une confirmation, pour éviter de fermer par erreur.
@@ -489,3 +489,23 @@ Le site reste en « Version 2.0 ».
 - **Contrôleurs, sans crédits** : Longue haleine (tenir une fréquence pendant 3 h), Passage de relais (prendre la relève d'un contrôleur).
 - **Pour tout le monde, sans crédits** : Double casquette (terminer 5 vols et en contrôler 5), Au rendez-vous (participer à un événement : s'y inscrire, puis voler ou contrôler sur un de ses aéroports pendant l'événement).
 - **Total** : 16 badges pour les pilotes, 16 pour les contrôleurs, 4 pour tout le monde. Les vols et les sessions déjà faits comptent.
+
+## Boutique, badges, planning et textes refaits (31 décembre 2026)
+
+- **Boutique refaite** : les articles sont rangés par rayons (À la une, Éditions limitées, Prestige, Aviation, Ciels et paysages, puis par article). Les collections ont un bandeau « Édition limitée », de saison ou « Prestige », avec le temps restant et le stock. L'aperçu du profil reste visible pendant un essai. Les bannières ne changent pas.
+- **Phrases de vente** : « Un profil qui ne ressemble qu'à vous, du cadre à la bannière. Et chaque achat, les autres le voient. » Côté compagnie : « Remplir la caisse ».
+- **Badges** : vrais insignes en métal (or, argent ou bronze selon la difficulté) : ailes pour les pilotes, radar pour les contrôleurs, lauriers pour la communauté, blason pour les compagnies. Les crédits déjà reçus et ceux à débloquer sont écrits clairement.
+- **Demandes de modification du planning** : un tableau avant / après montre l'aéroport, la position, le jour, l'horaire et la fréquence, avec ce qui change en jaune.
+- **Motif obligatoire** : un contrôleur doit écrire pourquoi il demande la modification.
+- **Planning** : le bloc « Annoncer une disponibilité » a la même hauteur que la semaine, jusqu'à dimanche.
+- **Vols actifs** : recherche, phase et aéroport réunis en un seul bloc.
+- **Majuscules** : tous les libellés du site commencent par une majuscule.
+- **Barre de recherche** : « Cap sur LFPG, AFR505… ».
+- **Police** : IBM Plex sur tout le site, logo compris. Les codes, les heures et les fréquences utilisent la version à largeur fixe de la même police.
+- **Choix du rôle** : chaque carte ouverte a son bouton (« Commencer à voler », « Commencer à contrôler »). Plus de vide sous le texte quand l'autre carte est verrouillée.
+
+## Vols oubliés et avion bloqué au roulage (31 décembre 2026)
+
+- **Vol oublié au parking d'arrivée** : un vol arrivé mais jamais terminé est maintenant annulé après 20 minutes sans action, comme un vol posé. Avant, il restait affiché sans fin. Le pilote est prévenu sur sa fiche et en message privé Discord, et peut dire « Je suis toujours là ». Après un redémarrage du site, tout le monde a de nouveau 20 minutes.
+- **Chemin parcouru** : une fois l'avion posé, toute la route s'affiche en trait plein. Avant, elle redevenait en pointillé, comme si le vol n'avait pas commencé.
+- **Avion bloqué au roulage** : un avion noté « Point d'attente » que le contrôleur ramène en arrière repasse en « Roulage » et repart tout seul. Avant, il restait figé au milieu du taxiway. Un avion déjà bloqué repart avec « Continuer ».

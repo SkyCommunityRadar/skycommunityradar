@@ -48,7 +48,7 @@ function Figure({ label, value, sub }: { label: string; value: string; sub?: str
   return (
     <div className="min-w-0">
       <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="font-mono text-xl font-bold">{value}</dd>
+      <dd className="font-mono text-xl font-bold max-[359px]:text-base max-[359px]:tracking-tight max-[299px]:text-sm">{value}</dd>
       {sub && <dd className="text-xs text-muted-foreground">{sub}</dd>}
     </div>
   );
@@ -257,7 +257,7 @@ function Finances({ c, f }: { c: CompanyT; f: CompanyFinances }) {
       </section>
       {c.is_ceo && euro.data?.open && (
         <div className="space-y-2">
-          <Packs euro={euro.data} kind="company" title={tr("Remplir la caisse plus vite")} text={tr("Pour acheter des avions sans attendre.")} />
+          <Packs euro={euro.data} kind="company" title={tr("Remplir la caisse")} text={tr("De nouveaux avions, des primes pour vos pilotes, une flotte qui se remarque. Toute la compagnie en profite.")} />
           <EuroNote euro={euro.data} />
         </div>
       )}

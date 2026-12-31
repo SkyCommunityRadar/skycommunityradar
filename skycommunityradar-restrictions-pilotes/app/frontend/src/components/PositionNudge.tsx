@@ -111,7 +111,7 @@ export default function PositionNudge({ flight: f }: { flight: FlightDetail }) {
                 <button key={String(a)} type="button" role="radio" aria-checked={after === a} onClick={() => setAfter(a)}
                   className={`h-8 px-2 ${after === a ? "bg-[color:var(--sc-primary)] text-white" : "text-muted-foreground hover:bg-secondary"}`}
                   data-testid={`position-fix-${a ? "after" : "before"}`}>
-                  {a ? tr("après") : tr("avant")}
+                  {a ? tr("Après") : tr("Avant")}
                 </button>
               ))}
             </div>

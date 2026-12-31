@@ -40,7 +40,7 @@ export default function RecalForm({ recal, pending, onOk, onMove }: { recal: Rec
           <div className="flex shrink-0 overflow-hidden rounded-md border border-border text-xs font-semibold" role="radiogroup" aria-label={tr("Avant ou après le point")}>
             {([false, true] as const).map((a) => (
               <button key={String(a)} type="button" role="radio" aria-checked={after === a} onClick={() => setAfter(a)} data-testid={`recal-${a ? "after" : "before"}`}
-                className={cn("h-10 px-2.5", after === a ? "bg-[color:var(--sc-primary)] text-white" : "text-muted-foreground hover:bg-secondary")}>{a ? tr("après") : tr("avant")}</button>
+                className={cn("h-10 px-2.5", after === a ? "bg-[color:var(--sc-primary)] text-white" : "text-muted-foreground hover:bg-secondary")}>{a ? tr("Après") : tr("Avant")}</button>
             ))}
           </div>
           <span className="min-w-0 truncate font-mono text-sm font-semibold">{p[1]}</span>

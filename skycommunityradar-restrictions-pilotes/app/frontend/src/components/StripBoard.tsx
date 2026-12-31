@@ -134,11 +134,11 @@ function StripCard({ s, selected, onSelect }: { s: Strip; selected: boolean; onS
           </div>
           <div className="flex min-w-0 flex-col border-l border-border text-center">
             <div className="flex-1 px-0.5 py-1.5">
-              <div className="whitespace-nowrap text-[10px] tracking-tighter font-semibold text-muted-foreground">{tr("PISTE DEP")}</div>
+              <div className="whitespace-nowrap max-[319px]:whitespace-normal max-[319px]:leading-tight side:whitespace-normal side:leading-tight text-[10px] tracking-tighter font-semibold text-muted-foreground">{tr("PISTE DEP")}</div>
               <div className="text-[13px] font-bold leading-tight" data-testid={`strip-dep-rwy-${id}`}>{s.dep_rwy ?? "-"}</div>
             </div>
             <div className="flex-1 border-t border-border px-0.5 py-1.5">
-              <div className="whitespace-nowrap text-[10px] tracking-tighter font-semibold text-muted-foreground">{tr("PISTE ARR")}</div>
+              <div className="whitespace-nowrap max-[319px]:whitespace-normal max-[319px]:leading-tight side:whitespace-normal side:leading-tight text-[10px] tracking-tighter font-semibold text-muted-foreground">{tr("PISTE ARR")}</div>
               <div className="text-[13px] font-bold leading-tight" data-testid={`strip-arr-rwy-${id}`}>{s.arr_rwy ?? "-"}</div>
             </div>
           </div>
@@ -171,7 +171,7 @@ function StripCard({ s, selected, onSelect }: { s: Strip; selected: boolean; onS
           <div className="grid grid-cols-2 gap-1.5">
             {FIELDS.map((f) => (
               <label key={f.k} className="space-y-0.5">
-                <span className="text-[10px] uppercase tracking-wider text-muted-foreground">{tr(f.label)}</span>
+                <span className="font-heading text-xs text-muted-foreground">{tr(f.label)}</span>
                 <div className="flex gap-1">
                   <input
                     value={form[f.k]}
@@ -200,7 +200,7 @@ function StripCard({ s, selected, onSelect }: { s: Strip; selected: boolean; onS
           <div className="grid grid-cols-4 gap-1.5">
             {PROC.map((f) => (
               <label key={f.k} className="space-y-0.5">
-                <span className="text-[10px] uppercase tracking-wider text-muted-foreground">{tr(f.label)}</span>
+                <span className="font-heading text-xs text-muted-foreground">{tr(f.label)}</span>
                 <input
                   value={form[f.k]}
                   maxLength={f.max}
@@ -257,7 +257,7 @@ export default function StripBoard({ selectedId, onSelect, mine }: { selectedId?
   ];
   const section = (title: string, rows: Strip[], id: string, color?: string) => (
     <div key={id} className="space-y-2" data-testid={`strip-section-${id}`}>
-      <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+      <div className="flex items-center gap-2 font-heading text-xs font-semibold text-muted-foreground">
         {color && <span className="h-3 w-1.5" style={{ background: color }} aria-hidden />}
         <span className="flex-1">{title}</span> <span className="rounded bg-secondary px-1.5 font-mono">{rows.length}</span>
       </div>

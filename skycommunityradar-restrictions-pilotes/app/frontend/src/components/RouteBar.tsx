@@ -22,7 +22,7 @@ function whereNowRaw(f: FlightSummary): string {
   const phase = f.phase === "suspendu" ? f.prev_phase ?? f.phase : f.phase;
   if (p.track === "air") {
     return [p.alt_ft != null ? fmtAlt(p.alt_ft) : null,
-            p.next_wp ? tr("vers {0}", [pointName(p.next_wp)]) : null].filter(Boolean).join(" · ");
+            p.next_wp ? tr("Vers {0}", [pointName(p.next_wp)]) : null].filter(Boolean).join(" · ");
   }
   if (TAXIING_PHASES.has(phase)) return p.next_wp ? tr("roule vers {0}", [p.next_wp]) : tr("au roulage");
   const stand = phase === "parking" && f.returned_to_stand ? f.dep_gate : f.arr_gate;
@@ -93,7 +93,7 @@ export default function RouteBar({ f }: { f: FlightSummary }) {
           {where && <WhereIcon className="h-3 w-3 shrink-0" />}
           <span className="truncate">
             {where}
-            {air && p.total_s ? <span className="opacity-70">{where ? " · " : ""}{tr("reste {0}", [fmtDur((p.total_s ?? 0) - (p.elapsed_s ?? 0))])}</span> : null}
+            {air && p.total_s ? <span className="opacity-70">{where ? " · " : ""}{tr("Reste {0}", [fmtDur((p.total_s ?? 0) - (p.elapsed_s ?? 0))])}</span> : null}
           </span>
         </span>
         <span className={cn("flex shrink-0 items-center gap-1.5 font-semibold", f.controller_callsign ? "text-emerald-300" : "font-normal text-muted-foreground")} data-testid={`flight-row-sync-${f.callsign}`}>

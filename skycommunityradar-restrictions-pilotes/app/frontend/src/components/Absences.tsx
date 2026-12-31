@@ -150,8 +150,8 @@ function LeadRow({ a }: { a: Absence }) {
         <span className="ml-auto font-mono text-xs">{tr("{0} → {1} · {2} j", [fr(a.start), fr(a.end), a.days])}</span>
       </div>
       <p className="text-xs text-muted-foreground">{tr("Motif :")}{" "}<span className="text-foreground">{a.reason}</span>
-        {a.decided_by && a.status !== "en_attente" && (a.auto ? tr(" · acceptée automatiquement (7 jours ou moins)") : tr(" · traitée par {0}", [a.decided_by]))}
-        {a.comment && tr(" · réponse : {0}", [a.comment])}
+        {a.decided_by && a.status !== "en_attente" && (a.auto ? tr(" · Acceptée automatiquement (7 jours ou moins)") : tr(" · Traitée par {0}", [a.decided_by]))}
+        {a.comment && tr(" · Réponse : {0}", [a.comment])}
       </p>
       {a.can_decide && !form && (
         <div className="flex flex-wrap gap-1.5">

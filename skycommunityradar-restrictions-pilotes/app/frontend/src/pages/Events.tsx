@@ -155,7 +155,7 @@ function EventForm({ e, onDone, onClose }: { e?: EventPage; onDone: (p: EventPag
       <DialogContent className="sm:max-w-xl" data-testid="event-form">
         <DialogHeader><DialogTitle>{e ? tr("Modifier l'événement") : tr("Créer un événement")}</DialogTitle><DialogDescription>{tr("Tous les membres le verront et pourront s'inscrire.")}</DialogDescription></DialogHeader>
         <form className="space-y-4" onSubmit={(x) => { x.preventDefault(); if (good && !save.isPending) save.mutate(); }}>
-          <div className="space-y-1.5"><Label htmlFor="ev-title">{tr("Titre")}</Label><Input id="ev-title" value={title} maxLength={80} onChange={(x) => setTitle(x.target.value)} placeholder={tr("ex. Soirée Marseille - Toulouse")} data-testid="event-title" /></div>
+          <div className="space-y-1.5"><Label htmlFor="ev-title">{tr("Titre")}</Label><Input id="ev-title" value={title} maxLength={80} onChange={(x) => setTitle(x.target.value)} placeholder={tr("Ex. Soirée Marseille - Toulouse")} data-testid="event-title" /></div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)]">
             <div className="col-span-2 space-y-1.5 sm:col-span-1"><Label htmlFor="ev-date">{tr("Date")}</Label><input id="ev-date" type="date" value={date} min={new Date().toISOString().slice(0, 10)} onChange={(x) => setDate(x.target.value)} required className={field} data-testid="event-date" /></div>
             <div className="space-y-1.5"><Label htmlFor="ev-from">{tr("Début (UTC)")}</Label><input id="ev-from" type="time" value={from} onChange={(x) => setFrom(x.target.value)} required className={field} data-testid="event-from" /></div>

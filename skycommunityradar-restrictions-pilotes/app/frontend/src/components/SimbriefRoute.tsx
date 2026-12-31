@@ -21,7 +21,7 @@ function End({ kind, icao, name, rwy, flight }: { kind: "dep" | "arr"; icao: str
     });
   return (
     <div className="min-w-0 rounded-lg border border-border bg-background/50 p-3" data-testid={`route-${kind}`}>
-      <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+      <div className="flex items-center gap-1.5 font-heading text-xs font-semibold text-muted-foreground">
         <Icon className="h-3.5 w-3.5" /> {kind === "dep" ? tr("Départ") : tr("Arrivée")}
       </div>
       <div className="mt-1 font-mono text-lg font-bold text-[color:var(--sc-accent)]">{icao}</div>
@@ -42,7 +42,7 @@ function End({ kind, icao, name, rwy, flight }: { kind: "dep" | "arr"; icao: str
           </select>
         </label>
       ) : (
-        <div className="mt-2 text-xs">{tr("Piste")}{" "}<b className="font-mono text-amber-200" data-testid={`route-${kind}-rwy`}>{rwy ?? tr("non précisée")}</b>
+        <div className="mt-2 text-xs">{tr("Piste")}{" "}<b className="font-mono text-amber-200" data-testid={`route-${kind}-rwy`}>{rwy ?? tr("Non précisée")}</b>
         </div>
       )}
     </div>

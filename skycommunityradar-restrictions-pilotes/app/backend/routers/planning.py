@@ -30,7 +30,18 @@ MAX_DAYS_AHEAD = 28
 FIELDS = ("date", "kind", "icao", "position", "frequency", "start", "end")
 
 
+def _place(icao: str, kind: str) -> str | None:
+    """Name of the airport or of the centre."""
+    if kind == "center":
+        c = airspace.match("fir", icao)
+        return c["properties"]["name"] if c else None
+    ref = ref_lookup(icao)
+    return ref[0] if ref else None
+
+
 def _req_out(r: dict) -> PlanningRequest:
+    if not r["before"].get("name"):  # requests made before the name was kept
+        r = {**r, "before": {**r["before"], "name": _place(r["before"]["icao"], r["before"].get("kind") or "airport")}}
     return PlanningRequest(**{**r, "requested_at": aware(r["requested_at"]), "decided_at": aware(r.get("decided_at"))})
 
 
@@ -209,6 +220,8 @@ async def request_change(slot_id: str, body: PlanningChangeIn, user: dict = Depe
         raise HTTPException(403, "Vous ne pouvez demander la modification que de vos propres disponibilités.")
     if await db.planning_requests.find_one({"slot_id": slot_id, "status": "pending"}, {"_id": 1}):
         raise HTTPException(409, "Une demande de modification est déjà en attente pour cette disponibilité.")
+    if not creator and len((body.reason or "").strip()) < 3:  # whoever validates must know why
+        raise HTTPException(422, "Indiquez le motif de la modification.")
     changes = await _validate(body, slot["user_id"], ignore_id=slot_id)
     if changes["callsign"] != slot["callsign"]:
         await _check_level(changes, user)
@@ -217,7 +230,7 @@ async def request_change(slot_id: str, body: PlanningChangeIn, user: dict = Depe
         raise HTTPException(422, "Aucune modification par rapport à la disponibilité publiée.")
     req = {"id": str(uuid.uuid4()), "slot_id": slot_id, "callsign": slot["callsign"], "requested_by": user["display_name"],
            "requested_by_id": user["id"], "requested_at": utcnow(), "reason": (body.reason or "").strip() or None,
-           "before": {k: slot.get(k) for k in (*FIELDS, "callsign")}, "changes": changes, "status": "pending",
+           "before": {k: slot.get(k) for k in (*FIELDS, "callsign", "name")}, "changes": changes, "status": "pending",
            "decided_by": None, "decided_at": None, "comment": None}
     if creator:  # applied at once: nothing to validate, so nothing is sent to the validation channel
         req |= {"status": "accepted", "decided_by": user["display_name"], "decided_at": req["requested_at"]}

@@ -25,7 +25,7 @@ export default function GatePicker({
         list={listId}
         value={value}
         onChange={(e) => onChange(e.target.value.toUpperCase().trim())}
-        placeholder={g.isLoading ? tr("Chargement des postes…") : tr("ex. F22, K41…")}
+        placeholder={g.isLoading ? tr("Chargement des postes…") : tr("Ex. F22, K41…")}
         disabled={g.isLoading}
         className="h-8 font-mono text-xs uppercase"
         data-testid={testId}
@@ -39,7 +39,7 @@ export default function GatePicker({
         {g.isLoading && tr("Chargement du plan au sol de {0} (OpenStreetMap, jusqu'à 1 min la première fois)…", [icao])}
         {g.isError && <span className="text-red-400">{tr("Plan au sol de {0} indisponible pour le moment - réessayez plus tard.", [icao])}</span>}
         {g.data && !invalid && tr("{0} postes disponibles à {1}", [g.data.gates.length, icao])}
-        {g.data && !invalid && g.data.gates.some((x) => x.auto) && ` · ${tr("places créées par SkyRadar sur les vrais parkings (numéros non officiels)")}`}
+        {g.data && !invalid && g.data.gates.some((x) => x.auto) && ` · ${tr("Places créées par SkyRadar sur les vrais parkings (numéros non officiels)")}`}
         {invalid && <span className="text-red-400">{tr("Poste inconnu à {0}.", [icao])}</span>}
       </p>
     </div>

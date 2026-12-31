@@ -106,7 +106,7 @@ const Actions = memo(function Actions({ events, t, playable, onSeek }: { events:
                   <span className="min-w-0">
                     <span className="block text-[13px] font-semibold leading-snug">{e.label}</span>
                     {e.details && <span className={cn("block break-words text-xs leading-snug", e.by ? "text-foreground/85" : "text-muted-foreground")}>{e.details}</span>}
-                    {e.by && <span className="block break-words text-xs leading-snug text-muted-foreground">{tr("par {0}", [e.by])}</span>}
+                    {e.by && <span className="block break-words text-xs leading-snug text-muted-foreground">{tr("Par {0}", [e.by])}</span>}
                   </span>
                 </button>
               </li>

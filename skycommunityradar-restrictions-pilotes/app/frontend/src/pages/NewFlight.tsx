@@ -247,7 +247,7 @@ function SimbriefTab({ user }: { user: User }) {
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value.replace(/\D/g, ""))}
                   inputMode="numeric"
-                  placeholder={tr("ex. 123456")}
+                  placeholder={tr("Ex. 123456")}
                   required
                   className="h-11 font-mono text-base md:text-base"
                   data-testid="simbrief-identifier-input"

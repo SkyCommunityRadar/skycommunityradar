@@ -168,7 +168,7 @@ function UserRow({ u, me, selected, onToggle, onSuspend, onDelete, busy }: { u: 
           {!locked && <SuspendForm count={1} pending={busy} onSuspend={onSuspend} testId={`admin-ban-${u.id}`} />}
           {u.discord_id && (
             <div className="flex flex-wrap items-center gap-3">
-              <p className="min-w-0 flex-1 basis-60 text-[13px] text-muted-foreground"><span className="font-mono">{tr("Discord #{0}", [u.discord_id])}</span>{u.roles_synced_at && <> · {tr("rôles relus le {0}", [fmtDateTime(u.roles_synced_at)])}</>}</p>
+              <p className="min-w-0 flex-1 basis-60 text-[13px] text-muted-foreground"><span className="font-mono">{tr("Discord #{0}", [u.discord_id])}</span>{u.roles_synced_at && <> · {tr("Rôles relus le {0}", [fmtDateTime(u.roles_synced_at)])}</>}</p>
               <Button size="sm" variant="outline" disabled={sync.isPending} onClick={() => sync.mutate()} data-testid={`admin-sync-${u.id}`}><RefreshCw className="h-3.5 w-3.5" />{tr("Resynchroniser")}</Button>
             </div>
           )}
@@ -495,7 +495,7 @@ function CreatorPanel({ me }: { me: User }) {
               data-testid={`theme-${t.id}`}
             >
               <span className="block text-lg">{t.emoji}</span>
-              <span className="block font-semibold">{tr(t.label)}{t.id === current ? ` · ${tr("actif")}` : ""}</span>
+              <span className="block font-semibold">{tr(t.label)}{t.id === current ? ` · ${tr("Actif")}` : ""}</span>
               <span className="mb-2 block flex-1 text-muted-foreground">{tr(t.hint)}</span>
               <div className="flex flex-wrap gap-1.5">
                 <Button size="xs" variant="outline" onClick={() => setThemePreview(t.id)} data-testid={`theme-preview-${t.id}`}>{tr("Aperçu")}</Button>

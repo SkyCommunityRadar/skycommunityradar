@@ -82,7 +82,7 @@ function Person({ name, id, me, note }: { name: string; id: string; me: User; no
       <Avatar name={name} className="h-8 w-8 text-xs" />
       <span className="min-w-0 leading-tight">
         <span className="block text-[11px] text-muted-foreground">{note}</span>
-        <span className="block truncate text-sm font-semibold group-hover:text-[color:var(--sc-accent)]">{name}{id === me.id && ` (${tr("vous")})`}</span>
+        <span className="block truncate text-sm font-semibold group-hover:text-[color:var(--sc-accent)]">{name}{id === me.id && ` (${tr("Vous")})`}</span>
       </span>
     </Link>
   );
@@ -92,7 +92,7 @@ function Person({ name, id, me, note }: { name: string; id: string; me: User; no
 const autoFacts = (a: NonNullable<Report["auto"]>): [string, string][] => "week" in a ? [
   [tr("Semaine du"), new Date(`${a.week}T00:00:00Z`).toLocaleDateString(locale(), { day: "numeric", month: "long", timeZone: "UTC" })],
   [tr("Date limite"), fmtDateTime(a.deadline)],
-  [tr("Au planning"), a.slots.length ? `${a.slots.map(trServer).join(", ")} · ${tr("pas ouvert")}` : tr("Rien d'inscrit, sans absence valable")],
+  [tr("Au planning"), a.slots.length ? `${a.slots.map(trServer).join(", ")} · ${tr("Pas ouvert")}` : tr("Rien d'inscrit, sans absence valable")],
 ] : [
   [tr("Ouverte à"), fmtDateTime(a.since)],
   [tr("Fermée à"), fmtDateTime(a.closed_at)],

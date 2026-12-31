@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 from fastapi import HTTPException
 
 from lib.db import world
-from lib.engine import AIR_PHASES, CONTROLLER_WAIT_S, aware, compute_position, current_distance, direct_to, end_vector, hold_entered_at, \
+from lib.engine import AIR_PHASES, CONTROLLER_WAIT_S, aware, back_on_taxi, compute_position, current_distance, direct_to, end_vector, hold_entered_at, \
     next_point_after_hold, next_point_after_vector, nudge_in_hold, nudge_vector, off_track_nm, place_in_hold, rebase, reconcile_holding, \
     snap_distance, track_length
 from lib.geo import haversine_nm
@@ -88,6 +88,7 @@ def _move(f: dict, body: ControlIn, now: datetime) -> str:
             end_vector(f, now)  # placed by hand: the vectors end
             f["manual_position"] = {"lat": body.lat, "lon": body.lon}
             where = "placé librement, il attend « Continuer »"
+    back_on_taxi(f)
     return where
 
 
@@ -186,6 +187,7 @@ def nudge_aircraft(f: dict, body: NudgeIn, now: datetime, limits=None) -> tuple[
         d = min(d, h["fix_nm"])
     p["anchor_dist"] = checked(d)
     f["manual_position"] = None
+    back_on_taxi(f)
     if track == "air":
         f["last_wp_index"] = compute_position(f, now)["wp_index"]
     at = next((point(w["ident"]) for w in f["route"] if not w.get("hidden") and abs(w["cum_nm"] - p["anchor_dist"]) < 0.02), None) if body.waypoint else None
@@ -256,6 +258,7 @@ def apply_pending(f: dict, w: dict, now: datetime) -> None:
     reconcile_holding(f, d, now)
     end_vector(f, now)
     p["anchor_dist"], f["manual_position"] = d, None
+    back_on_taxi(f)
     if p["track"] == "air":
         f["last_wp_index"] = compute_position(f, now)["wp_index"]
 

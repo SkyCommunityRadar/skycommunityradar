@@ -123,7 +123,7 @@ export default function TopSearch() {
             else if (e.key === "ArrowDown") { e.preventDefault(); setCursor(Math.min(at + 1, hits.length - 1)); }
             else if (e.key === "ArrowUp") { e.preventDefault(); setCursor(Math.max(at - 1, 0)); }
           }}
-          placeholder={tr("Rechercher un aéroport ou un vol")}
+          placeholder={tr("Cap sur LFPG, AFR505…")}
           aria-label={tr("Rechercher un aéroport ou un vol")}
           maxLength={40}
           autoComplete="off"

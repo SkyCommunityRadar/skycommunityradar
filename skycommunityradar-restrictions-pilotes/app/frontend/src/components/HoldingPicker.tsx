@@ -20,7 +20,7 @@ export default function HoldingPicker({ flight, onPickHolding, pickingHolding }:
   return (
               <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-background/40 p-3" data-testid="holding-picker">
                 <div className="min-w-0 text-xs">
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{tr("Point d'attente")}</div>
+                  <div className="font-heading text-xs font-semibold text-muted-foreground">{tr("Point d'attente")}</div>
                   {flight.holding_point ? (
                     <div data-testid="holding-current">
                       <b className="font-mono text-sm text-emerald-300">{flight.holding_point.ref}</b> <span className="text-muted-foreground">{tr("· roulage généré")}</span>

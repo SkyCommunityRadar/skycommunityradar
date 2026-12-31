@@ -1449,7 +1449,7 @@ export default function RadarMap(p: Props) {
       const el = mk.getElement();
       if (!el) return;
       const d = ((hdg - a.heading + 540) % 360) - 180;
-      const side = Math.abs(d) < 3 ? tr("tout droit") : d > 0 ? tr("à droite {0}°", [Math.round(d)]) : tr("à gauche {0}°", [Math.round(-d)]);
+      const side = Math.abs(d) < 3 ? tr("Tout droit") : d > 0 ? tr("À droite {0}°", [Math.round(d)]) : tr("À gauche {0}°", [Math.round(-d)]);
       el.querySelector("span")!.innerHTML = `<b>${esc(tr("CAP"))} ${String(hdg).padStart(3, "0")}</b>${nm != null ? ` ${esc(side)}` : ""}${nm != null ? ` · ${nm < 10 ? nm.toFixed(1) : Math.round(nm)} NM` : ""}`;
       const p1 = m.latLngToContainerPoint(from), p2 = m.latLngToContainerPoint(to);
       (el.querySelector("i") as HTMLElement).style.transform = `rotate(${(Math.atan2(p2.x - p1.x, p1.y - p2.y) * 180) / Math.PI}deg)`;

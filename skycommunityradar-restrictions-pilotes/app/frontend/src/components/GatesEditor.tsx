@@ -16,7 +16,7 @@ function GateState({ saved, draft, by }: { saved: string | null; draft: string; 
   if (!saved) return <span className="text-[10px] text-muted-foreground">{tr("Aucun poste enregistré")}</span>;
   return (
     <span className="inline-flex items-center gap-1 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300" data-testid="gate-saved">
-      <Check className="h-3 w-3" /> {saved}{" "}{tr("enregistré")}{by === "atc" ? tr(" · assigné par l'ATC") : by === "pilote" ? tr(" · souhaité par le pilote") : ""}
+      <Check className="h-3 w-3" /> {saved}{" "}{tr("enregistré")}{by === "atc" ? tr(" · Assigné par l'ATC") : by === "pilote" ? tr(" · Souhaité par le pilote") : ""}
     </span>
   );
 }
